@@ -8,7 +8,8 @@
   "main": "main.js",
   "scripts": {
     "start": "sh ../scripts/build.sh desktop && electron .",
-    "dist": "sh ../scripts/build.sh desktop && electron-builder --win --x64 --publish never"
+    "dist": "sh ../scripts/build.sh desktop && electron-builder --win --x64 --publish never",
+    "test": "node test/smoke.js"
   },
   "build": {
     "appId": "kr.photojam.app",
@@ -39,6 +40,7 @@
   },
   "devDependencies": {
     "electron": "45.8.2",
-    "electron-builder": "26.18.0"
+    "electron-builder": "26.18.0",
+    "playwright-core": "1.66.1"
   }
 }

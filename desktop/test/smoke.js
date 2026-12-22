@@ -1,0 +1,33 @@
+// 앱을 띄워 예시 사진을 열고, 보정하고, 고른 폴더에 저장되는지 확인한다.
+// PHOTOJAM_EXE가 있으면 설치된 앱을, 없으면 이 폴더의 소스를 실행한다.
+const { _electron } = require('playwright-core');
+const assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+
+(async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'photojam-')), out = path.join(tmp, '저장 폴더');
+  // 그래픽 카드가 없는 시험 환경에서도 WebGL이 켜지게 한다
+  const args = ['--user-data-dir=' + path.join(tmp, 'data'), '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+  if (process.platform === 'linux') args.push('--no-sandbox');
+  const exe = process.env.PHOTOJAM_EXE;
+  const app = await _electron.launch(exe ? { executablePath: exe, args } : { executablePath: require('electron'), args: [path.join(__dirname, '..'), ...args] });
+  try {
+    const page = await app.firstWindow();
+    page.on('pageerror', e => console.error(e)); page.on('console', m => console.log('화면:', m.text()));
+    await page.waitForFunction(() => document.getElementById('fileName').textContent, null, { timeout: 60000 });
+    const shown = await app.evaluate(({ BrowserWindow }) => new Promise(ok => {
+      const w = BrowserWindow.getAllWindows()[0]; if (w.isVisible()) ok(true); else { w.once('show', () => ok(true)); setTimeout(() => ok(false), 15000); } }));
+    assert.ok(shown, '창이 보여야 한다');
+    await app.evaluate(({ dialog }, dir) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [dir] }); }, out);
+    await page.fill('#expN', '1'); await page.press('#expN', 'Tab');
+    await page.click('#save'); await page.click('#dirPick');
+    await page.waitForFunction(d => document.getElementById('dir').textContent === d, out);
+    for (let i = 0; i < 2; i++) {
+      await page.click('#saveGo');
+      await page.waitForFunction(() => document.getElementById('saveInfo').textContent.includes('저장했어요') && !document.getElementById('saveGo').disabled, null, { timeout: 60000 });
+    }
+    const files = fs.readdirSync(out).sort();
+    assert.equal(files.length, 2, '두 번 저장하면 덮어쓰지 않고 두 파일이어야 한다');
+    for (const f of files) { const b = fs.readFileSync(path.join(out, f)); assert.ok(b.length > 50000 && b[0] === 0xff && b[1] === 0xd8, f); }
+    console.log('확인 완료:', files.join(', '));
+  } finally { await app.close(); }
+})().catch(e => { console.error(e); process.exit(1); });

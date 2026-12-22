@@ -1,0 +1,49 @@
+# 윈도우 설치 파일을 만들고, 설치해서 실제로 열리고 저장되는지 확인한 뒤 Actions 탭에 올린다
+name: 윈도우 설치 파일
+on:
+  push:
+    branches: ['**']
+    paths: ['desktop/**', 'web/**', 'src/**', 'assets/**', 'scripts/build.sh', 'package.json', 'package-lock.json', '.github/workflows/windows.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm ci
+        working-directory: desktop
+      - name: 설치 파일 만들기
+        run: npm run dist
+        working-directory: desktop
+      - name: 설치하기
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem desktop/dist/photojam-setup-*.exe | Select-Object -First 1
+          $p = Start-Process $setup.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "설치 실패: $($p.ExitCode)" }
+          "PHOTOJAM_EXE=$env:LOCALAPPDATA\Programs\photojam-desktop\photojam.exe" >> $env:GITHUB_ENV
+      - name: 열기와 저장 확인
+        run: npm test
+        working-directory: desktop
+        timeout-minutes: 5
+      - uses: actions/upload-artifact@v7
+        with:
+          path: desktop/dist/photojam-setup-*.exe
+          archive: false
+          if-no-files-found: error
+          retention-days: 14

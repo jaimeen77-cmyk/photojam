@@ -57,6 +57,10 @@ npm start        # 창으로 띄워 보기
 npm run dist     # desktop/dist/photojam-setup-버전.exe
 ```
 
+`npm test`는 앱을 띄워 사진을 열고 저장하는 과정을 확인합니다.
+
+GitHub에 올리면 `.github/workflows/windows.yml`이 윈도우에서 설치 파일을 만들고 확인한 뒤 [Actions](https://github.com/jaimeen77-cmyk/photojam/actions/workflows/windows.yml) 탭에 14일 동안 올려 둡니다.
+
 코드 서명을 하지 않아 처음 설치할 때 윈도우가 경고를 띄웁니다.
 
 ## 라이선스 고지
