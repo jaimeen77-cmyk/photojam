@@ -1,14 +1,14 @@
 # 포토잼
 
-라이트룸 같은 사진 보정 앱입니다. 보정 화면 하나를 웹과 안드로이드 앱에서 함께 씁니다.
+라이트룸 같은 사진 보정 앱입니다. 보정 화면 하나를 웹, 안드로이드 앱, 윈도우 앱에서 함께 씁니다.
 
 ## 되는 것
 
 - 사진과 RAW 불러오기, 빛·색·효과 조절, 프리셋, 자르기와 회전, 원본 비교, 실행 취소
-- JPEG, PNG 저장 (안드로이드 앱은 갤러리의 "포토잼" 앨범에 저장)
+- JPEG, PNG 저장 (안드로이드 앱은 갤러리의 "포토잼" 앨범에, 윈도우 앱은 지정한 폴더에 저장)
 - RAW 샘플로 확인한 카메라: 소니 a9, a1 II / 루믹스 GX85, GF6, GF8
 
-아직 없는 것: 시놀로지 연동, iPhone·iPad 앱, PC 설치형 앱. 안드로이드 앱은 실제 휴대폰에서 아직 확인하지 않았습니다.
+아직 없는 것: 시놀로지 연동, iPhone·iPad 앱, 맥 앱. 안드로이드 앱은 실제 휴대폰에서, 윈도우 앱은 실제 윈도우 PC에서 아직 확인하지 않았습니다.
 
 ## 폴더
 
@@ -17,6 +17,7 @@
 | `web/` | 화면(`app.js`, `style.css`)과 보정 엔진(`engine.js`, WebGL 2) |
 | `src/raw-worker.js` | RAW 현상 작업자 (LibRaw WebAssembly) |
 | `android/` | Capacitor 안드로이드 앱. 갤러리 저장은 `PhotoSaverPlugin.java` |
+| `desktop/` | Electron 윈도우 앱. 파일 열기와 폴더 저장은 `main.js`, `files.js` |
 | `assets/` | 앱에 넣는 로고 글꼴 (Jua, SIL OFL 1.1) |
 | `scripts/build.sh` | 웹용과 앱용 파일 만들기 |
 
@@ -43,6 +44,20 @@ keyPassword=...
 ```sh
 npm run apk      # android/app/build/outputs/apk/release/
 ```
+
+## 윈도우 앱 만들기
+
+먼저 맨 위 폴더에서 `npm install`을 한 뒤 실행합니다. 리눅스에서 만들 때는 Wine(32비트 포함)이 필요합니다.
+
+```sh
+cd desktop
+npm install
+node node_modules/electron/install.js   # npm start로 바로 띄워 볼 때만 필요
+npm start        # 창으로 띄워 보기
+npm run dist     # desktop/dist/photojam-setup-버전.exe
+```
+
+코드 서명을 하지 않아 처음 설치할 때 윈도우가 경고를 띄웁니다.
 
 ## 라이선스 고지
 

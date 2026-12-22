@@ -1,0 +1,44 @@
+{
+  "name": "photojam-desktop",
+  "productName": "포토잼",
+  "version": "0.1.0",
+  "private": true,
+  "description": "라이트룸 같은 사진 보정 앱",
+  "author": "photojam",
+  "main": "main.js",
+  "scripts": {
+    "start": "sh ../scripts/build.sh desktop && electron .",
+    "dist": "sh ../scripts/build.sh desktop && electron-builder --win --x64 --publish never"
+  },
+  "build": {
+    "appId": "kr.photojam.app",
+    "productName": "포토잼",
+    "electronLanguages": [
+      "ko",
+      "en-US"
+    ],
+    "files": [
+      "main.js",
+      "preload.js",
+      "files.js",
+      "www/**/*"
+    ],
+    "win": {
+      "target": "nsis",
+      "executableName": "photojam"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "installerLanguages": [
+        "ko_KR"
+      ],
+      "language": "1042",
+      "artifactName": "photojam-setup-${version}.${ext}"
+    }
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  }
+}

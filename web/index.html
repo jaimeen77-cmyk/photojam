@@ -56,9 +56,10 @@
     <select id="fmt"><option value="jpg95">JPEG 최고 화질</option><option value="jpg82">JPEG 작은 용량</option><option value="png">PNG</option></select>
     <label for="size">크기</label>
     <select id="size"><option value="0">원본 크기</option><option value="4096">긴 변 4096px</option><option value="2048">긴 변 2048px</option></select>
+    <div id="dirRow" hidden><p>저장 폴더</p><div><span id="dir"></span><button id="dirPick" type="button">변경</button></div></div>
     <p id="saveInfo" role="status"></p>
     <img id="saveImg" alt="저장할 사진" hidden>
-    <div class="row"><button id="saveCancel" value="cancel">닫기</button><button id="saveGo" class="main" type="button">저장</button></div>
+    <div class="row"><button id="reveal" type="button" hidden>폴더 열기</button><button id="saveCancel" value="cancel">닫기</button><button id="saveGo" class="main" type="button">저장</button></div>
   </form>
 </dialog>
 <script src="engine.js"></script>
