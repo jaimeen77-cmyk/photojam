@@ -1,0 +1,59 @@
+// RAW 현상 작업자. LibRaw(WebAssembly)를 화면과 분리된 스레드에서 돌린다.
+import { LibRaw } from "@colorhythm/libraw-wasm";
+let ready;
+// 소니 ARW는 타일 크기를 맞추려고 오른쪽과 아래에 빈 영역을 붙인다. 파일에 적힌 실제 사진 영역을 읽는다.
+function defaultCrop(buf) {
+  try {
+    const v = new DataView(buf); if (v.getUint16(0) !== 0x4949) return null;
+    const u16 = o => v.getUint16(o, true), u32 = o => v.getUint32(o, true);
+    const scan = (o, depth) => {
+      let org, size, subs = [];
+      for (let i = 0, n = u16(o); i < n; i++) {
+        const e = o + 2 + i * 12, tag = u16(e), type = u16(e + 2), count = u32(e + 4);
+        if (tag === 0x14a) subs = count === 1 ? [u32(e + 8)] : Array.from({ length: Math.min(count, 8) }, (_, j) => u32(u32(e + 8) + j * 4));
+        if (type === 4 && count === 2 && (tag === 0xc61f || tag === 0xc620)) { const p = u32(e + 8), a = [u32(p), u32(p + 4)]; if (tag === 0xc61f) org = a; else size = a; }
+      }
+      if (org && size) return { x: org[0], y: org[1], w: size[0], h: size[1] };
+      if (depth) for (const s of subs) { const r = scan(s, depth - 1); if (r) return r; }
+      return null;
+    };
+    return scan(u32(4), 1);
+  } catch { return null; }
+}
+function cropTo(px, w, h, c, flip, aw, ah) {
+  const k = (flip >= 4 ? h : w) / aw; let { x, y, w: cw, h: ch } = c;
+  if (cw < 16 || ch < 16 || x + cw > aw || y + ch > ah) return { px, w, h };
+  if (flip === 3) { x = aw - x - cw; y = ah - y - ch; }
+  else if (flip === 6) [x, y, cw, ch] = [ah - y - ch, x, ch, cw];
+  else if (flip === 5) [x, y, cw, ch] = [y, aw - x - cw, ch, cw];
+  else if (flip) return { px, w, h };
+  x = Math.round(x * k); y = Math.round(y * k); cw = Math.min(w - x, Math.floor(cw * k)); ch = Math.min(h - y, Math.floor(ch * k));
+  const out = new Uint16Array(cw * ch * 3);
+  for (let r = 0; r < ch; r++) { const s = ((y + r) * w + x) * 3; out.set(px.subarray(s, s + cw * 3), r * cw * 3); }
+  return { px: out, w: cw, h: ch };
+}
+self.onmessage = async ({ data: { wasm, file, half } }) => {
+  let raw;
+  try {
+    ready ??= LibRaw.initialize(wasm);
+    await ready;
+    raw = new LibRaw();
+    await raw.waitUntilReady();
+    await new Promise(r => setTimeout(r));
+    raw.open(file);
+    const flip = raw.getFlip(), aw = raw.getActiveWidth(), ah = raw.getActiveHeight();
+    const id = raw.getIParams(), camera = `${id.normalized_make} ${id.normalized_model}`.trim();
+    raw.unpack();
+    raw.setUseCameraWb(1); raw.setOutputColor(1); raw.setOutputBps(16);
+    raw.setGamma(0, 1 / 2.4); raw.setGamma(1, 12.92); raw.setNoAutoBright(1); raw.setHalfSize(half ? 1 : 0);
+    raw.dcrawProcess();
+    const m = raw.dcrawMakeMemImage();
+    if (m.bits !== 16 || (m.colors !== 3 && m.colors !== 1)) throw new Error("format");
+    const bytes = m.data; let px = new Uint16Array(bytes.buffer, bytes.byteOffset, bytes.byteLength >> 1);
+    if (m.colors === 1) { const g = px; px = new Uint16Array(g.length * 3); for (let i = 0; i < g.length; i++) px[i * 3] = px[i * 3 + 1] = px[i * 3 + 2] = g[i]; }
+    const area = /^sony/i.test(camera) ? defaultCrop(file) : null;
+    const r = area ? cropTo(px, m.width, m.height, area, flip, aw, ah) : { px, w: m.width, h: m.height };
+    self.postMessage({ ...r, camera, halved: Math.max(m.width, m.height) < Math.max(aw, ah) * 0.75 }, [r.px.buffer]);
+  } catch (e) { self.postMessage({ error: String(e?.message || e) }); }
+  finally { try { raw?.dispose(); } catch {} }
+};

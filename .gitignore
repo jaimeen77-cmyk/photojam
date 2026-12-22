@@ -1,0 +1,13 @@
+node_modules/
+www/
+dist-web/
+
+# 서명 키와 비밀번호는 저장소에 올리지 않는다
+*.keystore
+*.jks
+keystore.properties
+local.properties
+
+*.apk
+*.aab
+.DS_Store

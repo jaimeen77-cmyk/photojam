@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>포토잼</title>
+<meta name="claude:search" content="포토잼은 라이트룸과 비슷한 사진 보정 도구입니다. 사진이나 RAW 파일을 열어 노출, 색온도, 채도, 선명도 등을 슬라이더로 조절하고, 자르고, 프리셋을 적용해 JPEG나 PNG로 저장합니다. 어두운 회색 화면에 사진이 크게 보이고 옆이나 아래에 조절 패널이 있습니다. Photo editor, RAW developer, Lightroom alternative.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600&family=Jua&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-tab="light">
+<header>
+  <h1>포토잼</h1>
+  <p id="fileName"></p>
+  <button id="undo" class="icon" aria-label="실행 취소" title="실행 취소 (Ctrl+Z)"><svg viewBox="0 0 24 24"><path d="M9 5 4 10l5 5M4.500 10H14a5.500 5.500 0 0 1 0 11h-3"/></svg></button>
+  <button id="redo" class="icon" aria-label="다시 실행" title="다시 실행 (Ctrl+Shift+Z)"><svg viewBox="0 0 24 24"><path d="m15 5 5 5-5 5M19.500 10H10a5.500 5.500 0 0 0 0 11h3"/></svg></button>
+  <button id="open">열기</button>
+  <button id="save" class="main">저장</button>
+  <input id="file" type="file" hidden accept="image/*,.dng,.cr2,.cr3,.crw,.nef,.nrw,.arw,.sr2,.srf,.raf,.orf,.rw2,.pef,.srw,.x3f,.3fr,.iiq,.rwl,.erf,.mrw,.heic,.heif">
+</header>
+<main>
+  <section id="stage" aria-label="사진">
+    <canvas id="view"></canvas>
+    <div id="cropBox" hidden><i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i></div>
+    <p id="msg" role="status">사진을 준비하고 있어요</p>
+    <div id="tools">
+      <button id="before" title="누르는 동안 원본 보기 (\)">원본 비교</button>
+      <button id="zoom" title="맞춤과 100% 전환">100%</button>
+      <button id="cropBtn" class="wide" title="자르기 (R)">자르기</button>
+    </div>
+  </section>
+  <aside>
+    <nav id="tabs">
+      <button data-t="preset">프리셋</button><button data-t="light">빛</button><button data-t="color">색</button><button data-t="effect">효과</button><button data-t="crop">자르기</button>
+    </nav>
+    <div id="panel">
+      <canvas id="hist" width="512" height="120" role="img" aria-label="히스토그램"></canvas>
+      <section data-s="preset"><h2>프리셋</h2><div id="presets"></div></section>
+      <section data-s="light"><h2>빛 <button data-reset="light">초기화</button></h2><div class="sliders"></div></section>
+      <section data-s="color"><h2>색 <button data-reset="color">초기화</button></h2><div class="sliders"></div></section>
+      <section data-s="effect"><h2>효과 <button data-reset="effect">초기화</button></h2><div class="sliders"></div></section>
+      <section data-s="crop"><h2>자르기 <button data-reset="crop">초기화</button></h2>
+        <div id="ratios"></div>
+        <div class="sliders"></div>
+        <div class="row"><button id="rotL">왼쪽 회전</button><button id="rotR">오른쪽 회전</button><button id="flip">좌우 반전</button></div>
+        <button id="cropDone" class="main wide">자르기 완료</button>
+      </section>
+      <button id="resetAll">모든 보정 초기화</button>
+    </div>
+  </aside>
+</main>
+<dialog id="saveBox">
+  <form method="dialog">
+    <h2>보정한 사진 저장</h2>
+    <label for="fmt">형식</label>
+    <select id="fmt"><option value="jpg95">JPEG 최고 화질</option><option value="jpg82">JPEG 작은 용량</option><option value="png">PNG</option></select>
+    <label for="size">크기</label>
+    <select id="size"><option value="0">원본 크기</option><option value="4096">긴 변 4096px</option><option value="2048">긴 변 2048px</option></select>
+    <p id="saveInfo" role="status"></p>
+    <img id="saveImg" alt="저장할 사진" hidden>
+    <div class="row"><button id="saveCancel" value="cancel">닫기</button><button id="saveGo" class="main" type="button">저장</button></div>
+  </form>
+</dialog>
+<script src="engine.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
