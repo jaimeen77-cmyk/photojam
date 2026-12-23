@@ -22,9 +22,10 @@ main{flex:1;min-height:0;display:flex;position:relative}
 #msg:empty{display:none}
 #tools{position:absolute;left:0;right:0;bottom:12px;display:flex;justify-content:center;gap:8px;pointer-events:none}
 #tools button{pointer-events:auto;background:#111c}#tools button.on{background:#f0f0f0;color:#111}
-#cropOk{display:none}
-/* 손가락으로 쓰거나 좁은 화면: 자르기 완료가 옆 칸의 스크롤 아래로 숨지 않게 사진 위에 둔다 */
-@media(max-width:699px),(pointer:coarse){.crop #tools button:not(#cropOk),#panel #cropDone{display:none}.crop #tools #cropOk{display:block;background:var(--jam);padding:0 28px}}
+#cropOk,#eraseOk{display:none}
+/* 손가락으로 쓰거나 좁은 화면: 자르기 완료와 지우기가 옆 칸의 스크롤 아래로 숨지 않게 사진 위에 둔다 */
+@media(max-width:699px),(pointer:coarse){.crop #tools button:not(#cropOk),#panel #cropDone{display:none}.crop #tools #cropOk{display:block;background:var(--jam);padding:0 28px}
+  #panel #eraseGo{display:none}body[data-tab=erase] #tools #eraseOk{display:block;background:var(--jam);padding:0 28px}body[data-tab=erase] #tools #eraseOk:disabled{background:#111c;opacity:1;color:#fff8}}
 #cropBox{position:absolute;border:1px solid #fff;box-shadow:0 0 0 9999px #000a;cursor:move;touch-action:none;background:linear-gradient(#fff6,#fff6) 33.33% 0/1px 100% no-repeat,linear-gradient(#fff6,#fff6) 66.66% 0/1px 100% no-repeat,linear-gradient(#fff6,#fff6) 0 33.33%/100% 1px no-repeat,linear-gradient(#fff6,#fff6) 0 66.66%/100% 1px no-repeat}
 #cropBox i{position:absolute;width:44px;height:44px;touch-action:none}
 #cropBox i::after{content:"";position:absolute;width:20px;height:20px;border:4px solid #fff;inset:18px auto auto 18px;border-right:0;border-bottom:0}
@@ -72,7 +73,7 @@ h3{margin:10px 0 6px;font-size:14px;font-weight:500;color:var(--dim)}h2 .auto{ma
 .row{display:flex;gap:8px;margin-top:8px}.row button{flex:1;padding:0 6px}
 #cropDone{width:100%;margin-top:12px}#resetAll{width:100%;margin-top:16px}#licBtn{display:block;margin:14px auto 0;background:none;color:var(--dim);font-size:13px}#licBox{width:min(680px,calc(100vw - 32px))}#licText{height:60dvh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;line-height:1.5;color:var(--dim)}
 #paint{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.erasing #view{cursor:none}
-#eraseBtn{width:100%;margin-top:6px}#eraseBtn.on{background:#f0f0f0;color:#111}#eraseSizeN{text-align:right;padding-right:4px;font-variant-numeric:tabular-nums}
+#eraseBtn,#eraseGo{width:100%;margin-top:6px}#eraseBtn.on{background:#f0f0f0;color:#111}#eraseSizeN{text-align:right;padding-right:4px;font-variant-numeric:tabular-nums}
 #sharpStop,#aiStop{width:100%;margin-top:8px}#aiBar,#sharpBar{width:100%;height:6px;margin-top:12px;accent-color:var(--jam)}
 body:not([data-tab=edit],[data-tab=preset]) #licBtn{display:none}
 /* 보정 탭: 접었다 펴는 항목 */
