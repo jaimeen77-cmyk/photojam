@@ -166,10 +166,11 @@ jobs:
           yes | sdkmanager --install emulator platform-tools "$image" > /dev/null
           mkdir -p "$ANDROID_AVD_HOME"
           echo no | avdmanager create avd -n test -k "$image" -d pixel_5
-          # 러너의 남은 공간이 기본 크기(약 7GB)보다 작을 수 있다
-          sed -i '/^disk.dataPartition.size/d' "$ANDROID_AVD_HOME/test.avd/config.ini"; echo 'disk.dataPartition.size=3G' >> "$ANDROID_AVD_HOME/test.avd/config.ini"
+          # 가상 기기에 7GB 넘게 필요해서, 쓰지 않는 러너의 도구를 지운다
+          sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL; df -h "$RUNNER_TEMP" | tail -1
           (cd android && ./gradlew --stop)
           nohup "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          sleep 15; pgrep -f qemu-system > /dev/null || { tail -20 "$RUNNER_TEMP/emulator.log"; exit 1; }
           timeout 300 adb wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 2; done' || { tail -50 "$RUNNER_TEMP/emulator.log"; pgrep -af qemu; adb devices; exit 1; }
           android/test-update.sh android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/next.apk" 99.0.0
       - uses: actions/upload-artifact@v7

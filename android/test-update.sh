@@ -29,9 +29,11 @@ PY
     if [ -n "$at" ]; then echo "누름: $1 ($at)"; adb shell input tap $at; return; fi
     sleep 2
   done
-  echo "화면에서 찾지 못함: $1"; cat "$WORK/ui.xml"; return 1
+  echo "화면에서 찾지 못함: $1"; adb shell dumpsys window | grep mCurrentFocus; cat "$WORK/ui.xml"; return 1
 }
 
+# 느린 가상 기기에서 "응답하지 않음" 창이 앱을 가리지 않게 한다
+adb shell settings put global hide_error_dialogs 1
 adb install -r "$OLD"
 adb shell appops set $APP REQUEST_INSTALL_PACKAGES allow
 adb shell am start -W -n $APP/.MainActivity
