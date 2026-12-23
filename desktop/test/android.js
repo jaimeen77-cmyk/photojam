@@ -6,6 +6,9 @@ const { nasFlow } = require('./nas-flow.js');
 const PKG = 'kr.photojam.app', adb = (...a) => execFileSync('adb', a, { maxBuffer: 1 << 26 }), SHOT = process.env.ANDROID_SHOTS;
 const shot = n => { if (SHOT) fs.writeFileSync(path.join(SHOT, n + '.png'), adb('exec-out', 'screencap', '-p')); };
 
+// 화면 사진을 기록에 글자로도 남긴다 (base64 PNG)
+const picture = n => { try { adb('shell', 'screencap', '-p', '/sdcard/s.png'); console.log(`그림 ${n} ` + adb('exec-out', 'cat', '/sdcard/s.png').toString('base64').replace(/(.{2000})/g, '$1\n그림 ' + n + ' ')); } catch (e) { console.error(e); } };
+
 (async () => {
   adb('install', '-r', process.argv[2]); adb('logcat', '-c'); adb('shell', 'am', 'start', '-W', '-n', PKG + '/.MainActivity');
   const [device] = await _android.devices({ omitDriverInstall: true }); device.setDefaultTimeout(90000);
@@ -15,12 +18,14 @@ const shot = n => { if (SHOT) fs.writeFileSync(path.join(SHOT, n + '.png'), adb(
     assert.equal(await page.evaluate(async () => { const c = (m, o) => Capacitor.nativePromise('Nas', m, o), { sealed } = await c('seal', { text: '비밀 "1"' }); if (sealed.includes('비밀')) return ''; return (await c('unseal', { sealed })).text; }), '비밀 "1"', '로그인 정보 암호화');
     await page.click('#nasBtn'); await page.waitForSelector('#nasBox[open]'); shot('2-연결');
     // 키보드가 떠 있으면 첫 번째 뒤로 가기는 키보드만 닫는다
-    const open = () => page.evaluate(() => document.getElementById('nasBox').open); let backs = 0;
-    while (await open() && backs < 4) { backs++; adb('shell', 'input', 'keyevent', '4'); await page.waitForTimeout(1500); }
-    assert.ok(!await open(), '뒤로 가기로 시놀로지 창이 닫힌다'); assert.match(adb('shell', 'dumpsys', 'activity', 'activities').toString(), /(ResumedActivity|mResumedActivity).*kr\.photojam\.app/, '앱은 떠 있다'); console.log('뒤로 가기 확인 완료:', backs);
+    const open = () => page.evaluate(() => document.getElementById('nasBox').open), focus = () => (/mCurrentFocus=.*/.exec(adb('shell', 'dumpsys', 'window').toString()) || [''])[0]; let backs = 0, failed;
+    await page.evaluate(() => { self.backs = 0; Capacitor.addListener('App', 'backButton', () => self.backs++); }); await page.waitForTimeout(1000);
+    while (await open() && backs < 4) { console.log('뒤로 가기 전 초점:', focus()); backs++; adb('shell', 'input', 'keyevent', '4'); await page.waitForTimeout(1500); }
+    if (await open()) { failed = '뒤로 가기로 시놀로지 창이 닫히지 않음. 화면에 온 신호 ' + await page.evaluate(() => self.backs) + '번, ' + focus(); console.error(failed); picture('뒤로'); await page.evaluate(() => document.getElementById('nasBox').close()); }
+    else { assert.match(focus(), /kr\.photojam\.app/, '앱은 떠 있다'); console.log('뒤로 가기 확인 완료:', backs); }
     await nasFlow(page, fs.mkdtempSync(path.join(os.tmpdir(), 'photojam-')), { host: '10.0.2.2', stored: async () => { shot('3-저장'); const text = await page.evaluate(() => localStorage.getItem('photojam-nas')); return { text, must: true, secret: JSON.parse(text).secret }; } });
     await page.click('#save'); await page.click('#saveGo'); await page.waitForFunction(() => /갤러리의 포토잼/.test(document.getElementById('saveInfo').textContent)); shot('4-갤러리');
-    const files = adb('shell', 'ls', '-l', '/sdcard/Pictures/포토잼').toString(); assert.match(files, /포토잼\.jpg/); console.log('갤러리 확인 완료:', files.trim());
-  } catch (e) { shot('실패'); console.error(adb('logcat', '-d', '-t', '300', '*:W').toString()); throw e; }
+    const files = adb('shell', 'ls', '-l', '/sdcard/Pictures/포토잼').toString(); assert.match(files, /포토잼\.jpg/); console.log('갤러리 확인 완료:', files.trim()); assert.ok(!failed, failed);
+  } catch (e) { shot('실패'); picture('실패'); console.error(adb('logcat', '-d', '-t', '300', '*:W').toString()); throw e; }
   finally { await device.close(); }
 })().catch(e => { console.error(e); process.exit(1); });
