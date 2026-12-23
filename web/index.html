@@ -38,34 +38,72 @@
   <div id="work">
   <section id="stage" aria-label="사진">
     <canvas id="view"></canvas>
+    <canvas id="paint" hidden></canvas>
+    <svg id="maskLayer" hidden aria-label="마스크 손잡이"></svg>
     <img id="peek" alt="" hidden>
     <div id="cropBox" hidden><i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i></div>
+    <svg id="guides" hidden></svg>
     <p id="msg" role="status">사진을 준비하고 있어요</p>
     <div id="tools">
       <button id="before" title="누르는 동안 원본 보기 (\)">원본 비교</button>
       <button id="zoom" title="맞춤과 100% 전환">100%</button>
       <button id="cropBtn" class="wide" title="자르기 (R)">자르기</button>
+      <button id="maskBtn" class="wide" title="마스크 (M)">마스크</button>
+      <button id="eraseTool" class="wide" title="지우개 (E)">지우개</button>
     </div>
   </section>
   <div id="film" class="photos" aria-label="같은 폴더의 사진"></div>
   </div>
   <aside>
     <nav id="tabs">
-      <button data-t="preset">프리셋</button><button data-t="light">빛</button><button data-t="color">색</button><button data-t="effect">효과</button><button data-t="crop">자르기</button>
+      <button data-t="preset">프리셋</button><button data-t="light">빛</button><button data-t="color">색</button><button data-t="effect">효과</button><button data-t="detail">세부정보</button><button data-t="optics">광학</button><button data-t="erase">지우개</button><button data-t="crop">자르기</button><button data-t="mask">마스크</button>
     </nav>
     <div id="panel">
       <canvas id="hist" width="512" height="120" role="img" aria-label="히스토그램"></canvas>
       <section data-s="preset"><h2>프리셋</h2><div id="presets"></div></section>
-      <section data-s="light"><h2>빛 <button data-reset="light">초기화</button></h2><div class="sliders"></div></section>
-      <section data-s="color"><h2>색 <button data-reset="color">초기화</button></h2><div class="sliders"></div></section>
+      <section data-s="light"><h2>빛 <button id="auto" class="auto" title="사진에 맞게 빛과 색을 자동으로 보정">자동</button><button data-reset="light">초기화</button></h2><div class="sliders"></div></section>
+      <section data-s="color"><h2>색 <button id="autoWB" class="auto" title="색온도와 색조를 자동으로 맞춤">자동 색온도</button><button data-reset="color">초기화</button></h2><div class="sliders"></div></section>
       <section data-s="effect"><h2>효과 <button data-reset="effect">초기화</button></h2><div class="sliders"></div></section>
+      <section data-s="detail"><h2>세부정보 <button data-reset="detail">초기화</button></h2><div class="sliders"></div>
+        <button id="aiGo">AI로 노이즈 제거</button><progress id="aiBar" max="1" value="0" aria-label="AI 노이즈 제거 진행" hidden></progress><p id="aiInfo" class="hint" role="status"></p><button id="aiStop" hidden>그만하기</button></section>
+      <section data-s="optics"><h2>광학 <button data-reset="optics">초기화</button></h2>
+        <label class="check"><input id="ca" type="checkbox">색수차 제거</label>
+        <label class="check"><input id="lens" type="checkbox">렌즈 교정</label>
+        <p id="lensInfo" class="hint"></p>
+        <div class="sliders"></div></section>
+      <section data-s="erase"><h2>지우개</h2>
+        <p class="hint">지울 물체나 잡티를 조금 넉넉하게 칠하면 주변에 맞게 채워요.</p>
+        <div class="s"><label for="eraseSize">붓 크기</label><output id="eraseSizeN" for="eraseSize"></output><input id="eraseSize" type="range" min="8" max="200" value="48"></div>
+        <button id="eraseBtn" class="wide" aria-pressed="false" title="지우개 (E)">지우개로 칠하기</button>
+        <div class="row"><button id="eraseUndo">마지막 되돌리기</button><button id="eraseClear">모두 되돌리기</button></div>
+        <p id="eraseInfo" class="hint" role="status"></p></section>
       <section data-s="crop"><h2>자르기 <button data-reset="crop">초기화</button></h2>
         <div id="ratios"></div>
+        <h3>수평 맞추기</h3>
+        <div id="upright"><button data-m="off">끄기</button><button data-m="auto">자동</button><button data-m="level">수평</button><button data-m="vertical">수직</button><button data-m="full">전체</button><button data-m="guide">안내선</button></div>
         <div class="sliders"></div>
         <div class="row"><button id="rotL">왼쪽 회전</button><button id="rotR">오른쪽 회전</button><button id="flip">좌우 반전</button></div>
         <button id="cropDone" class="main wide">자르기 완료</button>
       </section>
+      <section data-s="mask"><h2>마스크</h2>
+        <div id="maskList"></div>
+        <button id="maskNew" type="button">새 마스크</button>
+        <div id="maskKinds"><p id="maskKindsTitle"></p><div></div></div>
+        <p id="maskHint" role="status"></p>
+        <div id="maskEdit" hidden>
+          <div id="maskTool">
+            <div id="brushMode" class="row"><button id="brushAdd" type="button">칠하기</button><button id="brushEr" type="button" title="Alt를 누르고 있어도 지워져요">지우기</button></div>
+            <label id="brushAutoRow" class="check"><input id="brushAuto" type="checkbox">비슷한 색에만 칠하기 (자동 마스크)</label>
+            <button id="pickMore" type="button">색 더 고르기</button>
+          </div>
+          <label class="check"><input id="maskSee" type="checkbox">고른 영역을 빨갛게 표시</label>
+          <h2>이 마스크의 보정 <button id="maskReset" type="button">초기화</button></h2>
+          <div id="maskAdj"></div>
+        </div>
+        <button id="maskDone" type="button" class="main wide">마스크 완료</button>
+      </section>
       <button id="resetAll">모든 보정 초기화</button>
+      <button id="licBtn" type="button">오픈소스 라이선스</button>
     </div>
   </aside>
 </main>
@@ -82,6 +120,9 @@
     <img id="saveImg" alt="저장할 사진" hidden>
     <div class="row"><button id="reveal" type="button" hidden>폴더 열기</button><button id="saveCancel" value="cancel">닫기</button><button id="saveGo" class="main" type="button">저장</button></div>
   </form>
+</dialog>
+<dialog id="licBox" aria-labelledby="licTitle">
+  <form method="dialog"><h2 id="licTitle">오픈소스 라이선스</h2><pre id="licText" tabindex="0"></pre><div class="row"><button class="main">닫기</button></div></form>
 </dialog>
 <dialog id="nasBox" aria-labelledby="nasTitle">
   <form id="nasLogin">
@@ -138,11 +179,19 @@
   </form>
 </dialog>
 <script src="engine.js"></script>
+<script src="auto.js"></script>
+<script src="upright.js"></script>
+<script src="ai.js"></script>
+<script src="erase.js"></script>
+<script src="denoise.js"></script>
+<script src="retouch.js"></script>
 <script src="synology-core.js"></script>
 <script src="nas-android.js"></script>
 <script src="folders-android.js"></script>
 <script src="nas.js"></script>
 <script src="library.js"></script>
+<script src="ai-masks.js"></script>
+<script src="masks.js"></script>
 <script src="app.js"></script>
 <script src="update.js"></script>
 </body>

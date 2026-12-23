@@ -2,7 +2,7 @@
 // 갤러리 저장과 Android Keystore처럼 진짜 안드로이드가 필요한 부분은 흉내만 낸다(그 부분은 android.js가 확인).
 const { chromium } = require('playwright-core'), { spawn, execFileSync } = require('node:child_process');
 const assert = require('node:assert/strict'), fs = require('node:fs'), http = require('node:http'), os = require('node:os'), path = require('node:path'), readline = require('node:readline');
-const { nasFlow } = require('./nas-flow.js'), { phoneLibrary } = require('./library-flow.js');
+const { nasFlow } = require('./nas-flow.js'), { phoneLibrary } = require('./library-flow.js'), masks = require('./mask-flow.js'), tone = require('./tone-flow.js'), retouch = require('./retouch-flow.js');
 const ROOT = path.join(__dirname, '../..'), WWW = path.join(ROOT, 'www');
 
 (async () => {
@@ -34,7 +34,7 @@ const ROOT = path.join(__dirname, '../..'), WWW = path.join(ROOT, 'www');
     save: o => { const p = o.path + '/' + o.name; fs.copyFileSync(path.join(cache, o.file), real(p), fs.constants.COPYFILE_EXCL); return { path: p }; },
   };
   const web = http.createServer((q, r) => { const p = decodeURIComponent(new URL(q.url, 'http://x').pathname), f = p.startsWith('/cache/') ? path.join(cache, path.basename(p)) : path.join(WWW, p === '/' ? 'index.html' : p);
-    if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm' }[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(r); });
+    if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); } r.writeHead(200, { 'content-type': { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm' }[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(r); });
   await new Promise(ok => web.listen(0, '127.0.0.1', ok));
   const browser = await chromium.launch({ executablePath: process.env.CHROME || '/opt/pw-browsers/chromium', args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   try {
@@ -46,6 +46,7 @@ const ROOT = path.join(__dirname, '../..'), WWW = path.join(ROOT, 'www');
     await page.goto(`http://127.0.0.1:${web.address().port}/`); await page.waitForFunction(() => document.getElementById('fileName').textContent && !document.getElementById('msg').textContent, null, { timeout: 60000 });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= 360 && document.getElementById('save').getBoundingClientRect().right <= 360), '위쪽 단추가 화면을 넘지 않는다');
     assert.ok(await page.isVisible('#lib'), '처음 켜면 폴더창이 보인다'); assert.ok(await page.evaluate(() => { const b = document.getElementById('update'); b.hidden = false; const c = b.querySelector('.main'), r = c.getBoundingClientRect(), ok = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === c; b.hidden = true; return ok; }), '폴더창이 업데이트 단추를 가리지 않는다'); await page.waitForTimeout(250); if (process.env.PHOTOJAM_SHOTS) await page.screenshot({ path: path.join(process.env.PHOTOJAM_SHOTS, '0-처음.png') }); await page.mouse.click(350, 400); assert.ok(!await page.isVisible('#lib'));
+    await tone.phone(page); await retouch.phone(page); await masks.phone(page); await page.click('#maskList button:text-is("삭제")'); await page.tap('#tabs [data-t=light]');
     await nasFlow(page, tmp, { library: () => phoneLibrary(page, async k => process.env.PHOTOJAM_SHOTS && page.screenshot({ path: path.join(process.env.PHOTOJAM_SHOTS, k + '.png') }), go => go(), async p => fs.statSync(real('primary/DCIM/' + p)).size), stored: async () => { const text = await page.evaluate(() => localStorage.getItem('photojam-nas')); return { text, must: true, secret: JSON.parse(text).secret }; } });
     assert.ok(/\/sharing\//.test(sent[0]), '링크를 다른 앱으로 보낸다');
     if (process.env.PHOTOJAM_SHOTS) { await page.setViewportSize({ width: 800, height: 360 }); await page.waitForTimeout(400); await page.screenshot({ path: path.join(process.env.PHOTOJAM_SHOTS, '43-가로.png') }); }

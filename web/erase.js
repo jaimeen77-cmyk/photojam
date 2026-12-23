@@ -1,0 +1,94 @@
+// 지우개: 칠한 곳을 사진의 다른 곳에서 옮겨 와 채운다(fill-worker.js). 획은 원본 좌표(0~1)로 P.erase에 두고, 채운 조각을 원본 텍스처에 덧쓴다.
+// 덧쓰기 전의 픽셀을 간직해 두어서 실행 취소와 원본 비교가 된다. 원본 파일은 바꾸지 않는다.
+{
+const smooth=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
+// 여러 점을 잇는 획에서의 거리(원본 px). 칸의 가운데는 x0+(i+.5)*sx
+function field(E,e,x0,y0,sx,sy,w,h,reach){
+  const f=new Float32Array(w*h).fill(1e9), p=e.p, W=E.w, H=E.h;
+  for(let i=0;i<p.length;i+=2){ const j=i?i-2:0, ax=p[j]*W, ay=p[j+1]*H, bx=p[i]*W, by=p[i+1]*H, dx=bx-ax, dy=by-ay, l=dx*dx+dy*dy;
+    const lo=(a,b,o,s)=>Math.max(0,Math.floor((Math.min(a,b)-reach-o)/s)), hi=(a,b,o,s,n)=>Math.min(n,Math.ceil((Math.max(a,b)+reach-o)/s));
+    for(let y=lo(ay,by,y0,sy),ye=hi(ay,by,y0,sy,h);y<ye;y++) for(let x=lo(ax,bx,x0,sx),xe=hi(ax,bx,x0,sx,w);x<xe;x++){
+      const qx=x0+(x+.5)*sx-ax, qy=y0+(y+.5)*sy-ay, t=l?Math.max(0,Math.min(1,(qx*dx+qy*dy)/l)):0, d=Math.hypot(qx-t*dx,qy-t*dy); if(d<f[y*w+x]) f[y*w+x]=d; } }
+  return f;
+}
+// 원본에 원래 있던 노이즈의 세기. 질감에 속지 않게 가장 고른 칸들에서 잰다
+function noiseOf(px,w,h,use){
+  const s=[0,1,2].map(()=>[]), B=8;
+  for(let y=1;y+B<h;y+=B) for(let x=1;x+B<w;x+=B){ const a=[0,0,0]; let n=0;
+    for(let j=y;j<y+B;j++) for(let i=x;i<x+B;i++){ const q=j*w+i; if(!use(q)) continue; n++; for(let c=0;c<3;c++){ const o=q*4+c, v=px[o]-(px[o-4]+px[o+4]+px[o-w*4]+px[o+w*4])/4; a[c]+=v*v; } }
+    if(n>B*B*.8) for(let c=0;c<3;c++) s[c].push(Math.sqrt(a[c]/n/1.25)); }
+  return s.map(a=>a.length?a.sort((p,q)=>p-q)[Math.floor(a.length*.2)]:0);
+}
+// 표준편차가 1인 노이즈 네 겹. RAW를 현상한 사진처럼 이웃한 픽셀끼리 조금 닮게 만든다
+function specks(w,h,rnd){ return [0,1,2,3].map(()=>{
+  const a=Float32Array.from({length:w*h},()=>(rnd()+rnd()+rnd()-1.5)*2), t=a.slice();
+  for(let y=0;y<h;y++) for(let x=1;x<w-1;x++){ const i=y*w+x; t[i]=(a[i-1]+a[i]*2+a[i+1])/2.4495; }
+  for(let y=1;y<h-1;y++) for(let x=0;x<w;x++){ const i=y*w+x; a[i]=(t[i-w]+t[i]*2+t[i+w])/2.4495; } return a; }); }
+
+self.PhotoErase = class {
+  constructor(E,{small,done,fail,busy}){ Object.assign(this,{E,small,done,fail,busy,on:[],fills:new Map(),list:[],gen:0,hidden:false}); }
+  reset(){ this.gen++; this.quit?.(); this.on=[]; this.fills=new Map(); this.list=[]; this.hidden=false; this.loop=null; }
+  geo(e){ const R=e.r*Math.max(this.E.w,this.E.h), f=Math.max(2,R*.14); return {R,f}; }
+  box(e,pad){ const {w:W,h:H}=this.E; let a=1e9,b=1e9,c=-1e9,d=-1e9; for(let i=0;i<e.p.length;i+=2){ const x=e.p[i]*W, y=e.p[i+1]*H; a=Math.min(a,x); c=Math.max(c,x); b=Math.min(b,y); d=Math.max(d,y); }
+    const x=Math.max(0,Math.floor(a-pad)), y=Math.max(0,Math.floor(b-pad)); return {x,y,w:Math.min(W,Math.ceil(c+pad))-x,h:Math.min(H,Math.ceil(d+pad))-y}; }
+  // 획 목록에 맞춰 조각을 빼고 더한다. 채우는 데 시간이 걸리므로 끝나면 풀리는 약속을 돌려준다
+  want(list){ this.list=list; const g=this.gen; return this.loop??=this.go(g).finally(()=>{ if(g===this.gen){ this.loop=null; this.busy(null); } }); }
+  async go(g){
+    let dirty=false; const flush=()=>{ if(dirty){ dirty=false; this.E.touchSrc(); if(this.E.resOn) this.E.touchRes(); this.done(); } };
+    for(;;){
+      while(this.hidden){ await new Promise(r=>setTimeout(r,60)); if(g!==this.gen) return; }
+      let n=0; while(n<this.on.length&&this.on[n].id===this.list[n]?.id) n++;
+      if(this.on.length>n){ this.pop(); dirty=true; continue; }
+      const e=this.list[n]; if(!e){ flush(); return; }
+      if(!this.fills.has(e.id)){ flush(); this.busy(e); let r;
+        try{ r=await this.fill(e); }catch(x){ if(g!==this.gen) return; console.error(x); this.list=this.list.filter(i=>i!==e); this.fail(e,x); continue; }
+        if(g!==this.gen) return; this.fills.set(e.id,r); if(this.list[n]!==e&&this.list[n]?.id!==e.id) this.fills.delete(e.id); continue; }
+      this.push(e); dirty=true;
+    }
+  }
+  // 둘레를 넉넉히 담아 따로 도는 작업자에게 맡기고, 칠한 자리만 받아 둔다. 아주 넓게 칠했을 때만 줄여서 채운다
+  async fill(e){
+    const E=this.E, {R,f}=this.geo(e), b=this.box(e,R+f), big=Math.max(b.w,b.h), side=Math.max(384,Math.ceil(big*3)), w=Math.min(side,E.w), h=Math.min(side,E.h);
+    const x0=Math.max(0,Math.min(E.w-w,Math.round(b.x+b.w/2-w/2))), y0=Math.max(0,Math.min(E.h-h,Math.round(b.y+b.h/2-h/2))), z=Math.max(1,Math.max(w,h)/1024), W=Math.round(w/z), H=Math.round(h/z), sx=w/W, sy=h/H, n=W*H, a=new Float32Array(n*3);
+    for(let j=0;j<H;j++){ const t0=Math.floor(j*sy), r=Math.max(1,Math.floor((j+1)*sy)-t0), px=E.readSrc(x0,y0+t0,w,r);
+      for(let i=0;i<W;i++){ const s=Math.floor(i*sx), t=Math.max(s+1,Math.floor((i+1)*sx)); for(let c=0;c<3;c++){ let v=0; for(let y=0;y<r;y++) for(let x=s;x<t;x++) v+=px[(y*w+x)*4+c]; a[(j*W+i)*3+c]=v/(r*(t-s)); } } }
+    const d=field(E,e,x0,y0,sx,sy,W,H,R+f+sx), m=Uint8Array.from(d,v=>v<R+f+sx?1:0);
+    // 어두운 RAW는 밝게 해서 견주되, 밝은 곳이 넘치지 않는 만큼만 올린다
+    let top=0; for(let i=0;i<n;i++) if(!m[i]) top=Math.max(top,a[i*3],a[i*3+1],a[i*3+2]); const k=Math.max(1,Math.min(2**(E.base/2.4),1/Math.max(top,.01)));
+    for(let i=0;i<a.length;i++) a[i]=Math.min(1,a[i]*k);
+    const wk=new Worker('fill-worker.js'), out=await new Promise((ok,no)=>{ this.quit=()=>no(new DOMException('취소','AbortError')); wk.onmessage=({data:q})=>q.error?no(new Error(q.error)):ok(q); wk.onerror=q=>no(new Error(q.message||'fill-worker')); wk.postMessage({a,m,w:W,h:H},[a.buffer,m.buffer]); }).finally(()=>{ this.quit=null; wk.terminate(); });
+    const cx=Math.max(0,Math.floor((b.x-x0)/sx)-3), cy=Math.max(0,Math.floor((b.y-y0)/sy)-3), cw=Math.min(W,Math.ceil((b.x+b.w-x0)/sx)+3)-cx, ch=Math.min(H,Math.ceil((b.y+b.h-y0)/sy)+3)-cy, px=new Uint8Array(cw*ch*3), from=z===1?new Int32Array(cw*ch):null;
+    for(let j=0;j<ch;j++) for(let i=0;i<cw;i++){ const o=(cy+j)*W+cx+i, q=j*cw+i; for(let c=0;c<3;c++) px[q*3+c]=Math.max(0,Math.min(255,out.a[o*3+c]*255+.5)); if(from) from[q]=out.src[o]; }
+    return {w:cw,h:ch,px,k,from,box:[x0,y0,w,h],x:(x0+cx*sx)/E.w,y:(y0+cy*sy)/E.h,sx:sx/E.w,sy:sy/E.h}; // from: 원본 크기로 채웠을 때, 칸마다 옮겨 온 자리(box 안의 번호)
+  }
+  push(e){
+    const E=this.E, F=this.fills.get(e.id), {R,f}=this.geo(e), b=this.box(e,R+f+20), n=b.w*b.h, under=E.readSrc(b.x,b.y,b.w,b.h), over=under.slice(), d=field(E,e,b.x,b.y,1,1,b.w,b.h,R+f+1);
+    const sx=F.sx*E.w, sy=F.sy*E.h, own=1/Math.max(1,sx,sy), a=new Float32Array(n), grain=new Int8Array(n*3);
+    let s=1; for(const c of e.id) s=Math.imul(s,31)+c.charCodeAt(0)|0; const rnd=()=>{ s=s+0x6D2B79F5|0; let t=Math.imul(s^s>>>15,1|s); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; };
+    // 줄여서 채운 곳은 노이즈가 사라져 매끈하므로 주변만큼 되살린다
+    const amp=F.from?[0,0,0]:noiseOf(under,b.w,b.h,q=>d[q]>R+f).map(v=>v*Math.sqrt(Math.max(.25,1-own*own))), G=v=>Math.max(0,v), ns=specks(b.w,b.h,rnd);
+    for(let j=0,i=0;j<b.h;j++) for(let q=0;q<b.w;q++,i++){ const t=a[i]=smooth((R+f-d[i])/f); if(!t) continue;
+      const u=G((b.x+q+.5-F.x*E.w)/sx-.5), v=G((b.y+j+.5-F.y*E.h)/sy-.5), x=Math.min(F.w-1,Math.floor(u)), y=Math.min(F.h-1,Math.floor(v)), x1=Math.min(F.w-1,x+1), y1=Math.min(F.h-1,y+1), fx=Math.min(1,u-x), fy=Math.min(1,v-y);
+      for(let c=0;c<3;c++){ const p=(X,Y)=>F.px[(Y*F.w+X)*3+c], z=((p(x,y)*(1-fx)+p(x1,y)*fx)*(1-fy)+(p(x,y1)*(1-fx)+p(x1,y1)*fx)*fy)/255/F.k, r=(ns[3][i]*.35+ns[c][i]*.937)*amp[c];
+        over[i*4+c]=Math.max(0,under[i*4+c]*(1-t)+(z+r)*t); grain[i*3+c]=Math.max(-127,Math.min(127,r*2e3)); } }
+    const it={...b,id:e.id,F,a,grain,under:this.tight(under),over:this.tight(over)}; this.on.push(it); E.writeSrc(b.x,b.y,b.w,b.h,over); if(E.resOn) this.lay(it);
+  }
+  // 간직하는 픽셀은 원본의 정밀도에 맞춰 작게 담는다
+  tight(d){ const m=this.E.isRaw?65535:255, T=this.E.isRaw?Uint16Array:Uint8Array; return T.from(d,v=>Math.min(m,v*m+.5)); }
+  loose(d){ const m=d instanceof Uint16Array?65535:255; return Float32Array.from(d,v=>v/m); }
+  // AI 노이즈 제거의 차이값도 맞춘다. 옮겨 온 곳은 그곳의 차이값을 함께 옮기고, 줄여서 채운 곳은 넣어 준 노이즈를 빼는 값으로 바꾼다
+  lay(it){ const E=this.E, F=it.F, d=it.res=E.readRes(it.x,it.y,it.w,it.h), o=d.slice(), k=127/2e3/E.resScale, all=F.from&&E.readRes(...F.box), fx=Math.round(F.x*E.w), fy=Math.round(F.y*E.h);
+    for(let i=0;i<it.a.length;i++){ const t=it.a[i]; if(!t) continue; const x=it.x+i%it.w-fx, y=it.y+(i/it.w|0)-fy, s=all&&x>=0&&y>=0&&x<F.w&&y<F.h?F.from[y*F.w+x]*4:-1;
+      for(let c=0;c<3;c++){ const v=all?(s<0?128:all[s+c]):128-it.grain[i*3+c]*k; o[i*4+c]=Math.max(1,Math.min(255,d[i*4+c]*(1-t)+v*t+.5)); } } E.writeRes(it.x,it.y,it.w,it.h,o); }
+  layAll(){ for(const it of this.on) this.lay(it); }
+  pop(){ const it=this.on.pop(), E=this.E; E.writeSrc(it.x,it.y,it.w,it.h,this.loose(it.under)); if(E.resOn&&it.res) E.writeRes(it.x,it.y,it.w,it.h,it.res); }
+  // 원본 비교: 누르는 동안 채운 조각을 걷어 낸다
+  hide(on){ if(on===this.hidden) return; this.hidden=on; if(!this.on.length) return; const E=this.E;
+    for(const it of on?[...this.on].reverse():this.on) E.writeSrc(it.x,it.y,it.w,it.h,this.loose(on?it.under:it.over)); E.touchSrc(); }
+  // 조각을 얹기 전의 값. 원본 픽셀(key: under)이나 차이값(key: res)
+  before(key,x,y,w,h){ const d=key==='under'?this.E.readSrc(x,y,w,h):this.E.readRes(x,y,w,h); if(this.hidden&&key==='under') return d;
+    for(const it of [...this.on].reverse()){ if(!it[key]) continue; const a=Math.max(x,it.x), b=Math.max(y,it.y), c=Math.min(x+w,it.x+it.w), e=Math.min(y+h,it.y+it.h), m=key==='under'?(this.E.isRaw?65535:255):1; if(a>=c) continue;
+      for(let j=b;j<e;j++) for(let i=a,o=((j-y)*w+a-x)*4,s=((j-it.y)*it.w+a-it.x)*4;i<c;i++,o+=4,s+=4) for(let q=0;q<3;q++) d[o+q]=it[key][s+q]/m; }
+    return d; }
+};
+}
