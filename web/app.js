@@ -234,11 +234,22 @@ function tab(){ const t=body.dataset.tab; document.querySelectorAll('#tabs butto
 narrow.onchange=tab;
 
 /* 열기 */
-let worker, wasm;
+let worker, wasm, job=null, turn=0;
+// 화면 밖에 둘 현상 결과의 양. a1 II 한 장이 약 300MB(휴대폰은 절반 크기로 열어 약 75MB)다. deviceMemory는 GB
+const mem=navigator.deviceMemory||(phone?4:8), raws=PhotoRawCache(Math.min(phone?256:2048,mem*(phone?40:128))*1048576,!phone);
+// 같은 사진을 이미 현상하고 있으면 그 결과를 기다린다
+function develop(id,f,half){
+  if(job?.id===id&&job.half===half) return job.done;
+  const me=job={id,half}; me.done=(async()=>{ try{ let d; try{ d=await decodeRaw(f,half); }catch(e){ if(!raws.size||!/memory|alloc/i.test(e.message)) throw e; raws.clear(); d=await decodeRaw(f,half); } // 메모리가 모자라면 갖고 있던 것을 비우고 다시 한다
+    raws.put(id,f,d); return d; } finally{ if(job===me) job=null; } })();
+  return me.done;
+}
 async function decodeRaw(f,half){
+  const me=++turn;
   wasm??=fetch('vendor/libraw.wasm').then(r=>{ if(!r.ok) throw new Error('wasm'); return r.arrayBuffer(); });
   let bin; try{ bin=await wasm; }catch(e){ wasm=null; throw new Error('raw-tool'); }
-  const buf=await f.arrayBuffer(); worker?.terminate(); const w=worker=new Worker('raw-worker.js');
+  const buf=await f.arrayBuffer(); if(me!==turn) throw new Error('old'); worker?.terminate(); // 그 사이 다른 사진을 열었으면 그 작업을 끊지 않는다
+  const w=worker=new Worker('raw-worker.js');
   try{ return await new Promise((ok,no)=>{ w.onmessage=e=>e.data.error?no(new Error(e.data.error)):ok(e.data); w.onerror=e=>no(new Error(e.message||'worker')); w.postMessage({wasm:bin,file:buf,half},[buf]); }); }
   finally{ w.terminate(); }
 }
@@ -258,11 +269,11 @@ async function saveToGallery(b,n){
   catch(e){ await call('cancel',{id}).catch(()=>{}); throw e; }
 }
 async function openFile(f,keep,params,from=null){
-  lib?.show(false); if(!from) waiting(null); const me=++seq, raw=await isRaw(f).catch(()=>false); if(me!==seq) return; stamp(); say(raw?'RAW 파일을 현상하고 있어요':'사진을 여는 중이에요'); note='';
+  lib?.show(false); if(!from) waiting(null); const me=++seq, raw=await isRaw(f).catch(()=>false); if(me!==seq) return; stamp(); say('사진을 여는 중이에요'); note='';
   try{
-    if(raw){ let half=phone, d=await decodeRaw(f,half); if(me!==seq) return;
+    if(raw){ const id=await raws.id(f), old=raws.get(id); if(me!==seq) return; if(old) old.file=f; else say('RAW 파일을 현상하고 있어요'); let half=phone, d=old?old.d:await develop(id,f,half); if(me!==seq) return; if(from?.at) raws.link(id,from.at);
       try{ E.setRaw16(d.px,d.w,d.h,d.lens); if(E.gl.getError()===E.gl.OUT_OF_MEMORY) throw 0; }
-      catch(e){ if(half) throw new Error('memory'); half=true; d=await decodeRaw(f,true); if(me!==seq) return; E.setRaw16(d.px,d.w,d.h,d.lens); }
+      catch(e){ if(half) throw new Error('memory'); half=true; d=await develop(id,f,true); if(me!==seq) return; E.setRaw16(d.px,d.w,d.h,d.lens); }
       note=(d.camera?d.camera+' ':'')+'RAW, '+d.w+'×'+d.h+(d.halved?' (이 기기에 맞춰 가로세로 절반 크기로 열었어요)':'');
     } else { const b=await bitmap(f); if(me!==seq) return b.close?.(); E.setImage(b); b.close?.(); if(E.shrunk) note='이 기기에서 다룰 수 있는 크기인 '+E.w+'×'+E.h+'로 줄여서 열었어요'; }
   }catch(e){ if(me!==seq) return; console.error(e);
@@ -282,11 +293,11 @@ let fetching=0;
 const nasApi=pc?pc.nas:cap?PhotojamNasAndroid(cap):null;
 const folders=pc?{...pc.local,name:'PC'}:cap?PhotojamFoldersAndroid(cap,nasApi.stage):null; // 이 기기의 작업 폴더
 async function openNas(p,img=''){
-  const key=p.key||p.ref.path||p.ref.ns+':'+p.ref.id, local=!!p.ref.pc, me=++fetching, was=seq, mine=()=>me===fetching&&was===seq;
+  const key=p.key||p.ref.path||p.ref.ns+':'+p.ref.id, at=p.time?[key,p.size,p.time].join('|'):'', kept=at&&raws.get(at)?.file, local=!!p.ref.pc, me=++fetching, was=seq, mine=()=>me===fetching&&was===seq;
   if(loaded&&src?.key===key&&src.size===p.size){ waiting(null); say(''); lib.show(false); return; }
-  setCrop(false); lib.show(false); lib.opened(key); waiting(img); say(local?p.name+' 여는 중이에요':'시놀로지에서 '+p.name+' 받는 중이에요');
-  try{ const [f,e]=await Promise.all([local?folders.open(p.ref.path):ns.read(p),get('edit:'+key)]); if(!mine()) return; const old=e?.size===p.size?e:null;
-    await openFile(new File([f.data],f.name),true,old?.p,{key,path:p.ref.path||'',pc:local,size:p.size,img:old?.img||null}); if(me===fetching){ waiting(null); lib.opened(src?.key); } }
+  setCrop(false); lib.show(false); lib.opened(key); waiting(img); say(kept?'':local?p.name+' 여는 중이에요':'시놀로지에서 '+p.name+' 받는 중이에요');
+  try{ const [f,e]=await Promise.all([kept?{name:kept.name,data:kept}:local?folders.open(p.ref.path):ns.read(p),get('edit:'+key)]); if(!mine()) return; const old=e?.size===p.size?e:null;
+    await openFile(kept||new File([f.data],f.name),true,old?.p,{key,at,path:p.ref.path||'',pc:local,size:p.size,img:old?.img||null}); if(me===fetching){ waiting(null); lib.opened(src?.key); } }
   catch(e){ if(!e.nas) console.error(e); if(mine()){ waiting(null); lib.opened(src?.key); say(local?'파일을 읽지 못했어요. 옮겼거나 지워졌으면 새로고침을 눌러 주세요.':'시놀로지에서 사진을 받지 못했어요. '+(e.nas?e.message:''),8000); } } }
 const ns=nasApi?PhotojamNas(nasApi,p=>openNas(p)):null;
 const lib=ns?PhotojamLibrary(ns,folders,{open:openNas,picture:async k=>(await get('edit:'+k))?.img}):null;
