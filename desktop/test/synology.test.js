@@ -1,6 +1,7 @@
 // 시놀로지 통신만 따로 확인한다 (화면 없이)
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
-const { Nas, parseAddress } = require('../synology.js'), { fakeNas, selfSigned } = require('./fake-nas.js');
+const { Nas: Core, parseAddress, transport } = require('../synology.js'), { fakeNas, selfSigned } = require('./fake-nas.js');
+class Nas extends Core { constructor(a, f) { super(a, transport, f); } }
 const photo = fs.readFileSync(path.join(__dirname, '../../web/sample.jpg')), code = c => e => e.code === c;
 const auth = (n, o) => ({ address: n.url, account: n.state.account, password: n.state.password, ...o });
 async function setup(t, o = {}) { const n = await fakeNas({ photo, ...o }); t.after(() => n.close()); const c = new Nas(auth(n, o.auth)); t.after(() => c.close()); return [n.state, c, n]; }
@@ -8,7 +9,7 @@ async function setup(t, o = {}) { const n = await fakeNas({ photo, ...o }); t.af
 test('주소', () => {
   assert.equal(parseAddress('192.168.0.10'), 'https://192.168.0.10:5001'); assert.equal(parseAddress(' jam.synology.me '), 'https://jam.synology.me:5001');
   assert.equal(parseAddress('192.168.0.10:5000'), 'http://192.168.0.10:5000'); assert.equal(parseAddress('nas.example.com:443'), 'https://nas.example.com');
-  assert.equal(parseAddress('https://photo.example.com/'), 'https://photo.example.com'); assert.equal(parseAddress('http://nas:5000'), 'http://nas:5000'); assert.equal(parseAddress('[fd00::1]'), 'https://[fd00::1]:5001');
+  assert.equal(parseAddress('https://photo.example.com/'), 'https://photo.example.com'); assert.equal(parseAddress('http://nas:5000'), 'http://nas:5000'); assert.equal(parseAddress('http://192.168.0.10/'), 'http://192.168.0.10:5000'); assert.equal(parseAddress('http://nas:80'), 'http://nas'); assert.equal(parseAddress('[fd00::1]'), 'https://[fd00::1]:5001');
   assert.throws(() => parseAddress(''), code('address')); assert.throws(() => parseAddress('a b'), code('address')); assert.throws(() => parseAddress('https://jam.quickconnect.to'), code('quickconnect'));
 });
 test('인증서를 허락하기 전에는 아무것도 보내지 않는다', async t => {

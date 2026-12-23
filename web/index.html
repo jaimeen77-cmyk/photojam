@@ -14,7 +14,7 @@
   <p id="fileName"></p>
   <button id="undo" class="icon" aria-label="실행 취소" title="실행 취소 (Ctrl+Z)"><svg viewBox="0 0 24 24"><path d="M9 5 4 10l5 5M4.500 10H14a5.500 5.500 0 0 1 0 11h-3"/></svg></button>
   <button id="redo" class="icon" aria-label="다시 실행" title="다시 실행 (Ctrl+Shift+Z)"><svg viewBox="0 0 24 24"><path d="m15 5 5 5-5 5M19.500 10H10a5.500 5.500 0 0 0 0 11h3"/></svg></button>
-  <button id="nasBtn" hidden>시놀로지</button>
+  <button id="nasBtn" hidden aria-label="시놀로지"><span class="long">시놀로지</span><span class="short">NAS</span></button>
   <button id="open">열기</button>
   <button id="save" class="main">저장</button>
   <input id="file" type="file" hidden accept="image/*,.dng,.cr2,.cr3,.crw,.nef,.nrw,.arw,.sr2,.srf,.raf,.orf,.rw2,.pef,.srw,.x3f,.3fr,.iiq,.rwl,.erf,.mrw,.heic,.heif">
@@ -57,7 +57,7 @@
     <select id="fmt"><option value="jpg95">JPEG 최고 화질</option><option value="jpg82">JPEG 작은 용량</option><option value="png">PNG</option></select>
     <label for="size">크기</label>
     <select id="size"><option value="0">원본 크기</option><option value="4096">긴 변 4096px</option><option value="2048">긴 변 2048px</option></select>
-    <div id="targetRow" hidden><label for="target">저장할 곳</label><select id="target"><option value="pc">이 PC</option><option value="nas">시놀로지</option></select></div>
+    <div id="targetRow" hidden><label for="target">저장할 곳</label><select id="target"><option id="here" value="pc">이 PC</option><option value="nas">시놀로지</option></select></div>
     <div id="dirRow" hidden><p>저장 폴더</p><div><span id="dir"></span><button id="dirPick" type="button">변경</button></div></div>
     <p id="saveInfo" role="status"></p>
     <img id="saveImg" alt="저장할 사진" hidden>
@@ -76,7 +76,7 @@
     <label for="nasPw">비밀번호</label>
     <input id="nasPw" type="password" autocomplete="off" required>
     <div id="nasOtpRow" hidden><label for="nasOtp">2단계 인증 코드</label><input id="nasOtp" inputmode="numeric" autocomplete="off"></div>
-    <label id="nasKeepRow" class="check"><input id="nasKeep" type="checkbox">이 PC에 로그인 정보 저장 (암호화해서 보관해요)</label>
+    <label id="nasKeepRow" class="check"><input id="nasKeep" type="checkbox">이 기기에 로그인 정보 저장 (암호화해서 보관해요)</label>
     <div id="nasCert" hidden><p id="nasCertText"></p><p class="hint">인증서 지문</p><p id="nasFp"></p></div>
     <p id="nasLoginMsg" role="alert"></p>
     <div class="row"><button type="button" class="nasClose">닫기</button><button id="nasGo" class="main">연결</button></div>
@@ -91,6 +91,8 @@
   </div>
 </dialog>
 <script src="engine.js"></script>
+<script src="synology-core.js"></script>
+<script src="nas-android.js"></script>
 <script src="nas.js"></script>
 <script src="app.js"></script>
 <script src="update.js"></script>
