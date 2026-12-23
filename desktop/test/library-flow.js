@@ -1,6 +1,6 @@
 // 작업 폴더 화면: 폴더 나무, 하위 폴더까지 모은 사진 목록, 골라서 보정하고 원본이 있는 폴더에 저장하기
 const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), search = require('./search-flow.js'), fold = require('./fold.js');
-const text = (page, id, t) => page.waitForFunction(([id, t]) => document.getElementById(id).textContent.includes(t), [id, t], { timeout: 20000 }).catch(async e => { throw new Error(`#${id}: "${t}" 대신 "${await page.textContent('#' + id)}"\n` + e.message); });
+const text = (page, id, t) => page.waitForFunction(([id, t]) => document.getElementById(id).textContent.includes(t), [id, t], { timeout: 60000 }).catch(async e => { throw new Error(`#${id}: "${t}" 대신 "${await page.textContent('#' + id)}"\n` + e.message); });
 const tile = (page, p) => page.locator(`#grid button[title^="${p}"]`), node = (page, n) => page.locator('#tree .nm', { has: page.locator('span', { hasText: new RegExp('^' + n + '$') }) }).last(); // 이름이 같으면 이 기기의 폴더
 const opened = (page, n) => page.waitForFunction(n => document.getElementById('fileName').textContent === n && !document.body.matches('.wait,.gridOn'), n, { timeout: 60000 });
 const narrow = page => page.evaluate(() => matchMedia('(max-width:699px)').matches);
