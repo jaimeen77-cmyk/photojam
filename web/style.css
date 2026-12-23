@@ -95,6 +95,30 @@ dialog .check{display:flex;align-items:center;gap:8px;min-height:44px;color:var(
 #askNames{margin:8px 0;padding:0 0 0 18px;color:var(--dim);max-height:30dvh;overflow-y:auto;overflow-wrap:anywhere}#askNameRow{display:flex;align-items:center;gap:8px}#askMsg{margin:8px 0 0;color:#ff9d9d;min-height:1.4em}
 #nasAsk p{overflow-wrap:anywhere}#nasAsk [hidden]{display:none}#nasAsk.swap .row{flex-direction:row-reverse}#nasAsk .main.stop{background:#c62f3b;color:#fff}
 #nasBtn .short{display:none}
+/* 작업 폴더 화면 */
+#work{flex:1;min-height:0;display:flex;flex-direction:column}
+#lib,#gridView,#film{display:none}
+#libBtn{display:flex;align-items:center;gap:8px}#libBtn svg{width:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
+.lib #lib{display:flex;flex-direction:column;width:250px;flex:none;border-right:1px solid var(--line);padding:6px 0 0}
+#lib h2{padding:0 10px 0 16px;flex:none}#libSetup{padding:4px 16px}#libSetup p{margin:0 0 12px;color:var(--dim)}#libSetup button{width:100%;margin-bottom:8px}
+#tree{flex:1;overflow:auto;padding:4px 8px 16px;scrollbar-width:thin}
+.d{display:flex;border-radius:6px}.d.on{background:var(--ctl)}.d:hover:not(.on){background:#2a2a2c}.d button{min-height:34px;background:none;padding:0}
+.d .tw{width:24px;flex:none;color:var(--dim);font-size:18px;line-height:1}.d .tw[aria-expanded=true]{transform:rotate(90deg)}
+.d .nm{flex:1;display:flex;align-items:center;gap:8px;padding-right:8px;text-align:left}.d .nm span{flex:1;overflow:hidden;text-overflow:ellipsis}.d small{color:var(--dim);font-size:12px;font-variant-numeric:tabular-nums}
+.gridOn #gridView{display:flex;flex-direction:column;flex:1;min-height:0;background:var(--stage)}.gridOn #work,.gridOn aside,.gridOn #undo,.gridOn #redo,.gridOn #save,.gridOn #fileName{display:none}.gridOn h1{margin-right:auto}
+#gridBar{display:flex;align-items:center;gap:8px;padding:10px 16px;flex:none}#gridBar>div{flex:1}#gridBar h2{display:block;min-height:0;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#gridInfo{margin:0;font-size:13px;color:var(--dim)}#gridBar select{width:auto}#treeBtn{display:none}
+#gridMsg{margin:0 16px 10px}#gridMsg:empty{display:none}#gridMsg button{margin-left:10px}
+.photos{scrollbar-width:thin}.photos>div{position:relative}#grid{flex:1;min-height:0;overflow-y:auto;padding:0 16px 16px}
+.photos button{position:absolute;left:0;top:0;padding:0;min-height:0;background:none;display:flex;flex-direction:column;border-radius:6px}
+.photos span{flex:1;min-height:0;width:100%;border-radius:6px;background:#1d1d1e;overflow:hidden;display:block}.photos img{width:100%;height:100%;object-fit:contain;display:block}
+.photos b{height:24px;width:100%;font-size:12px;line-height:24px;font-weight:400;color:var(--dim);overflow:hidden;text-overflow:ellipsis;text-align:center}
+.photos i{position:absolute;left:6px;top:6px;padding:1px 6px;border-radius:4px;background:#111d;color:#fff;font-weight:600;font-style:normal;font-size:11px;line-height:1.5}
+.photos button:hover span{outline:2px solid #8a8a8e}.photos .cur span{outline:3px solid var(--jam)!important;outline-offset:-3px}
+.photos .ed::after{content:"보정";position:absolute;right:6px;top:6px;padding:1px 6px;border-radius:4px;background:var(--jam);color:#fff;font-weight:600;font-size:11px;line-height:1.5}
+.filmOn #film{display:block;flex:none;height:92px;overflow-x:auto;overflow-y:hidden;padding:6px 8px;border-top:1px solid var(--line);background:var(--bg)}#film>div{height:80px}#film b{display:none}#film i,#film .ed::after{left:4px;top:4px;padding:0 4px;font-size:10px}#film .ed::after{left:auto;right:4px;content:"";width:9px;height:9px;padding:0;border-radius:50%}
+#peek{position:absolute;inset:0;width:100%;height:100%;padding:12px 12px 66px;object-fit:contain;background:var(--stage);filter:blur(2px)}
+.wait #view{visibility:hidden}.wait aside{opacity:.5}
+@media(max-width:1099px){.lib:not(.gridOn):not(.treeOn) #lib{display:none}}
 @media(max-width:699px){
   main{flex-direction:column}
   header{padding:6px 10px 6px 16px;gap:4px}#fileName{display:none}h1{margin-right:auto}body>header button{padding:0 11px}body>header .icon{width:40px;padding:0}#nasBtn .long{display:none}#nasBtn .short{display:inline}
@@ -107,6 +131,9 @@ dialog .check{display:flex;align-items:center;gap:8px;min-height:44px;color:var(
   [data-tab=light] [data-s=light],[data-tab=color] [data-s=color],[data-tab=effect] [data-s=effect],[data-tab=preset] [data-s=preset],[data-tab=crop] [data-s=crop]{display:block!important}
   #presets{display:flex;overflow-x:auto;padding-bottom:6px}#presets button{flex:0 0 84px}
   #ratios{grid-template-columns:repeat(6,1fr)}
+  .lib:not(.gridOn) h1,body:not(.gridOn) #libBtn span,.filmOn #film{display:none}.lib:not(.gridOn) #libBtn{width:40px;padding:0;margin-right:auto;justify-content:center;background:none}
+  .gridOn #lib{display:none}.treeOn #lib{display:flex;position:fixed;z-index:2;inset:0;width:auto;border:0;background:linear-gradient(90deg,var(--bg) min(84vw,340px),#000a 0);padding:calc(8px + var(--safe-area-inset-top,env(safe-area-inset-top,0px))) max(16vw,calc(100vw - 340px)) var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)) 0}.d button{min-height:44px}.d .tw{width:36px}
+  #treeBtn{display:block}#gridBar{padding:4px 8px 8px;gap:6px}#gridBar button{padding:0 10px}#gridBar select{padding:0 4px;font-size:14px}#gridAgain{display:none}#grid{padding:0 8px calc(8px + var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))}
   #nasBox[data-view=browse]{width:100vw;max-width:none;height:100dvh;border-radius:0;padding:var(--safe-area-inset-top,env(safe-area-inset-top,0px)) 0 var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))}
   #nasMain header{padding:8px 12px}#nasMain h2{margin-right:auto}#nasWho{display:none}
   #nasTabs{padding:0 12px 6px;overflow-x:auto}#nasTabs button{flex:1 0 auto;padding:0 10px}

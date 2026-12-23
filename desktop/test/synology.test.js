@@ -62,6 +62,11 @@ test('이동, 이름 변경, 삭제: 같은 이름과 다른 파일은 건드리
   s.sid = ''; assert.equal(await c.remove(f), true); assert.ok(!s.files.has(to + d.name)); await assert.rejects(c.remove(f), code(408));
   assert.equal(await c.recycle([a, f]), true); assert.equal(await c.recycle([a, { ref: { path: '/home/a.jpg' } }]), false);
 });
+test('작업 폴더: 한 폴더의 하위 폴더와 사진을 한 번에 읽는다', async t => {
+  const [s, c] = await setup(t); await c.login(); s.files.set('/photo/메모.txt', Buffer.from('x')); s.files.set('/photo/a.ARW', Buffer.from('raw'));
+  const r = await c.scan('/photo'); assert.deepEqual(r.folders.map(f => f.id).sort(), ['/photo/보정', '/photo/여행 2026'].sort()); assert.deepEqual(r.items.map(i => [i.name, i.size, i.ref.path]), [['a.ARW', 3, '/photo/a.ARW']]);
+  assert.ok((await c.scan('/photo/여행 2026')).items.length >= 150, '사진이 많아도 나누지 않고 모두 준다'); await assert.rejects(c.scan('/없음'), code(408));
+});
 test('연결을 끊으면 돌던 요청이 다시 로그인하지 않는다', async t => {
   const [s, c] = await setup(t); await c.login();
   const work = Array.from({ length: 12 }, () => c.browse('team', 5).catch(e => e.code)); await new Promise(ok => setTimeout(ok, 3)); await c.logout(); await Promise.all(work);

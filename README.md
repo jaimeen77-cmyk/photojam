@@ -7,6 +7,7 @@
 - 사진과 RAW 불러오기, 빛·색·효과 조절, 프리셋, 자르기와 회전, 원본 비교, 실행 취소
 - JPEG, PNG 저장 (안드로이드 앱은 갤러리의 "포토잼" 앨범에, 윈도우 앱은 지정한 폴더에 저장)
 - 시놀로지 연결 (윈도우, 안드로이드 앱): Synology Photos의 개인 공간, 공유 공간, 앨범과 NAS 폴더에서 사진과 RAW를 열고, 지정한 NAS 폴더에 저장. 시놀로지 창에서 여러 장을 골라 이동, 이름 변경, 삭제
+- 작업 폴더 (윈도우, 안드로이드 앱): 시놀로지 폴더나 PC 폴더(윈도우)를 정하면 왼쪽에 하위 폴더, 가운데에 그 아래 모든 사진이 보이고, 골라서 보정하고 저장합니다. 보정값은 사진마다 이 기기에 기억하며 원본은 바꾸지 않습니다
 - RAW 샘플로 확인한 카메라: 소니 a9, a1 II / 루믹스 GX85, GF6, GF8
 
 아직 없는 것: QuickConnect 주소로 연결, iPhone·iPad 앱, 맥 앱. 안드로이드 앱은 실제 휴대폰에서 아직 확인하지 않았습니다. 윈도우 앱은 GitHub의 윈도우에서 설치, 열기, 저장까지 확인했습니다. 시놀로지 연동은 가짜 서버(`desktop/test/fake-nas.js`)로만 확인했고 실제 NAS로는 아직입니다.
@@ -17,6 +18,7 @@
 | --- | --- |
 | `web/` | 화면(`app.js`, `style.css`)과 보정 엔진(`engine.js`, WebGL 2) |
 | `web/nas.js`, `web/synology-core.js` | 시놀로지 화면과 통신 규칙 (두 앱 공용). 안드로이드의 실제 통신은 `web/nas-android.js`와 `NasPlugin.java`, `NasHttp.java` |
+| `web/library.js`, `desktop/local.js` | 작업 폴더 화면과, PC 폴더를 읽는 부분 |
 | `src/raw-worker.js` | RAW 현상 작업자 (LibRaw WebAssembly) |
 | `android/` | Capacitor 안드로이드 앱. 갤러리 저장은 `PhotoSaverPlugin.java` |
 | `desktop/` | Electron 윈도우 앱. 파일 열기와 폴더 저장은 `main.js`, `files.js`, 시놀로지 통신은 `synology.js` |

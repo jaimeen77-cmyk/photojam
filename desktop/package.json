@@ -9,7 +9,7 @@
   "scripts": {
     "start": "sh ../scripts/build.sh desktop && electron .",
     "dist": "sh ../scripts/build.sh desktop && electron-builder --win --x64 --publish never",
-    "test": "node test/synology.test.js && node test/smoke.js"
+    "test": "node test/synology.test.js && node test/local.test.js && node test/smoke.js"
   },
   "build": {
     "appId": "kr.photojam.app",
@@ -22,6 +22,7 @@
       "main.js",
       "preload.js",
       "files.js",
+      "local.js",
       "synology.js",
       "www/**/*"
     ],

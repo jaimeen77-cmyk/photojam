@@ -1,7 +1,7 @@
 // 포토잼 PC 앱: web/ 화면을 창에 띄우고 파일 열기와 폴더 저장을 맡는다
-const { app, BrowserWindow, Menu, dialog, ipcMain, nativeTheme, net, protocol, safeStorage, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, nativeImage, nativeTheme, net, protocol, safeStorage, session, shell } = require('electron');
 const fs = require('node:fs'), path = require('node:path'), { pathToFileURL } = require('node:url');
-const { saveNew } = require('./files.js'), { nasService, transport } = require('./synology.js');
+const { saveNew } = require('./files.js'), local = require('./local.js'), { nasService, transport } = require('./synology.js');
 
 const WWW = path.join(__dirname, 'www'), ORIGIN = 'app://photojam';
 const RAW = ['arw', 'rw2', 'dng', 'cr2', 'cr3', 'crw', 'nef', 'nrw', 'sr2', 'srf', 'raf', 'orf', 'pef', 'srw', 'x3f', '3fr', 'iiq', 'rwl', 'erf', 'mrw'];
@@ -40,12 +40,29 @@ handle('choose-folder', async () => {
 handle('save', async (name, data) => { saved = await saveNew(folder(), name, Buffer.from(data)); return path.basename(saved); });
 handle('reveal', () => { if (saved) shell.showItemInFolder(saved); });
 
+/* PC에 있는 작업 폴더. 사용자가 창에서 고른 폴더 안만 다룬다. on이 false면 시놀로지 작업 폴더를 쓰는 중이다 */
+const mine = p => { if (!cfg.local) throw new Error('denied'); return local.within(cfg.local.dir, p); };
+const localInfo = () => ({ dir: cfg.local?.dir || '', at: cfg.local?.at || '', on: !!cfg.local?.on, saveDir: !!cfg.saveDir });
+handle('local-info', localInfo);
+handle('local-pick', async () => {
+  const r = await dialog.showOpenDialog(win, { title: '작업할 폴더 고르기', defaultPath: cfg.local ? local.real(cfg.local.dir) : app.getPath('pictures'), properties: ['openDirectory'] });
+  if (r.canceled) return null;
+  const dir = local.show(r.filePaths[0]); setCfg({ local: { dir, at: dir, on: true } }); return localInfo();
+});
+handle('local-at', at => { mine(at); setCfg({ local: { ...cfg.local, at: String(at) } }); });
+handle('local-off', () => { if (cfg.local) setCfg({ local: { ...cfg.local, on: false } }); });
+handle('local-scan', dir => local.scan(mine(dir)));
+handle('local-thumb', p => local.thumb(mine(p), nativeImage));
+handle('local-open', p => readPhoto(mine(p)));
+handle('local-save', async (name, data, dir) => { saved = await saveNew(mine(dir), name, Buffer.from(data)); return path.basename(saved); });
+handle('local-show', dir => shell.openPath(mine(dir)));
+
 /* 시놀로지. 비밀번호와 세션은 화면에 넘기지 않고, 저장할 때는 윈도우 계정으로 암호화한다 */
 const canKeep = () => { try { return safeStorage.isEncryptionAvailable() && (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend() !== 'basic_text'); } catch { return false; } };
 const nas = nasService({ load: () => cfg.nas, save: n => setCfg({ nas: n }), canKeep, transport, device: 'PhotoJam PC',
   seal: v => safeStorage.encryptString(JSON.stringify(v)).toString('base64'), unseal: v => JSON.parse(safeStorage.decryptString(Buffer.from(v, 'base64'))),
   onProgress: (got, total) => win?.webContents.send('nas-progress', got, total) });
-for (const [name, fn] of Object.entries(nas)) handle('nas-' + name, name === 'save' ? (n, data) => fn(n, Buffer.from(data)) : fn);
+for (const [name, fn] of Object.entries(nas)) handle('nas-' + name, name === 'save' ? (n, data, to) => fn(n, Buffer.from(data), to) : fn);
 
 /* 업데이트: 공개 저장소의 최신 릴리스를 확인해 미리 받아 두고, 앱을 닫을 때 설치한다 */
 let updated = '';

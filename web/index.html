@@ -12,6 +12,7 @@
 <header>
   <h1>포토잼</h1>
   <p id="fileName"></p>
+  <button id="libBtn" hidden title="사진 목록 (G)"><svg viewBox="0 0 24 24"><path d="M4 4h6.500v6.500H4zM13.500 4H20v6.500h-6.500zM4 13.500h6.500V20H4zM13.500 13.500H20V20h-6.500z"/></svg><span>사진 목록</span></button>
   <button id="undo" class="icon" aria-label="실행 취소" title="실행 취소 (Ctrl+Z)"><svg viewBox="0 0 24 24"><path d="M9 5 4 10l5 5M4.500 10H14a5.500 5.500 0 0 1 0 11h-3"/></svg></button>
   <button id="redo" class="icon" aria-label="다시 실행" title="다시 실행 (Ctrl+Shift+Z)"><svg viewBox="0 0 24 24"><path d="m15 5 5 5-5 5M19.500 10H10a5.500 5.500 0 0 0 0 11h3"/></svg></button>
   <button id="nasBtn" hidden aria-label="시놀로지"><span class="long">시놀로지</span><span class="short">NAS</span></button>
@@ -20,8 +21,22 @@
   <input id="file" type="file" hidden accept="image/*,.dng,.cr2,.cr3,.crw,.nef,.nrw,.arw,.sr2,.srf,.raf,.orf,.rw2,.pef,.srw,.x3f,.3fr,.iiq,.rwl,.erf,.mrw,.heic,.heif">
 </header>
 <main>
+  <section id="lib" aria-label="작업 폴더">
+    <h2>작업 폴더 <button id="libPick" type="button">변경</button></h2>
+    <div id="libSetup"><p>작업할 폴더를 고르면 그 안의 폴더와 사진이 모두 보여요.</p><button id="libNas" type="button" class="main">시놀로지 폴더 고르기</button><button id="libPc" type="button" hidden>PC 폴더 고르기</button></div>
+    <div id="tree"></div>
+  </section>
+  <section id="gridView" aria-label="사진 목록">
+    <div id="gridBar"><button id="treeBtn" type="button">폴더</button><div><h2 id="gridTitle"></h2><p id="gridInfo" role="status"></p></div>
+      <select id="gridSort" aria-label="정렬"><option value="new">최신순</option><option value="old">오래된순</option><option value="name">이름순</option></select>
+      <button id="gridTidy" type="button">정리</button><button id="gridAgain" type="button" title="폴더 다시 읽기">새로고침</button></div>
+    <p id="gridMsg" role="status"></p>
+    <div id="grid" class="photos"></div>
+  </section>
+  <div id="work">
   <section id="stage" aria-label="사진">
     <canvas id="view"></canvas>
+    <img id="peek" alt="" hidden>
     <div id="cropBox" hidden><i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i></div>
     <p id="msg" role="status">사진을 준비하고 있어요</p>
     <div id="tools">
@@ -30,6 +45,8 @@
       <button id="cropBtn" class="wide" title="자르기 (R)">자르기</button>
     </div>
   </section>
+  <div id="film" class="photos" aria-label="같은 폴더의 사진"></div>
+  </div>
   <aside>
     <nav id="tabs">
       <button data-t="preset">프리셋</button><button data-t="light">빛</button><button data-t="color">색</button><button data-t="effect">효과</button><button data-t="crop">자르기</button>
@@ -57,7 +74,7 @@
     <select id="fmt"><option value="jpg95">JPEG 최고 화질</option><option value="jpg82">JPEG 작은 용량</option><option value="png">PNG</option></select>
     <label for="size">크기</label>
     <select id="size"><option value="0">원본 크기</option><option value="4096">긴 변 4096px</option><option value="2048">긴 변 2048px</option></select>
-    <div id="targetRow" hidden><label for="target">저장할 곳</label><select id="target"><option id="here" value="pc">이 PC</option><option value="nas">시놀로지</option></select></div>
+    <div id="targetRow" hidden><label for="target">저장할 곳</label><select id="target"><option id="here" value="pc">이 PC</option><option value="nas">시놀로지</option><option id="srcOpt" value="src">원본 사진이 있는 폴더</option></select></div>
     <div id="dirRow" hidden><p>저장 폴더</p><div><span id="dir"></span><button id="dirPick" type="button">변경</button></div></div>
     <p id="saveInfo" role="status"></p>
     <img id="saveImg" alt="저장할 사진" hidden>
@@ -106,6 +123,7 @@
 <script src="synology-core.js"></script>
 <script src="nas-android.js"></script>
 <script src="nas.js"></script>
+<script src="library.js"></script>
 <script src="app.js"></script>
 <script src="update.js"></script>
 </body>

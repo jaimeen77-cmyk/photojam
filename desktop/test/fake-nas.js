@@ -43,8 +43,8 @@ function fakeNas({ tls, photo, raw, otp = '' }) {
       case 'List.list_share': return O({ offset: 0, total: 2, shares: [{ isdir: true, name: 'photo', path: '/photo' }, { isdir: true, name: 'home', path: '/home' }] });
       case 'List.list': {
         if (!s.dirs.has(v.folder_path)) return E(408);
-        const kids = [...(v.filetype === 'dir' ? s.dirs : s.files.keys())].filter(f => f.startsWith(v.folder_path + '/') && !f.slice(v.folder_path.length + 1).includes('/'));
-        const l = kids.map(f => ({ isdir: v.filetype === 'dir', name: path.posix.basename(f), path: f, additional: { size: s.files.get(f)?.length, time: { mtime: 1700000000 } } }));
+        const kids = [...(v.filetype === 'file' ? [] : s.dirs), ...(v.filetype === 'dir' ? [] : s.files.keys())].filter(f => f.startsWith(v.folder_path + '/') && !f.slice(v.folder_path.length + 1).includes('/'));
+        const l = kids.map(f => ({ isdir: s.dirs.has(f), name: path.posix.basename(f), path: f, additional: { size: s.files.get(f)?.length, time: { mtime: 1700000000 } } }));
         return O({ offset: v.offset, total: l.length, files: v.limit ? l.slice(v.offset, v.offset + v.limit) : l.slice(v.offset) }); }
       case 'List.getinfo': return Array.isArray(v.path) ? O({ files: v.path.map(f => s.files.has(f) ? { isdir: false, name: path.posix.basename(f), path: f, additional: { size: s.files.get(f).length } } : s.dirs.has(f) ? { isdir: true, name: path.posix.basename(f), path: f, additional: { size: 0 } } : { code: 408, path: f }) }) : E(400);
       case 'Rename.rename': { const f = v.path[0], to = path.posix.dirname(f) + '/' + v.name[0]; if (!s.files.has(f)) return { error: { code: 1200, errors: [{ code: 408, path: f }] }, success: false }; if (s.files.has(to)) return { error: { code: 1200, errors: [{ code: 414, path: to }] }, success: false };
