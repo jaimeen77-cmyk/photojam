@@ -13,6 +13,7 @@ async function load(name,cpu){
   return {s:await open('wasm'),on:'wasm'};
 }
 async function run(name,inputs){
+  if(!name) return {out:{},on:await hasGpu()?'webgpu':'wasm'};
   if(!models.has(name)){ const l=load(name); models.set(name,l); l.catch(()=>models.delete(name)); }
   const go=async m=>{ const feeds={}; for(const k in inputs) feeds[k]=new ort.Tensor(inputs[k].type||'float32',inputs[k].data,inputs[k].dims);
     const r=await m.s.run(feeds), out={}; for(const k in r){ out[k]={data:await r[k].getData(),dims:[...r[k].dims]}; r[k].dispose(); } return {out,on:m.on}; };

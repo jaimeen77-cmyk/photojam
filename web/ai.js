@@ -17,6 +17,8 @@ function send(name,inputs,signal){
 self.photoAI={
   on:'', // 마지막으로 돌린 곳: webgpu 또는 wasm
   run(name,inputs,{signal}={}){ const r=line.then(()=>send(name,inputs,signal)); line=r.catch(()=>{}); return r; },
+  // 어디서 돌지 미리 묻는다: webgpu 또는 wasm
+  where(){ return this.on?Promise.resolve(this.on):photoAI.run('',{}).then(()=>this.on); },
   stop:()=>stop(aborted()), // 돌고 있는 계산을 바로 멈춘다. 다음에 부르면 모델을 다시 읽는다
 };
 }

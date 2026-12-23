@@ -4,12 +4,12 @@ const $=id=>document.getElementById(id), body=document.body;
 const DEF={light:[['exp','노출',-4,4,.05],['con','대비'],['hi','하이라이트'],['sh','섀도'],['wh','흰색 계열'],['bl','검정 계열']],
   color:[['temp','색온도'],['tint','색조'],['vib','생동감'],['sat','채도']],
   effect:[['cla','명료도'],['glow','글로우',0,100,1],['glr','글로우 범위',0,100,1,50],['vig','비네팅'],['grain','그레인',0,100,1]],
-  detail:[['shp','선명하게',0,100,1],['srad','반경',.5,3,.1,1],['sdet','세부',0,100,1,25],['smask','경계만',0,100,1],['nl','노이즈 줄이기: 밝기',0,100,1],['nd','질감 남기기',0,100,1,50],['nc','노이즈 줄이기: 색상',0,100,1]],
+  detail:[['shp','선명하게',0,100,1],['srad','반경',.5,3,.1,1],['sdet','세부',0,100,1,25],['smask','경계만',0,100,1],['nl','노이즈 줄이기: 밝기',0,100,1],['nd','질감 남기기',0,100,1,50],['nc','노이즈 줄이기: 색상',0,100,1],['ai','AI 노이즈 제거',0,100,1]],
   optics:[['fp','보라색 언저리 제거',0,100,1],['fg','녹색 언저리 제거',0,100,1],['dist','왜곡'],['lvig','주변부 밝기']],
   crop:[['angle','기울기',-20,20,.1],['pv','세로 원근',-100,100,.5],['ph','가로 원근',-100,100,.5]]}; // 이름, 표시, 최소, 최대, 단위, 기본값
 const ALL=Object.values(DEF).flat(), GEO=['rot','flip','angle','crop','pv','ph','pf','lens','dist'];
-const KEEP=[...GEO,'lvig','ca','fp','fg','srad','sdet','smask','nl','nd','nc']; // 프리셋을 골라도 그대로 두는 값
-const ZERO=()=>({...Object.fromEntries(ALL.map(d=>[d[0],d[5]||0])),rot:0,flip:0,pf:0,lens:0,ca:0,crop:{x:0,y:0,w:1,h:1}});
+const KEEP=[...GEO,'lvig','ca','fp','fg','srad','sdet','smask','nl','nd','nc','ai','erase']; // 프리셋을 골라도 그대로 두는 값
+const ZERO=()=>({...Object.fromEntries(ALL.map(d=>[d[0],d[5]||0])),rot:0,flip:0,pf:0,lens:0,ca:0,crop:{x:0,y:0,w:1,h:1},erase:[]});
 const PRESETS=[['원본',{}],['선명한 풍경',{con:14,hi:-35,sh:28,vib:38,cla:28,shp:30}],['따뜻한 오후',{exp:.15,temp:28,tint:5,hi:-25,sh:15,vib:15,vig:-15}],
   ['맑고 투명',{exp:.35,con:-8,hi:-20,sh:30,wh:15,temp:-8,vib:18}],['필름',{con:-10,hi:-30,bl:35,temp:10,tint:-6,sat:-18,grain:35,vig:-12}],
   ['차분한 톤',{con:-12,hi:-20,sh:18,sat:-32,temp:-6,bl:15}],['깊은 밤',{exp:-.4,con:22,temp:-24,hi:-20,sat:-8,vig:-38}],['흑백',{sat:-100,con:22,cla:22,hi:-15,grain:18}]];
@@ -46,7 +46,7 @@ function draw(){
   if(k===fit){ view.x=view.y=0; } view.x=Math.max(-mx,Math.min(mx,view.x)); view.y=Math.max(-my,Math.min(my,view.y));
   const cy=h>H-side-bot?H/2:side+(H-side-bot)/2;
   box={x:Math.round((W-w)/2+view.x),y:Math.round(cy-h/2+view.y),w,h,k,fit};
-  E.draw(shown(),box,cropping); layCrop();
+  E.draw(shown(),box,cropping); layCrop(); retouch?.lay();
   $('zoom').textContent=view.z&&k!==fit?'화면 맞춤':'100%';
   clearTimeout(histT); histT=setTimeout(drawHist,90);
 }
@@ -70,7 +70,7 @@ function drawPresets(){
 function sync(){
   for(const [k] of ALL){ $(k).value=P[k]; $(k+'N').value=+P[k].toFixed(2); }
   $('lens').checked=!!P.lens; $('ca').checked=!!P.ca;
-  $('undo').disabled=at<1; $('redo').disabled=at>=hist.length-1;
+  retouch?.sync(); $('undo').disabled=at<1; $('redo').disabled=at>=hist.length-1;
   document.querySelectorAll('#presets button').forEach((b,i)=>{ const q={...ZERO(),...PRESETS[i][1]}; const on=ALL.every(([k])=>KEEP.includes(k)||q[k]===P[k]); b.classList.toggle('on',on); b.setAttribute('aria-pressed',on); });
   document.querySelectorAll('#ratios button').forEach((b,i)=>b.classList.toggle('on',RATIOS[i][1]===ratio));
   paint();
@@ -78,6 +78,12 @@ function sync(){
 const shape=()=>JSON.stringify(GEO.map(k=>P[k]));
 function commit(){ if(!same(P,hist[at])){ hist=hist.slice(Math.max(0,at-99),at+1); hist.push(clone(P)); at=hist.length-1; remember(); } sync(); }
 function step(d){ const n=at+d; if(n<0||n>=hist.length) return; const g=shape(); at=n; P=clone(hist[at]); remember(); sync(); if(g!==shape()) drawPresets(); }
+
+// 지우개와 AI 노이즈 제거 (retouch.js)
+let retouch=null;
+const startRetouch=()=>{ retouch=PhotoRetouch({E,phone,say,get:()=>P,store:{get,put,del},place:()=>({box,dpr,crop:cropping?{x:0,y:0,w:1,h:1}:P.crop}),
+  active:ai=>loaded&&(ai||!cropping),edit:f=>{ f(P); commit(); },
+  changed:()=>{ paint(); drawPresets(); if(src&&!same(P,ZERO())){ clearTimeout(stampT); stampT=setTimeout(stamp,700); } }}); };
 
 // NAS에서 연 사진은 보정값과 작은 그림을 사진마다 기억해 두고, 다시 열면 이어서 한다. 원본 파일은 건드리지 않는다
 let src=null, stampT=0; // src: {key, path, size, img}
@@ -121,7 +127,7 @@ RATIOS.forEach(([t,r])=>{ const b=document.createElement('button'); b.textConten
 function want(){ return ratio>0?ratio:ratio<0?(P.rot%2?E.h/E.w:E.w/E.h):0; }
 function fitRatio(){ const a=want()/pr(); const c=P.crop, cx=c.x+c.w/2, cy=c.y+c.h/2; let w=1,h=1; if(a>1) h=1/a; else w=a;
   P.crop={w,h,x:Math.max(0,Math.min(1-w,cx-w/2)),y:Math.max(0,Math.min(1-h,cy-h/2))}; }
-function setCrop(on){ if(cropping===on) return; cropping=on; body.classList.toggle('crop',on); $('cropBox').hidden=!on; $('cropBtn').classList.toggle('on',on); guide(false); view={z:0,x:0,y:0}; if(!on) drawPresets(); paint(); }
+function setCrop(on){ if(cropping===on) return; if(on) retouch?.erase(false); cropping=on; body.classList.toggle('crop',on); $('cropBox').hidden=!on; $('cropBtn').classList.toggle('on',on); guide(false); view={z:0,x:0,y:0}; if(!on) drawPresets(); paint(); }
 function layCrop(){ if(!cropping) return; layGuides(); const s=$('cropBox').style,c=P.crop,d=dpr; s.left=(box.x+c.x*box.w)/d+'px'; s.top=(box.y+c.y*box.h)/d+'px'; s.width=c.w*box.w/d+'px'; s.height=c.h*box.h/d+'px'; }
 function rotate(cw){ const c=P.crop, n=cw?1:3; P.rot=(P.rot+(P.flip?4-n:n))%4;
   P.crop=cw?{x:1-c.y-c.h,y:c.x,w:c.h,h:c.w}:{x:c.y,y:1-c.x-c.w,w:c.h,h:c.w}; [P.pv,P.ph]=cw?[-P.ph||0,P.pv]:[P.ph,-P.pv||0]; if(ratio>0) ratio=0; commit(); drawPresets(); }
@@ -161,21 +167,21 @@ const mid=()=>{ const r=$('stage').getBoundingClientRect(); return [r.left+r.wid
 $('zoom').onclick=()=>{ if(view.z) { view={z:0,x:0,y:0}; paint(); } else if(box.fit>=1) zoomTo(box.fit*2,...mid()); else zoomTo(1,...mid()); };
 const st=$('stage');
 st.addEventListener('wheel',e=>{ e.preventDefault(); zoomTo(box.k*Math.exp(-e.deltaY*(e.deltaMode?.04:.0018)),e.clientX,e.clientY); },{passive:false});
-$('view').ondblclick=e=>view.z?(view={z:0,x:0,y:0},paint()):zoomTo(Math.max(1,box.fit*2),e.clientX,e.clientY);
-$('view').onpointerdown=e=>{ $('view').setPointerCapture(e.pointerId); pts.set(e.pointerId,[e.clientX,e.clientY]); pinch=null; };
-$('view').onpointermove=e=>{ const o=pts.get(e.pointerId); if(!o) return; const n=[e.clientX,e.clientY]; 
-  if(pts.size===1&&view.z){ view.x+=(n[0]-o[0])*dpr; view.y+=(n[1]-o[1])*dpr; paint(); }
+$('view').ondblclick=e=>retouch?.erasing?0:view.z?(view={z:0,x:0,y:0},paint()):zoomTo(Math.max(1,box.fit*2),e.clientX,e.clientY);
+$('view').onpointerdown=e=>{ $('view').setPointerCapture(e.pointerId); pts.set(e.pointerId,[e.clientX,e.clientY]); pinch=null; retouch?.pointer.down(e,pts.size); };
+$('view').onpointermove=e=>{ const busy=retouch?.pointer.move(e), o=pts.get(e.pointerId); if(!o) return; const n=[e.clientX,e.clientY]; 
+  if(pts.size===1&&view.z&&!busy){ view.x+=(n[0]-o[0])*dpr; view.y+=(n[1]-o[1])*dpr; paint(); }
   pts.set(e.pointerId,n);
   if(pts.size===2){ const [a,b]=[...pts.values()], d=Math.hypot(a[0]-b[0],a[1]-b[1]); if(pinch) zoomTo(pinch.k*d/pinch.d,(a[0]+b[0])/2,(a[1]+b[1])/2); else pinch={d,k:box.k}; } };
-$('view').onpointerup=$('view').onpointercancel=e=>{ pts.delete(e.pointerId); pinch=null; };
-const hold=on=>{ if(before!==on){ before=on; $('before').classList.toggle('on',on); paint(); } };
+$('view').onpointerup=$('view').onpointercancel=e=>{ retouch?.pointer.up(e); pts.delete(e.pointerId); pinch=null; };
+const hold=on=>{ if(before!==on){ before=on; retouch?.before(on); $('before').classList.toggle('on',on); paint(); } };
 $('before').onpointerdown=e=>{ $('before').setPointerCapture(e.pointerId); hold(true); }; $('before').onpointerup=$('before').onpointercancel=()=>hold(false);
 $('before').onkeydown=e=>{ if(e.key===' '||e.key==='Enter') hold(true); }; $('before').onkeyup=$('before').onblur=()=>hold(false); $('before').oncontextmenu=e=>e.preventDefault();
 
 /* 탭 */
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{ body.dataset.tab=b.dataset.t; tab(); });
 const narrow=matchMedia('(max-width:699px)');
-function tab(){ const t=body.dataset.tab; document.querySelectorAll('#tabs button').forEach(b=>{ b.classList.toggle('on',b.dataset.t===t); b.setAttribute('aria-pressed',b.dataset.t===t); }); $('panel').scrollTop=0; setCrop(narrow.matches&&t==='crop'); if(t==='preset') drawPresets(); }
+function tab(){ const t=body.dataset.tab; document.querySelectorAll('#tabs button').forEach(b=>{ b.classList.toggle('on',b.dataset.t===t); b.setAttribute('aria-pressed',b.dataset.t===t); }); $('panel').scrollTop=0; setCrop(narrow.matches&&t==='crop'); if(narrow.matches) retouch?.erase(t==='erase'); if(t==='preset') drawPresets(); }
 narrow.onchange=tab;
 
 /* 열기 */
@@ -216,7 +222,7 @@ async function openFile(f,keep,params,from=null){
     if(!E.src) loaded=false; return; }
   stamp(); src=from; lib?.opened(src?.key); file=f; name=f.name||'사진.jpg'; loaded=true; view={z:0,x:0,y:0}; ratio=0; P=params?{...ZERO(),...params}:ZERO(); hist=[clone(P)]; at=0; guide(false); lensInfo();
   $('fileName').textContent=name; say(note,note?6000:0); if(keep){ put('file',f); put('name',name); put('params',P); put('src',src); }
-  sync(); drawPresets();
+  retouch.open(src?.key||'file',[f.name,f.size].join('|')); sync(); drawPresets();
 }
 if(/Android/i.test(navigator.userAgent)) $('file').accept='*/*'; // 안드로이드 파일 선택기는 형식을 제한하면 RAW를 흐리게 막는다
 const openPC=f=>{ if(f) return openFile(new File([f.data],f.name),true); };
@@ -264,7 +270,7 @@ $('fmt').onchange=$('size').onchange=clear;
 $('saveGo').onclick=async()=>{
   const info=$('saveInfo'), go=$('saveGo'), near=$('target').value==='src'&&!toNas; go.disabled=true; // near: 이 기기에서 원본이 있는 폴더
   try{
-    if(!out){ const f=$('fmt').value, png=f==='png';
+    if(!out){ await retouch.settle((t,p)=>info.textContent=t+(p==null?'':Math.round(p*100)+'%')); const f=$('fmt').value, png=f==='png';
       const r=await E.render(clone(P),+$('size').value,p=>info.textContent='만드는 중 '+Math.round(p*100)+'%');
       const b=await new Promise(k=>r.canvas.toBlob(k,png?'image/png':'image/jpeg',f==='jpg82'?.82:.95)); if(!b) throw new Error('blob');
       out={b,n:name.replace(/\.[^.]+$/,'')+'_포토잼.'+(png?'png':'jpg'),t:r.canvas.width+'×'+r.canvas.height+', '+(b.size/1048576).toFixed(1)+'MB'+(r.reduced?' (기기 한계로 줄였어요)':'')}; r.canvas.width=r.canvas.height=0; paint(); }
@@ -289,6 +295,7 @@ addEventListener('keydown',e=>{ if(document.querySelector('dialog[open]')) retur
   if(m&&k==='z'){ e.preventDefault(); step(e.shiftKey?1:-1); } else if(m&&k==='y'){ e.preventDefault(); step(1); }
   else if(m&&k==='o'){ e.preventDefault(); $('open').click(); } else if(m&&k==='s'){ e.preventDefault(); $('save').click(); }
   else if(e.target.type==='number'||m) return;
+  else if(!cropping&&!body.classList.contains('gridOn')&&retouch?.key(e)) e.preventDefault();
   else if(e.code==='KeyG'&&lib) $('libBtn').click(); else if(body.classList.contains('gridOn')) return;
   else if((e.key==='ArrowLeft'||e.key==='ArrowRight')&&!/^(INPUT|SELECT)$/.test(e.target.tagName)&&!cropping){ if(lib?.step(e.key==='ArrowLeft'?-1:1)) e.preventDefault(); }
   else if(e.key==='\\'||e.key==='₩') hold(true); else if(e.code==='KeyR'&&!narrow.matches) setCrop(!cropping); else if(e.key==='Enter'&&cropping&&!narrow.matches&&e.target===body) setCrop(false); });
@@ -297,7 +304,7 @@ addEventListener('keyup',e=>{ if(e.key==='\\'||e.key==='₩') hold(false); });
 (async()=>{
   try{ E=new PhotoEngine($('view')); }catch(e){ console.error(e); say('이 브라우저는 사진 보정에 필요한 그래픽 기능(WebGL 2)을 지원하지 않아요.'); return; }
   $('view').addEventListener('webglcontextlost',e=>{ e.preventDefault(); say('그래픽 메모리가 부족해 화면이 멈췄어요. 새로고침하면 이어서 할 수 있어요.'); });
-  new ResizeObserver(paint).observe(st); hist=[clone(P)]; tab(); sync();
+  new ResizeObserver(paint).observe(st); startRetouch(); hist=[clone(P)]; tab(); sync();
   for(const k of await keys()) if(String(k).startsWith('edit:')) lib?.edited(k.slice(5),true,true);
   const start=await pc?.startFile().catch(()=>null); if(start){ await openPC(start); if(loaded) return; }
   const f=await get('file'), p=await get('params'), n=await get('name'), s=await get('src'); if(seq) return;

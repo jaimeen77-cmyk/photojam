@@ -18,7 +18,8 @@ float noise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
   return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
 float poly(vec4 k, float r2){ return k.x+r2*(k.y+r2*(k.z+r2*k.w)); }
 // 원본 픽셀은 모두 이 함수로 읽는다
-vec3 srcAt(vec2 uv, float lod){ return textureLod(uSrc,uv,lod).rgb; }
+uniform sampler2D uRes; uniform float uAi; // AI 노이즈 제거: 원본에 더할 차이값과 세기
+vec3 srcAt(vec2 uv, float lod){ vec3 c=textureLod(uSrc,uv,lod).rgb; return uAi>0.?max(c+(textureLod(uRes,uv,lod).rgb-128./255.)*uAi,0.):c; }
 vec2 uv, uvR, uvB; // 원본에서의 자리(0~1). 빨강과 파랑은 색수차만큼 다르다
 vec3 at(vec2 d, float lod){ vec3 c=srcAt(uv+d,lod); if(uCa){ c.r=srcAt(uvR+d,lod).r; c.b=srcAt(uvB+d,lod).b; } return c; }
 float lum(vec2 d, float lod){ return dot(at(d,lod),LW); }
@@ -165,8 +166,8 @@ self.PhotoEngine = class {
     gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
-    this.loc={}; for(const n of ['uSrc','uGF','uCrop','uGl','uH','uFrame','uCen','uSize','uLens','uCaR','uCaB','uVg','uCa','uBase','uFlip',...Object.keys(U)]) this.loc[n]=gl.getUniformLocation(pr,n);
-    gl.uniform1i(this.loc.uSrc,0); gl.uniform1i(this.loc.uGF,1); gl.uniform1i(this.loc.uGl,6);
+    this.loc={}; for(const n of ['uSrc','uGF','uCrop','uGl','uH','uFrame','uCen','uSize','uLens','uCaR','uCaB','uVg','uCa','uBase','uFlip','uRes','uAi',...Object.keys(U)]) this.loc[n]=gl.getUniformLocation(pr,n);
+    gl.uniform1i(this.loc.uSrc,0); gl.uniform1i(this.loc.uGF,1); gl.uniform1i(this.loc.uGl,6); gl.uniform1i(this.loc.uRes,7);
     this.fbo=gl.createFramebuffer(); this.fw=this.fh=0; this.lens=null;
   }
   newTex(unit, mip) {
@@ -214,8 +215,24 @@ self.PhotoEngine = class {
     this.base=Math.min(3,Math.max(0,Math.log2(lin(.93)/Math.max(lin(p),1e-4))));
     this.setGuide(L,sw,sh);
   }
-  setGuide(L,w,h){ const gl=this.gl; this.gf=this.newTex(1,false); gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,w,h,0,gl.RGBA,gl.FLOAT,guided(L,w,h)); }
-  free(){ const gl=this.gl; this.lens=this.fringe=this.geoKey=null; if(this.src) gl.deleteTexture(this.src); if(this.gf) gl.deleteTexture(this.gf); this.src=this.gf=null; }
+  setGuide(L,w,h){ const gl=this.gl; if(this.gf) gl.deleteTexture(this.gf); this.gf=this.newTex(1,false); gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,w,h,0,gl.RGBA,gl.FLOAT,guided(L,w,h)); }
+  free(){ const gl=this.gl; this.onFree?.(); this.dropRes(); this.lens=this.fringe=this.geoKey=null; if(this.src) gl.deleteTexture(this.src); if(this.gf) gl.deleteTexture(this.gf); this.src=this.gf=null; }
+  // 원본 텍스처의 일부를 읽고 쓴다. 값은 0~1 RGBA. 지우개와 AI 노이즈 제거가 쓰고, 쓴 뒤에는 touchSrc()를 부른다
+  peek(tex,x,y,w,h,lv,buf){ const gl=this.gl; this.pfb??=gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER,this.pfb); gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,lv);
+    gl.readPixels(x,y,w,h,gl.RGBA,buf instanceof Float32Array?gl.FLOAT:gl.UNSIGNED_BYTE,buf); gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,null,0); gl.bindFramebuffer(gl.FRAMEBUFFER,null); return buf; }
+  poke(tex,x,y,w,h,buf){ const gl=this.gl; gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D,tex); gl.texSubImage2D(gl.TEXTURE_2D,0,x,y,w,h,gl.RGBA,buf instanceof Float32Array?gl.FLOAT:gl.UNSIGNED_BYTE,buf); }
+  readSrc(x,y,w,h,lv=0){ if(this.isRaw&&this.half) return this.peek(this.src,x,y,w,h,lv,new Float32Array(w*h*4)); return Float32Array.from(this.peek(this.src,x,y,w,h,lv,new Uint8Array(w*h*4)),v=>v/255); }
+  writeSrc(x,y,w,h,d){ this.poke(this.src,x,y,w,h,this.isRaw&&this.half?d:Uint8Array.from(d,v=>Math.max(0,Math.min(255,v*255+.5)))); }
+  touchSrc(){ const gl=this.gl; gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D,this.src); gl.generateMipmap(gl.TEXTURE_2D);
+    let lv=0, w=this.w, h=this.h; while(Math.max(w,h)>640){ lv++; w=Math.max(1,w>>1); h=Math.max(1,h>>1); }
+    const d=this.readSrc(0,0,w,h,lv), L=new Float32Array(w*h); for(let i=0;i<L.length;i++) L[i]=d[i*4]*.2126+d[i*4+1]*.7152+d[i*4+2]*.0722; this.setGuide(L,w,h); }
+  // AI 노이즈 제거의 차이값. 8비트이고 128이 0, 끝값이 ±scale이다
+  startRes(scale){ const gl=this.gl; this.dropRes(); while(gl.getError()); const t=this.newTex(7,true); gl.texStorage2D(gl.TEXTURE_2D,1+Math.floor(Math.log2(Math.max(this.w,this.h))),gl.RGBA8,this.w,this.h);
+    if(gl.getError()){ gl.deleteTexture(t); throw new Error('memory'); } this.res=t; this.resScale=scale; this.resOn=false; }
+  readRes(x,y,w,h){ return this.peek(this.res,x,y,w,h,0,new Uint8Array(w*h*4)); }
+  writeRes(x,y,w,h,d){ this.poke(this.res,x,y,w,h,d); }
+  touchRes(){ const gl=this.gl; gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D,this.res); gl.generateMipmap(gl.TEXTURE_2D); this.resOn=true; }
+  dropRes(){ if(this.res) this.gl.deleteTexture(this.res); this.res=null; this.resOn=false; }
   // 회전, 기울기, 원근, 렌즈 교정을 적용한 틀. w,h: 크기(px), cx,cy: 가운데가 옮겨진 거리, H: 틀에서 원본 방향으로 가는 3×3
   // 빈 모서리가 없도록 안쪽만 쓴다
   frame(P) {
@@ -254,6 +271,7 @@ self.PhotoEngine = class {
     gl.uniform4f(l.uCrop,crop.x,crop.y,crop.w,crop.h); gl.uniform2f(l.uFrame,f.w,f.h); gl.uniform2f(l.uSize,this.w,this.h);
     gl.uniform1f(l.uBase,this.base); gl.uniform1f(l.uFlip,flip?1:0);
     for(const k in U) gl.uniform1f(l[k],P[U[k][0]]*U[k][1]);
+    gl.uniform1f(l.uAi,this.resOn?(P.ai||0)/100*this.resScale*255/127:0); gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D,this.resOn?this.res:this.src);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,this.src); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D,this.gf);
     gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D,P.glow>0&&this.gl1||this.src);
   }

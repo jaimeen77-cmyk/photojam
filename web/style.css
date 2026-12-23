@@ -59,6 +59,9 @@ h3{margin:10px 0 6px;font-size:14px;font-weight:500;color:var(--dim)}h2 .auto{ma
 .row{display:flex;gap:8px;margin-top:8px}.row button{flex:1;padding:0 6px}
 #cropDone{width:100%;margin-top:12px}#resetAll{width:100%;margin-top:16px}
 section[data-s=crop]{display:none}
+#paint{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.erasing #view{cursor:none}
+#eraseBtn{width:100%;margin-top:6px}#eraseBtn.on{background:#f0f0f0;color:#111}#eraseSizeN{text-align:right;padding-right:4px;font-variant-numeric:tabular-nums}
+#aiGo,#aiStop{width:100%;margin-top:8px}#aiBar{width:100%;height:6px;margin-top:12px;accent-color:var(--jam)}
 .crop #panel>:not([data-s=crop]){display:none}.crop section[data-s=crop]{display:block}
 dialog{border:0;border-radius:14px;background:#2c2c2e;color:var(--ink);width:min(400px,calc(100vw - 32px));padding:20px;max-height:90dvh}
 dialog::backdrop{background:#000a}
@@ -138,7 +141,7 @@ dialog .check,#panel .check{display:flex;align-items:center;gap:8px;min-height:4
   #hist,.wide,#resetAll{display:none}
   #panel{padding:4px 16px 10px}
   #panel section{display:none;border:0;padding:4px 0}
-  [data-tab=light] [data-s=light],[data-tab=color] [data-s=color],[data-tab=effect] [data-s=effect],[data-tab=detail] [data-s=detail],[data-tab=optics] [data-s=optics],[data-tab=preset] [data-s=preset],[data-tab=crop] [data-s=crop]{display:block!important}
+  [data-tab=light] [data-s=light],[data-tab=color] [data-s=color],[data-tab=effect] [data-s=effect],[data-tab=detail] [data-s=detail],[data-tab=optics] [data-s=optics],[data-tab=preset] [data-s=preset],[data-tab=crop] [data-s=crop],[data-tab=erase] [data-s=erase]{display:block!important}
   #presets{display:flex;overflow-x:auto;padding-bottom:6px}#presets button{flex:0 0 84px}
   #ratios,#upright{grid-template-columns:repeat(6,1fr)}
   .lib:not(.gridOn) h1,body:not(.gridOn) #libBtn span,.filmOn #film{display:none}.lib:not(.gridOn) #libBtn{width:40px;padding:0;margin-right:auto;justify-content:center;background:none}

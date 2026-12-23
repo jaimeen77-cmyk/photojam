@@ -1,0 +1,92 @@
+// 지우개와 AI 노이즈 제거의 화면. 계산은 erase.js와 denoise.js, 사진과 보정값은 app.js가 준 함수로 다룬다
+self.PhotoRetouch = ({E,get,edit,place,changed,say,store,phone,active}) => {
+  const $=id=>document.getElementById(id), body=document.body, stage=$('stage'), top=$('paint'), LIMIT=(phone?250:900)*1048576;
+  let key='', sig='', opened=Promise.resolve(), ai='none', job=null, auto=false, busy=null, stroke=null, hover=null, erasing=false;
+  // ai: none(계산 안 함), run(계산 중), ready(막대가 바로 들음)
+
+  /* 지우개 */
+  const eraser=new PhotoErase(E,{small:phone,
+    busy:e=>{ busy=e; $('eraseInfo').textContent=e?'주변에 맞게 채우고 있어요. 다른 곳을 이어서 칠해도 돼요.':''; lay(); },
+    done:()=>{ keepFills(); changed(); },
+    fail:(e,x)=>{ edit(P=>{ P.erase=P.erase.filter(i=>i.id!==e.id); }); say(/memory|alloc/i.test(x?.message)?'메모리가 부족해서 지우지 못했어요. 더 작게 칠해 보세요.':'지우지 못했어요. 다시 칠해 보세요.',5000); }});
+  // 채운 조각은 다시 계산하지 않도록 기억해 둔다. 없어지면 획으로 다시 만든다
+  function keepFills(){ const l=get().erase, m=l.filter(e=>eraser.fills.has(e.id)).map(e=>[e.id,eraser.fills.get(e.id)]); if(m.length) store.put('fix:'+key,{sig,m}); else store.del('fix:'+key); }
+  const size=()=>+$('eraseSize').value;
+  const at=e=>{ const r=stage.getBoundingClientRect(); return [e.clientX-r.left,e.clientY-r.top]; };
+  const src=([x,y])=>{ const {box,dpr,crop}=place(); return E.toSrc(get(),(x*dpr-box.x)/box.w,(y*dpr-box.y)/box.h,crop); };
+  const scr=(u,v)=>{ const {box,dpr,crop}=place(), [x,y]=E.fromSrc(get(),u,v,crop); return [(box.x+x*box.w)/dpr,(box.y+y*box.h)/dpr]; };
+  function lay(){
+    const w=stage.clientWidth, h=stage.clientHeight, d=Math.min(2,devicePixelRatio||1), x=top.getContext('2d'); top.hidden=!erasing&&!busy; if(top.hidden) return;
+    if(top.width!==w*d||top.height!==h*d){ top.width=w*d; top.height=h*d; } x.setTransform(d,0,0,d,0,0); x.clearRect(0,0,w,h); x.lineCap=x.lineJoin='round';
+    const line=(e,r)=>{ x.strokeStyle='#e8345a'; x.lineWidth=r*2; x.beginPath(); for(let i=0;i<e.p.length;i+=2){ const [a,b]=scr(e.p[i],e.p[i+1]); i?x.lineTo(a,b):x.moveTo(a,b); if(e.p.length===2) x.lineTo(a+.01,b); } x.stroke(); };
+    x.globalAlpha=1; const wait=busy?get().erase.slice(get().erase.findIndex(e=>e.id===busy.id)):[];
+    for(const e of [...wait,...(stroke?[stroke]:[])]) if(e.p){ const [a,b]=scr(e.p[0],e.p[1]), q=1/Math.max(E.w,E.h), [c,f]=scr(e.p[0]+e.r/q/E.w,e.p[1]); line(e,Math.max(2,Math.hypot(c-a,f-b))); }
+    x.globalCompositeOperation='destination-in'; x.fillStyle='#0007'; x.fillRect(0,0,w,h); x.globalCompositeOperation='source-over';
+    if(erasing&&hover){ x.lineWidth=1.5; for(const [c,o] of [['#000a',1],['#fff',0]]){ x.strokeStyle=c; x.beginPath(); x.arc(...hover,size()/2+o,0,7); x.stroke(); } }
+  }
+  function erase(on){ on=on&&active(); if(on===erasing) return; erasing=on; stroke=hover=null; body.classList.toggle('erasing',on); for(const b of [$('eraseBtn'),$('eraseTool')]){ b.classList.toggle('on',on); b.setAttribute('aria-pressed',on); } lay(); if(on) document.querySelector('[data-s=erase]').scrollIntoView({block:'nearest'}); }
+  // 사진 위의 포인터. true를 돌려주면 app.js가 사진을 옮기지 않는다
+  const pointer={
+    down(e,count){ if(!erasing||e.button>0) return false; if(count>1){ stroke=null; hover=null; lay(); return false; } // 두 손가락은 확대와 이동
+      const a=at(e), p=src(a), q=src([a[0]+size()/2,a[1]]); if([...p,...q].some(isNaN)) return true;
+      const r=Math.hypot((q[0]-p[0])*E.w,(q[1]-p[1])*E.h)/Math.max(E.w,E.h); hover=a; stroke={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),r:+r.toFixed(6),p:p.map(v=>+v.toFixed(5)),last:a}; lay(); return true; },
+    move(e){ if(!erasing) return false; hover=at(e); if(stroke) for(const v of e.getCoalescedEvents?.().length?e.getCoalescedEvents():[e]){ const a=at(v), l=stroke.last; if(Math.hypot(a[0]-l[0],a[1]-l[1])<Math.max(2,size()*.12)) continue; const p=src(a); if(p.some(isNaN)) continue; stroke.p.push(...p.map(v=>+v.toFixed(5))); stroke.last=a; } lay(); return !!stroke; },
+    up(e){ if(!stroke) return; const {id,r,p}=stroke; stroke=null; if(e.pointerType!=='mouse') hover=null;
+      const R=r*Math.max(E.w,E.h); let hit=false; for(let i=0;i<p.length;i+=2) if(p[i]*E.w>-R&&p[i]*E.w<E.w+R&&p[i+1]*E.h>-R&&p[i+1]*E.h<E.h+R) hit=true; // 사진 밖만 칠했으면 버린다
+      if(hit&&e.type!=='pointercancel') edit(P=>{ P.erase=[...P.erase,{id,r,p}]; }); lay(); },
+  };
+  $('view').addEventListener('pointerleave',()=>{ if(!stroke){ hover=null; lay(); } });
+  $('eraseBtn').onclick=$('eraseTool').onclick=()=>erase(!erasing);
+  $('eraseSize').oninput=()=>{ $('eraseSizeN').textContent=size(); if(erasing){ hover=[stage.clientWidth/2,stage.clientHeight/2]; lay(); } };
+  $('eraseSize').onchange=()=>{ hover=null; lay(); };
+  $('eraseUndo').onclick=()=>edit(P=>{ P.erase=P.erase.slice(0,-1); });
+  $('eraseClear').onclick=()=>edit(P=>{ P.erase=[]; });
+
+  /* AI 노이즈 제거 */
+  const show=(t,p)=>{ $('aiInfo').textContent=t; $('aiBar').hidden=p==null; if(p!=null) $('aiBar').value=p; };
+  const left=s=>s<50?'1분 안에 끝나요':'약 '+Math.round(s/60+.4)+'분 남았어요';
+  const NOTE='사진을 이 기기 안에서 계산해요. 밖으로 보내지 않아요.';
+  async function runAi(){
+    if(job) return job.done; const c=new AbortController(), me=job={c}; ai='run'; note();
+    me.done=(async()=>{
+      show('준비하고 있어요',0); await opened; c.signal.throwIfAborted();
+      const old=await store.get('ai:'+key); c.signal.throwIfAborted();
+      let ok=false; if(old?.sig===sig) try{ show('지난번 결과를 불러오고 있어요',0); await PhotoDenoise.unpack(E,old.blob); ok=true; }catch(e){ if(e.name==='AbortError') throw e; console.warn(e); }
+      c.signal.throwIfAborted();
+      if(!ok){ let t0=0; await PhotoDenoise.run(E,(x,y,w,h)=>eraser.before('under',x,y,w,h),{tile:phone?256:512,signal:c.signal,progress:p=>{ const t=performance.now(); if(!t0){ t0=t; me.p0=p; } show('노이즈를 지우고 있어요. '+Math.round(p*100)+'%'+(p>me.p0?', '+left((t-t0)/1e3/(p-me.p0)*(1-p)):''),p); }}); }
+      E.touchRes(); eraser.layAll(); if(eraser.on.length) E.touchRes(); ai='ready'; changed();
+      if(!ok) saveAi().catch(e=>console.warn('AI 노이즈 제거 결과를 기억하지 못했어요',e));
+    })().catch(e=>{ if(job!==me) return; E.dropRes(); ai='none'; const off=()=>edit(P=>{ P.ai=0; }); 
+      if(e.name!=='AbortError'){ console.error(e); off(); say(/memory|alloc/i.test(e.message)?'메모리가 부족해서 AI 노이즈 제거를 하지 못했어요.':'AI 노이즈 제거를 하지 못했어요. 다시 해 보세요.',6000); } else if(me.user) off(); })
+    .finally(()=>{ if(job===me){ job=null; note(); } });
+    return me.done;
+  }
+  async function saveAi(){ // 최근 것부터 정해 둔 용량까지만 남긴다
+    const k=key, s=sig, tex=E.res, blob=await PhotoDenoise.pack(E,(x,y,w,h)=>{ if(E.res!==tex) throw new Error('사진이 바뀌었어요'); return eraser.before('res',x,y,w,h); });
+    const all=((await store.get('aiList'))||[]).filter(i=>i.k!==k); all.unshift({k,n:blob.size}); let sum=0; const live=all.filter((i,j)=>(sum+=i.n)<=LIMIT||!j);
+    for(const i of all) if(!live.includes(i)) store.del('ai:'+i.k); await store.put('ai:'+k,{sig:s,blob}); store.put('aiList',live);
+  }
+  function stopAi(user){ if(!job) return; job.user=user; const j=job; j.c.abort(); photoAI.stop(); if(!user){ job=null; ai='none'; } }
+  function note(){ const on=ai==='run'; $('aiGo').hidden=on||get().ai>0&&ai==='ready'; $('aiStop').hidden=!on; if(!on) show(ai==='ready'&&get().ai>0?'위의 AI 노이즈 제거 막대로 세기를 바꿀 수 있어요.':NOTE); }
+  $('aiGo').onclick=()=>{ if(active(true)) edit(P=>{ P.ai=70; }); };
+  $('aiStop').onclick=()=>stopAi(true);
+
+  // 다른 사진을 열면 엔진이 텍스처를 버리면서 부른다
+  E.onFree=()=>{ stopAi(false); ai='none'; eraser.reset(); busy=null; auto=false; };
+  note(); $('eraseSizeN').textContent=size();
+  return {
+    pointer, erase, lay,
+    get erasing(){ return erasing; },
+    // 사진을 연 뒤에 한 번. k: 사진마다 다른 이름, s: 같은 사진인지 확인할 값
+    open(k,s){ key=k; sig=s+'|'+E.w+'x'+E.h; auto=true; const g=eraser.gen; opened=store.get('fix:'+k).then(r=>{ if(g===eraser.gen&&r?.sig===sig) for(const [i,f] of r.m) eraser.fills.set(i,f); }).catch(()=>{}); },
+    // 보정값이 바뀔 때마다
+    sync(){ const P=get(); $('eraseUndo').disabled=$('eraseClear').disabled=!P.erase.length;
+      if(!auto) return; if(P.erase.length||eraser.on.length||eraser.loop) opened.then(()=>eraser.want(get().erase));
+      if(P.ai>0&&ai==='none'&&!job) runAi(); else if(!P.ai&&ai==='run'&&!job.c.signal.aborted) stopAi(true); else note(); lay(); },
+    before:on=>eraser.hide(on),
+    // 저장하기 전에 남은 계산이 끝나기를 기다린다
+    async settle(tell){ await opened; while(eraser.loop||job){ tell(job?'AI 노이즈 제거가 끝나기를 기다리고 있어요. ':'지운 곳을 채우고 있어요.',job?$('aiBar').value:null); await Promise.race([eraser.loop,job?.done,new Promise(r=>setTimeout(r,300))].filter(Boolean)); } },
+    key(e){ if(e.code==='KeyE'){ erase(!erasing); return true; } if(!erasing) return false; if(e.key==='Escape'){ erase(false); return true; }
+      if(e.key==='['||e.key===']'){ const s=$('eraseSize'); s.value=size()*(e.key===']'?1.2:1/1.2); $('eraseSizeN').textContent=size(); lay(); return true; } return false; },
+  };
+};
