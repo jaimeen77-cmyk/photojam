@@ -76,7 +76,7 @@ class Nas {
     this.sid = d.sid; this.token = d.synotoken || '';
     const id = d.did || d.device_id; if (id && id !== a.deviceId) { a.deviceId = id; this.onDevice?.(id); }
   }
-  ensure() { if (this.sid) return; this.logging ??= this.login().finally(() => { this.logging = null; }); return this.logging; }
+  ensure() { if (this.closed) throw new NasError('signed-out'); if (this.sid) return; this.logging ??= this.login().finally(() => { this.logging = null; }); return this.logging; }
   // 세션이 끊겼으면 한 번만 다시 로그인하고 이어서 한다
   async retry(fn) {
     await this.ensure(); const sid = this.sid;
@@ -97,7 +97,12 @@ class Nas {
       return r;
     });
   }
-  async logout() { if (this.sid) try { await this.call('SYNO.API.Auth', 7, 'logout'); } catch {} this.sid = ''; this.close(); }
+  // 연결을 끊은 뒤에는 아직 돌던 요청이 실패해도 다시 로그인하지 않는다
+  async logout() {
+    this.closed = true; try { await this.logging; } catch {}
+    if (this.sid) try { const { p, route, path } = this.form('SYNO.API.Auth', 7, 'logout', {}); await this.send('POST', path + '?' + route, { headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: [utf8(this.auths(p).toString())], idle: 15000 }); } catch {}
+    this.sid = ''; this.close();
+  }
 
   /* 둘러보기. 화면에는 {id,name} 폴더와 {id,name,size,time,thumb} 사진만 넘긴다 */
   async spaces() {
@@ -188,7 +193,7 @@ const PHOTO = /\.(jpe?g|png|webp|avif|bmp|gif|arw|rw2|dng|cr2|cr3|crw|nef|nrw|sr
 // 화면이 부르는 기능 전부. 오류의 종류가 화면까지 전해지도록 던지지 않고 {ok} 또는 {error:{code}}로 돌려준다.
 // env: {load(), save(nas), canKeep(), seal(값), unseal(글), transport, device, onProgress(받은 양, 전체)}
 function nasService(env) {
-  let nas = null;
+  let nas = null, round = 0; // round: 연결을 바꾸거나 끊을 때마다 오른다
   const cfg = () => env.load() || {}, set = o => env.save({ ...cfg(), ...o });
   const info = () => { const n = cfg(); return { address: n.address || '', account: n.account || '', dir: n.dir || '', target: n.target || 'pc', place: n.place || null, ready: !!(nas || n.secret), canKeep: env.canKeep() }; };
   const keep = async c => { if (env.canKeep()) set({ secret: await env.seal({ password: c.auth.password, deviceId: c.auth.deviceId }) }); };
@@ -197,7 +202,7 @@ function nasService(env) {
   const get = async () => {
     if (nas) return nas;
     making ??= (async () => {
-      const n = cfg(), s = await kept(n); if (!s?.password) throw new NasError('signed-out');
+      const r = round, n = cfg(), s = await kept(n); if (r !== round || !s?.password) throw new NasError('signed-out');
       const c = new Nas({ address: n.address, account: n.account, pin: n.pin, device: env.device, ...s }, env.transport, () => keep(c).catch(() => {})); return nas = c;
     })().finally(() => { making = null; });
     return making;
@@ -208,12 +213,12 @@ function nasService(env) {
       const address = parseAddress(o.address), old = cfg(), same = old.address === address && old.account === o.account, saved = same ? await kept(old) : null;
       const c = new Nas({ address, account: String(o.account), password: String(o.password), deviceId: saved?.deviceId, device: env.device, pin: o.trust || (old.address === address ? old.pin : undefined) }, env.transport);
       try { await c.login(o.otp ? String(o.otp) : ''); } catch (e) { c.close(); throw e; }
-      const prev = nas; nas = c; prev?.logout();
+      const prev = nas; nas = c; round++; prev?.logout();
       set({ address, account: c.auth.account, pin: c.auth.pin, secret: undefined, ...(!same && { dir: '', target: 'pc', place: undefined }) });
       if (o.keep) { await keep(c); c.onDevice = () => keep(c).catch(() => {}); }
       return info();
     },
-    async logout() { const c = nas, n = cfg(); nas = null; env.save({ address: n.address, account: n.account, pin: n.pin, dir: n.dir, place: n.place }); // 같은 계정으로 돌아오면 쓰던 폴더에서 이어 간다
+    async logout() { const c = nas, n = cfg(); nas = null; round++; env.save({ address: n.address, account: n.account, pin: n.pin, dir: n.dir, place: n.place }); // 같은 계정으로 돌아오면 쓰던 폴더에서 이어 간다
       await c?.logout(); return info(); },
     spaces: async () => (await get()).spaces(),
     browse: async (space, id, offset) => (await get()).browse(space, id, offset),

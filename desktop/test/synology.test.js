@@ -44,6 +44,11 @@ test('저장: 덮어쓰지 않고, 끊기면 다시 로그인한다', async t =>
   assert.equal(await c.save(dir, 'a.jpg', photo), 'a (2).jpg', '그 사이 생긴 파일도 덮어쓰지 않는다'); c.call = list;
   assert.equal(await c.mkdir('/photo', '새 폴더'), '/photo/새 폴더'); await assert.rejects(c.mkdir('/photo', '새 폴더'), code(1100)); await assert.rejects(c.save('/없음', 'a.jpg', photo), code(408));
 });
+test('연결을 끊으면 돌던 요청이 다시 로그인하지 않는다', async t => {
+  const [s, c] = await setup(t); await c.login();
+  const work = Array.from({ length: 12 }, () => c.browse('team', 5).catch(e => e.code)); await new Promise(ok => setTimeout(ok, 3)); await c.logout(); await Promise.all(work);
+  assert.equal(s.sid, ''); assert.equal(s.logins, 1); await assert.rejects(c.browse('files'), code('signed-out'));
+});
 test('시놀로지가 아닌 곳과 꺼진 곳', async t => {
   const web = require('node:http').createServer((q, r) => r.end('<html>')); await new Promise(k => web.listen(0, '127.0.0.1', k)); t.after(() => web.close()); const port = web.address().port;
   await assert.rejects(new Nas({ address: 'http://127.0.0.1:' + port }).login(), code('not-synology')); await assert.rejects(new Nas({ address: 'https://127.0.0.1:' + port }).login(), code('not-https'));
