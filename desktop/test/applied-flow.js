@@ -14,6 +14,16 @@ async function strokes(page) {
   const go = page.locator('#eraseGo'); if (await go.count()) await go.click(); await page.waitForTimeout(100); await calm(page);
 }
 
+// 맨 왼쪽의 작업 단추. 넓은 창에서는 폴더창 자리에 통째로, 좁은 창에서는 사진 위에 나오고, 다시 누르면 닫힌다
+async function workButton(page, w) {
+  const b = page.locator('#rail [data-r=work]'); if (!await b.isVisible()) return; const lit = () => b.getAttribute('aria-pressed'), was = await page.evaluate(() => document.body.dataset.side);
+  if (w < 1100) { assert.equal(await lit(), 'true'); await b.click(); assert.equal(await page.isVisible('#applied'), false); assert.equal(await lit(), 'false'); await b.click(); assert.ok(await page.isVisible('#applied')); assert.equal(await lit(), 'true'); return; }
+  await b.click(); assert.equal(await lit(), 'true'); assert.equal(await page.isVisible('#lib'), false); await page.waitForTimeout(150); await shot(page, '62-작업');
+  const [a, r] = await page.evaluate(() => ['applied', 'rail'].map(i => document.getElementById(i).getBoundingClientRect().toJSON())); assert.ok(Math.abs(a.height - r.height) < 2 && Math.abs(a.left - r.right) < 2 && a.width === 250, '폴더창 자리에 크게 ' + JSON.stringify([a, r]));
+  await drop(page, '노출'); assert.deepEqual(await names(page), ['비네팅', '대비']); await page.keyboard.press('Control+z'); assert.deepEqual(await names(page), ['비네팅', '노출', '대비']); await page.keyboard.press('Control+Shift+z'); assert.deepEqual(await names(page), ['비네팅', '대비']); await page.keyboard.press('Control+z');
+  await b.click(); assert.equal(await page.isVisible('#applied'), false, '다시 누르면 접힌다'); assert.equal(await lit(), 'false'); if (was) await page.click(`#rail [data-r=${was}]`); assert.equal(await page.isVisible('#lib'), !!was);
+}
+
 async function pc(page) {
   const wide = await page.evaluate(() => [innerWidth, innerHeight]); await page.click('#tabs [data-t=edit]'); await fold.all(page); await page.click('#resetAll');
   const float = await page.isVisible('#appliedBtn'); if (float) { assert.equal(await page.isVisible('#applied'), false); await page.click('#appliedBtn'); } // 좁은 창에서는 단추로 연다
@@ -24,6 +34,9 @@ async function pc(page) {
   // 가운데 것만 지운다. 딸린 막대는 함께 돌아간다
   await drop(page, '노출'); assert.deepEqual(await names(page), ['비네팅', '대비']); assert.equal(await page.inputValue('#expN'), '0'); assert.equal(await page.inputValue('#conN'), '35'); await drop(page, '비네팅'); assert.equal(await page.inputValue('#vmidN'), '50');
   await page.click('#undo'); await page.click('#undo'); assert.deepEqual(await names(page), ['비네팅', '노출', '대비'], '실행 취소하면 순서까지 돌아온다'); assert.equal(await page.inputValue('#vmidN'), '30');
+  // 실행 취소와 다시 실행이 목록과 함께 움직인다
+  await page.click('#redo'); assert.deepEqual(await names(page), ['비네팅', '대비'], '다시 실행하면 지운 줄이 다시 없어진다'); assert.equal(await page.inputValue('#expN'), '0'); await page.click('#redo'); assert.deepEqual(await names(page), ['대비']); assert.equal(await page.isDisabled('#redo'), true); await page.click('#undo'); await page.click('#undo'); assert.deepEqual(await names(page), ['비네팅', '노출', '대비']); assert.equal(await page.inputValue('#expN'), '1');
+  await page.evaluate(() => document.activeElement.blur()); await workButton(page, wide[0]);
   await drop(page, '노출'); await page.keyboard.press('Enter'); await page.keyboard.press('Enter'); assert.deepEqual(await names(page), [], '글쇠로 이어서 지운다');
   // 막대가 아닌 값(흑백, 포인트 색상, 해의 자리)도 한 줄씩 나오고, 고른 색만 지운다
   await page.click('#bw'); for (const [x, y] of [[.3, .3], [.7, .7]]) { await page.click('#ptPick'); const b = await page.locator('#view').boundingBox(); await page.mouse.click(b.x + b.width * x, b.y + b.height * y); } await set(page, 'atb', 80); await page.selectOption('#att', '1'); await set(page, 'atm', 40);
@@ -49,4 +62,9 @@ async function phone(page) {
   await page.evaluate(() => listeners['App.backButton']()); assert.equal(await page.isVisible('#applied'), false, '뒤로 가기로 닫는다'); await set(page, 'con', 0);
   assert.ok(await page.evaluate(() => { const t = document.getElementById('tools'); return t.scrollWidth <= t.clientWidth && document.documentElement.scrollWidth <= innerWidth; }), '단추가 화면을 넘지 않는다');
 }
-module.exports = { pc, phone };
+// 사진 목록에서 작업 단추를 누르면 고른 사진의 보정 화면에서 목록이 보인다. 목록으로 돌아오면 그 자리에 폴더가 있다. name: 고를 사진
+async function fromGrid(page, name) {
+  const wide = await page.evaluate(() => innerWidth >= 1100); await page.locator('#grid button', { has: page.locator('b', { hasText: name }) }).first().click(); await page.click('#rail [data-r=work]'); await page.waitForFunction(n => document.getElementById('fileName').textContent === n && !document.body.matches('.wait,.gridOn'), name, { timeout: 60000 }); assert.ok(await page.isVisible('#applied'));
+  await page.click('#libBtn'); await page.waitForSelector('#grid', { state: 'visible' }); assert.equal(await page.isVisible('#applied'), false); if (wide) { assert.ok(await page.isVisible('#lib')); await page.click('#rail [data-r=folder]'); await page.click('#rail [data-r=folder]'); assert.ok(await page.isVisible('#lib')); } else await page.evaluate(() => document.getElementById('appliedClose').click());
+}
+module.exports = { pc, phone, fromGrid };
