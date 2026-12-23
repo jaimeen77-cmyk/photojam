@@ -36,13 +36,7 @@ PY
 
 # 느린 가상 기기에서 "응답하지 않음" 창이 앱을 가리지 않게 한다
 adb shell settings put global hide_error_dialogs 1
-# 켜진 직후에는 홈 화면이 늦게 떠서 앱을 덮을 수 있다. 홈 화면이 떠서 자리 잡을 때까지 기다린다
-seen=0
-for _ in $(seq 60); do
-  if adb shell dumpsys window | grep mCurrentFocus | grep -q launcher; then seen=$((seen + 1)); else seen=0; fi
-  [ $seen -ge 8 ] && break
-  sleep 2
-done
+"$(dirname "$0")/wait-home.sh"
 adb install -r "$OLD"
 adb shell appops set $APP REQUEST_INSTALL_PACKAGES allow
 adb shell am start -W -n $APP/.MainActivity
