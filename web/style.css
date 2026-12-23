@@ -22,6 +22,9 @@ main{flex:1;min-height:0;display:flex;position:relative}
 #msg:empty{display:none}
 #tools{position:absolute;left:0;right:0;bottom:12px;display:flex;justify-content:center;gap:8px;pointer-events:none}
 #tools button{pointer-events:auto;background:#111c}#tools button.on{background:#f0f0f0;color:#111}
+#cropOk{display:none}
+/* 손가락으로 쓰거나 좁은 화면: 자르기 완료가 옆 칸의 스크롤 아래로 숨지 않게 사진 위에 둔다 */
+@media(max-width:699px),(pointer:coarse){.crop #tools button:not(#cropOk),#panel #cropDone{display:none}.crop #tools #cropOk{display:block;background:var(--jam);padding:0 28px}}
 #cropBox{position:absolute;border:1px solid #fff;box-shadow:0 0 0 9999px #000a;cursor:move;touch-action:none;background:linear-gradient(#fff6,#fff6) 33.33% 0/1px 100% no-repeat,linear-gradient(#fff6,#fff6) 66.66% 0/1px 100% no-repeat,linear-gradient(#fff6,#fff6) 0 33.33%/100% 1px no-repeat,linear-gradient(#fff6,#fff6) 0 66.66%/100% 1px no-repeat}
 #cropBox i{position:absolute;width:44px;height:44px;touch-action:none}
 #cropBox i::after{content:"";position:absolute;width:20px;height:20px;border:4px solid #fff;inset:18px auto auto 18px;border-right:0;border-bottom:0}
