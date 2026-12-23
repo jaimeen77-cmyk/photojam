@@ -1,4 +1,4 @@
-// 지우개와 AI 노이즈 제거 확인. engine: 실제 모델로 지우고 되돌린 픽셀. pc, phone: 화면에서 칠하고, 취소하고, 다시 연다.
+// 지우개와 AI 노이즈 제거 확인. engine: 지우고 되돌린 픽셀과 실제 모델의 노이즈 제거. pc, phone: 화면에서 칠하고, 취소하고, 다시 연다.
 const assert = require('node:assert/strict');
 
 async function engine(page) {
@@ -37,6 +37,7 @@ async function pc(page) {
   await page.keyboard.press('r'); assert.equal(await page.getAttribute('#eraseBtn', 'aria-pressed'), 'false', '자르기를 켜면 지우개가 꺼진다'); await page.keyboard.press('r');
   await page.click('#aiGo'); assert.ok(await page.isVisible('#aiStop')); await page.waitForTimeout(500); await page.click('#aiStop'); await page.waitForFunction(() => document.getElementById('aiN').value === '0' && !document.getElementById('aiGo').hidden, null, { timeout: 20000 });
   await page.click('#resetAll'); assert.equal(await page.isEnabled('#eraseUndo'), false);
+  await page.click('#licBtn'); await page.waitForFunction(() => /NAFNet/.test(document.getElementById('licText').textContent)); await page.click('#licBox .main');
 }
 async function phone(page) {
   await page.tap('#tabs [data-t=erase]'); assert.ok(await page.isVisible('#eraseSize')); await stroke(page); assert.equal(await page.isEnabled('#eraseUndo'), true); await calm(page); await page.tap('#eraseClear');

@@ -37,7 +37,7 @@ for t in g.initializer:
             seen[key] = t.name
             keep.append(t)
         continue
-    # 앞쪽 합성곱은 오차가 끝까지 번지므로 float16으로 둔다 (LaMa는 모두 int8이면 채운 곳에 색이 낀다)
+    # 앞쪽 합성곱은 오차가 끝까지 번지므로 float16으로 둔다
     if t.name in first:
         keep.append(numpy_helper.from_array(a.astype(np.float16), t.name + "_h"))
         head.append(helper.make_node("Cast", [t.name + "_h"], [t.name], to=TensorProto.FLOAT))

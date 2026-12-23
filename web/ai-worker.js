@@ -2,7 +2,7 @@
 import * as ort from './vendor/ort/ort.webgpu.min.mjs';
 ort.env.logLevel='error';
 ort.env.wasm.wasmPaths=new URL('./vendor/ort/',import.meta.url).href;
-ort.env.wasm.numThreads=self.crossOriginIsolated?Math.max(1,Math.min(8,Math.ceil((navigator.hardwareConcurrency||2)/2))):1;
+ort.env.wasm.numThreads=typeof SharedArrayBuffer!=='undefined'?Math.max(1,Math.min(8,Math.ceil((navigator.hardwareConcurrency||2)/2))):1;
 const models=new Map(); let gpu;
 // 소프트웨어로 흉내 내는 그래픽 장치는 CPU보다 느리므로 쓰지 않는다
 const hasGpu=()=>gpu??=(async()=>{ try{ const a=await navigator.gpu?.requestAdapter({powerPreference:'high-performance'}); return !!a&&!(a.info?.isFallbackAdapter??a.isFallbackAdapter)&&!/swiftshader|llvmpipe/i.test(a.info?.description+' '+a.info?.architecture); }catch{ return false; } })();

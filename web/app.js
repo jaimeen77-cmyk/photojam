@@ -110,6 +110,7 @@ for(const [sec,list] of Object.entries(DEF)){
 }
 document.querySelectorAll('[data-reset]').forEach(b=>b.onclick=()=>{ const s=b.dataset.reset; for(const d of DEF[s]) P[d[0]]=d[5]||0; if(s==='optics') P.lens=P.ca=0;
   if(s==='crop'){ P.rot=P.flip=P.pf=0; P.crop=ZERO().crop; ratio=0; guide(false); } commit(); if(s==='crop'||s==='optics') drawPresets(); });
+$('licBtn').onclick=async()=>{ $('licBox').showModal(); $('licText').textContent||=await fetch('vendor/LICENSES.txt').then(r=>r.text()).catch(()=>'앱 폴더의 vendor/LICENSES.txt에 있어요.'); };
 $('resetAll').onclick=()=>{ P=ZERO(); ratio=0; commit(); drawPresets(); };
 PRESETS.forEach(([t,v])=>{ const b=document.createElement('button'); b.append(document.createElement('canvas'),t); $('presets').append(b);
   b.onclick=()=>{ const q={...ZERO(),...v,masks:P.masks}; for(const k of KEEP) q[k]=P[k]; P=q; commit(); }; });
@@ -294,7 +295,7 @@ $('saveGo').onclick=async()=>{
 };
 
 // 앱의 뒤로 가기: 열린 창, 자르기 순서로 닫고 마지막에는 앱을 내린다(작업은 남는다)
-cap?.addListener?.('App','backButton',()=>{ if(ns?.back()) return; if($('saveBox').open) $('saveBox').close(); else if(lib?.closeTree()) return; else if(cropping){ if(narrow.matches){ body.dataset.tab='light'; tab(); } else setCrop(false); } else if(M.on) leaveMask(); else if(lib?.show(true)) return; else cap.nativePromise('App','minimizeApp',{}); });
+cap?.addListener?.('App','backButton',()=>{ if(ns?.back()) return; if($('licBox').open) $('licBox').close(); else if($('saveBox').open) $('saveBox').close(); else if(lib?.closeTree()) return; else if(cropping){ if(narrow.matches){ body.dataset.tab='light'; tab(); } else setCrop(false); } else if(M.on) leaveMask(); else if(lib?.show(true)) return; else cap.nativePromise('App','minimizeApp',{}); });
 $('undo').onclick=()=>step(-1); $('redo').onclick=()=>step(1);
 addEventListener('keydown',e=>{ if(document.querySelector('dialog[open]')) return; const m=e.ctrlKey||e.metaKey, k=e.key.toLowerCase();
   if(m&&k==='z'){ e.preventDefault(); step(e.shiftKey?1:-1); } else if(m&&k==='y'){ e.preventDefault(); step(1); }

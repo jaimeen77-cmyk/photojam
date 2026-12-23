@@ -10,6 +10,8 @@ const CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src
 let win, saved;
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
+// AI 계산에 여러 코어를 쓰려면 필요하다. COOP, COEP 헤더로도 되지만 첫 화면을 다른 프로세스로 옮겨서, 윈도우 시험에서 앱이 시작 도중 멈출 때가 있었다
+app.commandLine.appendSwitch('enable-features', 'SharedArrayBuffer');
 
 /* 설정: 마지막으로 연 폴더, 저장 폴더 */
 const cfgFile = () => path.join(app.getPath('userData'), 'settings.json');
@@ -109,7 +111,7 @@ else {
     protocol.handle('app', async req => {
       const p = path.normalize(path.join(WWW, decodeURIComponent(new URL(req.url).pathname)));
       if (!p.startsWith(WWW + path.sep)) return new Response('', { status: 403 });
-      try { const r = await net.fetch(pathToFileURL(p).href); const h = new Headers(r.headers); h.set('Content-Security-Policy', CSP); h.set('Cross-Origin-Opener-Policy', 'same-origin'); h.set('Cross-Origin-Embedder-Policy', 'require-corp'); // 뒤의 둘은 AI 계산에 여러 코어를 쓰려면 필요하다
+      try { const r = await net.fetch(pathToFileURL(p).href); const h = new Headers(r.headers); h.set('Content-Security-Policy', CSP);
         return new Response(r.body, { status: r.status, headers: h }); }
       catch { return new Response('', { status: 404 }); }
     });

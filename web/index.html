@@ -103,6 +103,7 @@
         <button id="maskDone" type="button" class="main wide">마스크 완료</button>
       </section>
       <button id="resetAll">모든 보정 초기화</button>
+      <button id="licBtn" type="button">오픈소스 라이선스</button>
     </div>
   </aside>
 </main>
@@ -119,6 +120,9 @@
     <img id="saveImg" alt="저장할 사진" hidden>
     <div class="row"><button id="reveal" type="button" hidden>폴더 열기</button><button id="saveCancel" value="cancel">닫기</button><button id="saveGo" class="main" type="button">저장</button></div>
   </form>
+</dialog>
+<dialog id="licBox" aria-labelledby="licTitle">
+  <form method="dialog"><h2 id="licTitle">오픈소스 라이선스</h2><pre id="licText" tabindex="0"></pre><div class="row"><button class="main">닫기</button></div></form>
 </dialog>
 <dialog id="nasBox" aria-labelledby="nasTitle">
   <form id="nasLogin">
