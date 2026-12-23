@@ -58,7 +58,8 @@ vec3 effects(vec3 c, vec2 fuv, vec2 frame){
   return c;
 }
 `;
-const FRAG = `#version 300 es
+// full: 포인트 색상과 효과까지 든 것. 셰이더를 준비하는 시간이 길어지므로, 그 기능을 쓸 때만 만든다
+const FRAG = full => `#version 300 es
 precision highp float; precision highp sampler2D; precision highp sampler2DArray;
 in vec2 vUV; out vec4 o;
 uniform sampler2D uSrc, uGF, uGl, uSharp; uniform float uAis; // uSharp: AI 선명 효과가 더할 밝기 차이(web/sharpen.js)
@@ -95,7 +96,7 @@ vec3 grade(vec3 c){
 float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float noise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
   return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
-${LAB}${POINT}${FXDEF}${FXGLSL}float poly(vec4 k, float r2){ return k.x+r2*(k.y+r2*(k.z+r2*k.w)); }
+${LAB}${full?POINT:''}${FXDEF}${full?FXGLSL:''}float poly(vec4 k, float r2){ return k.x+r2*(k.y+r2*(k.z+r2*k.w)); }
 // 원본 픽셀은 모두 이 함수로 읽는다
 uniform sampler2D uRes; uniform float uAi; // AI 노이즈 제거: 원본에 더할 차이값과 세기
 // RAW에는 sRGB로 나타낼 수 없는 진한 색이 음수나 1보다 큰 값으로 들어 있다. 프로필을 쓸 때만 살리고, 아니면 자른다
@@ -188,8 +189,8 @@ void main(){
   float tx=0.;
   if(vTex!=0.){ float R=max(px,max(uSize.x,uSize.y)*.0024), l=max(lod,log2(R*.45)), b=0.; for(int i=0;i<14;i++) b+=lum(disc(i,14.)*R/uSize,l); tx=L-b/14.; tx*=exp(-abs(tx)*7.)*vTex*(vTex>0.?1.5:.95); }
   if(uAis>0.) tx+=(textureLod(uSharp,uv,lod).r-128./255.)*uAis;
-  // 수퍼샤프: 굵기가 다른 세 겹의 무늬를 한꺼번에 살린다. 아주 작은 차이는 노이즈로 보고 두고, 큰 경계는 덜 건드려 테두리가 하얗게 뜨지 않게 한다
-  if(f_ss>0.) for(int k=0;k<3;k++){ float R=k==0?1.1:k==1?2.4:5., b=0.; for(int i=0;i<10;i++) b+=lum(disc(i,10.)*R*1.3*d,lod); float h=L-b*.1; tx+=h*exp(-abs(h)*(k==0?5.:8.))*smoothstep(.002,.014,abs(h))*f_ss*(k==0?1.5:k==1?1.1:.7); }
+${full?`  // 수퍼샤프: 굵기가 다른 세 겹의 무늬를 한꺼번에 살린다. 아주 작은 차이는 노이즈로 보고 두고, 큰 경계는 덜 건드려 테두리가 하얗게 뜨지 않게 한다
+  if(f_ss>0.) for(int k=0;k<3;k++){ float R=k==0?1.1:k==1?2.4:5., b=0.; for(int i=0;i<10;i++) b+=lum(disc(i,10.)*R*1.3*d,lod); float h=L-b*.1; tx+=h*exp(-abs(h)*(k==0?5.:8.))*smoothstep(.002,.014,abs(h))*f_ss*(k==0?1.5:k==1?1.1:.7); }`:''}
   vec2 ab=texture(uGF,uv).rg;
   float base=clamp(ab.x*L+ab.y,0.,1.);
   vec3 lin=uProf?sign(c)*toLin(abs(c)):toLin(c);
@@ -223,10 +224,10 @@ void main(){
   c=mix(vec3(y),c,max(k,0.));
   if(vHue!=0.){ float h=vHue*3.14159265; vec3 ax=vec3(.57735); c=c*cos(h)+cross(ax,c)*sin(h)+ax*dot(ax,c)*(1.-cos(h)); c=max(c+y-dot(c,LW),0.); }
   if(uMix) c=mixer(c);
-  if(uPtN>0) c=points(c);
+${full?'  if(uPtN>0) c=points(c);':''}
   if(f_bw>0.) c=vec3(dot(clamp(c,0.,1.),LW));
   if(uGrd) c=grade(c);
-  c=effects(c,fuv,frame);
+${full?'  c=effects(c,fuv,frame);':''}
   vec2 e=(vUV-.5)*2.;
   float el=length(e); // 비네팅의 모양: 1이면 원, -1이면 네모에 가깝다
   if(uVrnd>0.){ vec2 k=uFrame*uCrop.zw; el=length(e*mix(vec2(1),k/length(k)*1.41421356,uVrnd)); } else if(uVrnd<0.){ float n=2.-uVrnd*6.; vec2 k=pow(abs(e),vec2(n)); el=pow(k.x+k.y,1./n)*exp2(.5-1./n); }
@@ -462,14 +463,20 @@ self.PhotoEngine = class {
     if(!gl) throw new Error('webgl2');
     this.max=gl.getParameter(gl.MAX_TEXTURE_SIZE);
     this.half=!!(gl.getExtension('EXT_color_buffer_float')||gl.getExtension('EXT_color_buffer_half_float'));
-    const pr=this.pr=this.program(VERT,FRAG); gl.useProgram(pr);
     gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
-    this.loc={}; for(const n of ['uSrc','uGF','uCrop','uGl','uH','uFrame','uCen','uSize','uLens','uCaR','uCaB','uVg','uCa','uBase','uFlip','uRes','uAi','uMask','uAdj','uMaskN','uShow','uTone','uCv','uMix','uGrd','uCal','uHsl','uGr','uGb','uPrim','uProf','uTo','uFrom','uHs','uLk','uHsN','uLkN','uPcv','uEye','uEyeK','uEyeN','uSharp','uAis','uFx','uPtN','uPtShow','uPtA','uPtB','uStar','uStarN','uSun',...Object.keys(U)]) this.loc[n]=gl.getUniformLocation(pr,n);
-    gl.uniform1i(this.loc.uSrc,0); gl.uniform1i(this.loc.uGF,1); gl.uniform1i(this.loc.uGl,6); gl.uniform1i(this.loc.uMask,3); gl.uniform1i(this.loc.uRes,7); gl.uniform1i(this.loc.uTone,8); gl.uniform1i(this.loc.uHs,9); gl.uniform1i(this.loc.uLk,10); gl.uniform1i(this.loc.uPcv,11); gl.uniform1i(this.loc.uSharp,15);
+    this.main=[]; this.use(false);
     this.fbo=gl.createFramebuffer(); this.fw=this.fh=0; this.lens=null;
     this.masks=new MaskEngine(this);
+  }
+  // 사진을 그리는 셰이더를 고른다
+  use(full) {
+    if(!this.main[+full]){
+      const gl=this.gl, pr=this.program(VERT,FRAG(full)), loc={}; gl.useProgram(pr); for(const n of ['uSrc','uGF','uCrop','uGl','uH','uFrame','uCen','uSize','uLens','uCaR','uCaB','uVg','uCa','uBase','uFlip','uRes','uAi','uMask','uAdj','uMaskN','uShow','uTone','uCv','uMix','uGrd','uCal','uHsl','uGr','uGb','uPrim','uProf','uTo','uFrom','uHs','uLk','uHsN','uLkN','uPcv','uEye','uEyeK','uEyeN','uSharp','uAis','uFx','uPtN','uPtShow','uPtA','uPtB','uStar','uStarN','uSun',...Object.keys(U)]) loc[n]=gl.getUniformLocation(pr,n);
+      gl.uniform1i(loc.uSrc,0); gl.uniform1i(loc.uGF,1); gl.uniform1i(loc.uGl,6); gl.uniform1i(loc.uMask,3); gl.uniform1i(loc.uRes,7); gl.uniform1i(loc.uTone,8); gl.uniform1i(loc.uHs,9); gl.uniform1i(loc.uLk,10); gl.uniform1i(loc.uPcv,11); gl.uniform1i(loc.uSharp,15);
+      this.main[+full]={pr,loc}; }
+    ({pr:this.pr,loc:this.loc}=this.main[+full]);
   }
   program(vert,frag) {
     const gl=this.gl, pr=gl.createProgram(), sh=(t,s)=>{const x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);
@@ -603,6 +610,7 @@ self.PhotoEngine = class {
   outSize(P,full){ const f=this.frame(P), c=full?FULL:P.crop; return {w:Math.max(1,Math.round(f.w*c.w)),h:Math.max(1,Math.round(f.h*c.h))}; }
   // show: 빨갛게 표시할 마스크 번호
   uniforms(P,crop,flip,show=-1) {
+    this.use(PhotoEngine.needsFull(P));
     const gl=this.gl,l=this.loc,f=this.frame(P),v=(n,a)=>gl.uniform4f(l[n],...a), ca=P.ca?this.fringe:null;
     gl.useProgram(this.pr); gl.uniformMatrix3fv(l.uH,true,f.H); gl.uniform2f(l.uCen,f.cx,f.cy);
     v('uLens',f.L); v('uVg',f.V); v('uCaR',ca?.r||ONE); v('uCaB',ca?.b||ONE); gl.uniform1i(l.uCa,ca?1:0);
@@ -637,6 +645,7 @@ self.PhotoEngine = class {
     if(P.sra>0){ const [u,v]=this.sunAt(P), out=u<0||v<0||u>1||v>1; gl.uniform3f(l.uSun,...at(u,v),out?0:1); }
     if(P.ml>0){ const s=this.lights().stars.slice(0,STARS).map(q=>[...at(q.x,q.y),q.size,q.k]).filter(q=>q.every(isFinite)); gl.uniform1i(l.uStarN,s.length); if(s.length) gl.uniform4fv(l.uStar,s.flat()); }
   }
+  static needsFull(P){ return P.pts?.length>0||P.glow>0||FXON.some(k=>P[k]>0); }
   static needsSoft(P){ return P.glow>0||P.sra>0||P.atm>0||P.my>0||P.lga>0; }
   // 해의 자리(원본의 0~1). 고르지 않았으면 가장 밝은 곳
   sunAt(P){ return P.sun||this.lights().sun; }
