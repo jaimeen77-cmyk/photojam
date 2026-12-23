@@ -83,7 +83,7 @@ self.PhotoErase = class {
     const amp=F.sig||noiseOf(under,b.w,b.h,q=>d[q]>R+f).map(v=>v*Math.sqrt(Math.max(.25,1-own*own))), G=v=>Math.max(0,v), ns=specks(b.w,b.h,rnd);
     for(let j=0,i=0;j<b.h;j++) for(let q=0;q<b.w;q++,i++){ const t=a[i]=smooth((R+f-d[i])/f); if(!t) continue;
       const u=G((b.x+q+.5-F.x*E.w)/sx-.5), v=G((b.y+j+.5-F.y*E.h)/sy-.5), x=Math.min(F.w-1,Math.floor(u)), y=Math.min(F.h-1,Math.floor(v)), x1=Math.min(F.w-1,x+1), y1=Math.min(F.h-1,y+1), fx=Math.min(1,u-x), fy=Math.min(1,v-y);
-      for(let c=0;c<3;c++){ const p=(X,Y)=>F.px[(Y*F.w+X)*3+c], z=((p(x,y)*(1-fx)+p(x1,y)*fx)*(1-fy)+(p(x,y1)*(1-fx)+p(x1,y1)*fx)*fy)/255/F.k, r=(ns[3][i]*.5+ns[c][i]*.866)*amp[c];
+      for(let c=0;c<3;c++){ const p=(X,Y)=>F.px[(Y*F.w+X)*3+c], z=((p(x,y)*(1-fx)+p(x1,y)*fx)*(1-fy)+(p(x,y1)*(1-fx)+p(x1,y1)*fx)*fy)/255/F.k, r=(ns[3][i]*.35+ns[c][i]*.937)*amp[c];
         over[i*4+c]=Math.max(0,under[i*4+c]*(1-t)+(z+r)*t); grain[i*3+c]=Math.max(-127,Math.min(127,r*2e3)); } }
     const it={...b,id:e.id,a,grain,under:this.tight(under),over:this.tight(over)}; this.on.push(it); E.writeSrc(b.x,b.y,b.w,b.h,over); if(E.resOn) this.lay(it);
   }
