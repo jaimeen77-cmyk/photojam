@@ -58,6 +58,7 @@
     <nav id="tabs">
       <button data-t="preset">프리셋</button><button data-t="light">빛</button><button data-t="color">색</button><button data-t="effect">효과</button><button data-t="detail">세부정보</button><button data-t="optics">광학</button><button data-t="erase">지우개</button><button data-t="crop">자르기</button><button data-t="mask">마스크</button>
     </nav>
+    <div id="panelBox">
     <div id="panel">
       <canvas id="hist" width="512" height="120" role="img" aria-label="히스토그램"></canvas>
       <section data-s="preset"><h2>프리셋</h2><div id="presets"></div></section>
@@ -104,6 +105,8 @@
       </section>
       <button id="resetAll">모든 보정 초기화</button>
       <button id="licBtn" type="button">오픈소스 라이선스</button>
+    </div>
+    <div id="pager" role="group" aria-label="기능 넘기기" hidden><button type="button" aria-label="위로 넘기기"><svg viewBox="0 0 24 24"><path d="m5 15 7-7 7 7"/></svg></button><button type="button" aria-label="아래로 넘기기"><svg viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></svg></button></div>
     </div>
   </aside>
 </main>
@@ -184,6 +187,7 @@
 <script src="ai.js"></script>
 <script src="erase.js"></script>
 <script src="denoise.js"></script>
+<script src="slider.js"></script>
 <script src="retouch.js"></script>
 <script src="synology-core.js"></script>
 <script src="nas-android.js"></script>

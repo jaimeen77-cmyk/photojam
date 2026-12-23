@@ -1,7 +1,7 @@
 {
   "name": "photojam-desktop",
   "productName": "포토잼",
-  "version": "0.6.5",
+  "version": "0.6.7",
   "private": true,
   "description": "라이트룸 같은 사진 보정 앱",
   "author": "photojam",

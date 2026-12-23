@@ -39,6 +39,7 @@ self.PhotoRetouch = ({E,get,edit,place,changed,say,store,phone,active}) => {
   $('eraseBtn').onclick=$('eraseTool').onclick=()=>erase(!erasing);
   $('eraseSize').oninput=()=>{ $('eraseSizeN').textContent=size(); if(erasing){ hover=[stage.clientWidth/2,stage.clientHeight/2]; lay(); } };
   $('eraseSize').onchange=()=>{ hover=null; lay(); };
+  PhotoSlider($('eraseSize').parentElement,$('eraseSize'),()=>{ $('eraseSize').value=$('eraseSize').defaultValue; $('eraseSizeN').textContent=size(); hover=null; lay(); });
   $('eraseUndo').onclick=()=>edit(P=>{ P.erase=P.erase.slice(0,-1); });
   $('eraseClear').onclick=()=>edit(P=>{ P.erase=[]; });
 
