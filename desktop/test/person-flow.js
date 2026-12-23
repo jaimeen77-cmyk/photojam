@@ -10,15 +10,18 @@ const draw = () => { const W=900,H=700,c=document.createElement('canvas'); c.wid
  for(const s of [-1,1]){ const e=450+s*58; el(e,300,30,20,'#c98f72'); el(e,302,27,12,'#f7f3ef'); el(e,302,11,11.5,'#4a2f1c'); el(e,302,5,5,'#0a0605'); el(e+3,298,2.5,2.5,'#fff'); x.strokeStyle='#2a1710'; x.lineWidth=4; x.beginPath(); x.ellipse(e,303,28,14,0,Math.PI*1.05,Math.PI*1.95); x.stroke(); x.lineWidth=9; x.beginPath(); x.moveTo(e-s*30,268); x.quadraticCurveTo(e+s*8,250,e+s*36,268); x.stroke(); el(e,328,30,9,'rgba(120,80,90,.35)'); }
  x.strokeStyle='rgba(150,90,65,.5)'; x.lineWidth=5; x.beginPath(); x.moveTo(436,300); x.quadraticCurveTo(430,350,424,372); x.stroke(); el(450,372,26,16,'#e2ab8c'); el(438,381,6,4,'#6a3524'); el(462,381,6,4,'#6a3524');
  x.fillStyle='#b4525a'; x.beginPath(); x.moveTo(402,425); x.quadraticCurveTo(436,408,450,415); x.quadraticCurveTo(464,408,498,425); x.quadraticCurveTo(450,462,402,425); x.fill(); x.strokeStyle='#6d2a30'; x.lineWidth=3; x.beginPath(); x.moveTo(404,425); x.quadraticCurveTo(450,434,496,425); x.stroke();
- el(370,385,7,7,'#b05545'); el(535,390,6,6,'#b05545'); return c; };
+ el(370,385,7,7,'#b05545'); el(535,390,6,6,'#b05545'); el(230, 560, 45, 120, '#d9a080'); el(670, 560, 45, 120, '#d9a080'); return c; };
 
 async function engine(page) {
   const r = await page.evaluate(async ([src, SPOT, [W, H]]) => {
     const face = (0, eval)('(' + src + ')')(), Z = { exp: 0, con: 0, hi: 0, sh: 0, wh: 0, bl: 0, temp: 0, tint: 0, vib: 0, sat: 0, cla: 0, shp: 0, vig: 0, grain: 0, srad: 1, sdet: 25, smask: 0, nl: 0, nd: 50, nc: 0, fp: 0, fg: 0, glow: 0, glr: 50, rot: 0, flip: 0, angle: 0, crop: { x: 0, y: 0, w: 1, h: 1 }, masks: [], erase: [], eyes: [], person: null };
     const E = new PhotoEngine(document.createElement('canvas')), out = { px: {} }; E.setImage(face);
     const see = (v, o = {}, P = {}) => { const px = E.read({ ...Z, ...P, person: v && { v, ...o } }, W, H); return Object.fromEntries(Object.entries(SPOT).map(([k, [x, y]]) => { const s = [0, 0, 0]; for (let j = -2; j < 3; j++) for (let i = -2; i < 3; i++) for (let c = 0; c < 3; c++) s[c] += px[((y + j) * W + x + i) * 4 + c] / 25; return [k, s.map(Math.round)]; })); };
-    const lay = (r, fix) => { const p = PhotojamPerson.plane(r, fix); E.skin.set(p.at, p.w, p.h, p.size, p.sw, p.sh); return p; };
+    const lay = (r, fix) => { const p = PhotojamPerson.plane(r, fix); E.skin.set(p); return p; };
     const f = await PhotojamPerson.find(E, Z); out.faces = f.faces.length; out.body = f.body; const at = (p, i) => [Math.round(p[i * 2] * W), Math.round(p[i * 2 + 1] * H)]; out.eye = f.faces[0] && at(f.faces[0], 159); out.lip = f.faces[0] && at(f.faces[0], 14);
+    
+    // 피부를 고르는 모델은 그림의 얼굴 피부를 다 찾지 못하므로, 여기서부터는 그림에서 아는 피부 자리를 쓴다
+    const s = { x: W / 2, y: H / 2, s: W, a: 0, n: 256, face: new Uint8Array(65536), body: new Uint8Array(65536) }; for (let j = 0, i = 0; j < 256; j++) for (let k = 0; k < 256; k++, i++) { const x = (k + .5) / 256 * W, y = (j + .5) / 256 * W + (H - W) / 2; if (((x - 450) / 140) ** 2 + ((y - 320) / 185) ** 2 < 1) s.face[i] = 255; else if (Math.abs(x - 450) < 55 && y > 480 && y < 548) s.body[i] = 255; } f.segs = [s];
     out.early = see({ br: 100 }); lay(f); out.none = see(null); out.zero = see({ sm: 0 });
     for (const [k, v] of Object.entries({ bl: 100, dk: 100, br: 60, dim: -60, sm: 100, tx: 100, po: 100, fr: 100, ev: 100, sh: 100, gl: 100 })) out.px[k] = see(k === 'dim' ? { br: v } : { [k]: v });
     out.noBody = see({ br: 60 }, { body: 0 }); lay(f, { 0: [.3, 0, 1, 0] }); out.moved = see({ dk: 100 }); lay(f);

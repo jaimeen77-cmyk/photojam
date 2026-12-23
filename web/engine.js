@@ -25,7 +25,7 @@ vec4 skSpot(vec3 b, float r, float lo, float hi, bool wide){ vec3 s=vec3(0); flo
   return vec4(s/max(n,1e-3),smoothstep(.55,.8,n/12.)*(1.-smoothstep(.1,.5,ln))*(wide?smoothstep(.42,.62,di/6./max(dv/max(n,1e-3),1e-4)):1.)); }
 float skNear(vec3 d, float t){ return exp(-dot(d,d)/(t*t)); } // 크게 다른 곳(이목구비의 윤곽)은 남긴다
 vec3 skin(vec3 c0){
-  vec4 m=texture(uSkinAt,uv); float w=max(m.r,m.g*uSkC.z); if(w<.004) return c0;
+  vec4 m=texture(uSkinAt,uv); float w=max(m.r,min(m.g,textureLod(uSkin,uv,0.).a)*uSkC.z); if(w<.004) return c0;
   float F=exp2(texture(uSkinF,uv).r*16.), G=uSkinGain; vec3 c=c0*G;
   vec3 b1=skWide(.007*F)*G, b2=skWide(.02*F)*G, b3=skWide(.055*F)*G, b4=skWide(.2*F)*G;
   vec3 d0=c-b1, d1=b1-b2, d2=b2-b3; float l2=dot(b2,LW), l4=dot(b4,LW), gl=uSkC.x*m.a;
@@ -262,23 +262,24 @@ void main(){
 }`;
 // 인물수정: 얼굴과 피부의 자리(person-find.js가 찾은 것)를 받아, 피부만 남긴 사진과 그 축소본을 만들어 둔다
 const SKFRAG = `#version 300 es
-precision highp float; precision highp sampler2D; in vec2 vUV; out vec4 o; uniform sampler2D uSrc,uAt; uniform float uLod;
-void main(){ vec4 m=texture(uAt,vUV); float w=max(m.r,m.g); o=vec4(textureLod(uSrc,vUV,uLod).rgb*w,w); }`;
+precision highp float; precision highp sampler2D; in vec2 vUV; out vec4 o; uniform sampler2D uSrc,uAt; uniform float uLod,uHue;
+// 몸 피부의 자리는 성글어서 손가락 사이의 배경이 섞인다. 살빛(uHue: 피부의 붉은 정도)이 없는 픽셀은 뺀다
+void main(){ vec4 m=texture(uAt,vUV); vec3 c=textureLod(uSrc,vUV,uLod).rgb; float g=uHue>.04?smoothstep(.2,.5,(c.r-c.b)/max(c.r+c.g+c.b,1e-4)/uHue):1., w=max(m.r,m.g*g); o=vec4(c*w,w); }`;
 const SKIN_KEYS=['sm','tx','po','bl','fr','ev','sh','br','gl','dk']; // uSkA, uSkB, uSkC의 순서
 class SkinEngine {
   constructor(E){ this.E=E; this.at=this.size=this.tex=null; }
-  // at: w×h RGBA8(얼굴, 몸, 눈 밑, 미간), size: sw×sh의 얼굴 너비(원본 픽셀, log2/16)
-  set(at,w,h,size,sw,sh){ const gl=this.E.gl; this.reset();
+  // at: w×h RGBA8(얼굴, 몸, 눈 밑, 미간), size: sw×sh의 얼굴 너비(원본 픽셀, log2/16), hue: 피부의 붉은 정도
+  set({at,w,h,size,sw,sh,hue=0}){ const gl=this.E.gl; this.reset(); this.hue=hue;
     this.at=this.E.newTex(9,false); gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,at);
     this.size=this.E.newTex(10,false); gl.texImage2D(gl.TEXTURE_2D,0,gl.R16F,sw,sh,0,gl.RED,gl.FLOAT,size); }
   reset(){ const gl=this.E.gl; for(const k of ['at','size','tex']){ if(this[k]) gl.deleteTexture(this[k]); this[k]=null; } }
   // 지우개처럼 원본 픽셀이 바뀌면 다시 만든다
   stale(){ if(this.tex) this.E.gl.deleteTexture(this.tex); this.tex=null; }
   build(){ if(!this.at||this.tex) return; const E=this.E, gl=E.gl, k=Math.min(1,2048/Math.max(E.w,E.h)), w=Math.max(1,Math.round(E.w*k)), h=Math.max(1,Math.round(E.h*k));
-    if(!this.pr){ this.pr=E.program(VERT,SKFRAG); this.l={}; for(const n of ['uSrc','uAt','uLod','uFlip']) this.l[n]=gl.getUniformLocation(this.pr,n); this.fbo=gl.createFramebuffer(); }
+    if(!this.pr){ this.pr=E.program(VERT,SKFRAG); this.l={}; for(const n of ['uSrc','uAt','uLod','uHue','uFlip']) this.l[n]=gl.getUniformLocation(this.pr,n); this.fbo=gl.createFramebuffer(); }
     this.tex=E.newTex(8,true); this.px=E.w/w; gl.texStorage2D(gl.TEXTURE_2D,1+Math.floor(Math.log2(Math.max(w,h))),E.half?gl.RGBA16F:gl.RGBA8,w,h);
     gl.bindFramebuffer(gl.FRAMEBUFFER,this.fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,this.tex,0); gl.disable(gl.SCISSOR_TEST); gl.disable(gl.BLEND); gl.viewport(0,0,w,h);
-    gl.useProgram(this.pr); gl.uniform1i(this.l.uSrc,0); gl.uniform1i(this.l.uAt,9); gl.uniform1f(this.l.uFlip,0); gl.uniform1f(this.l.uLod,Math.log2(this.px));
+    gl.useProgram(this.pr); gl.uniform1i(this.l.uSrc,0); gl.uniform1i(this.l.uAt,9); gl.uniform1f(this.l.uFlip,0); gl.uniform1f(this.l.uLod,Math.log2(this.px)); gl.uniform1f(this.l.uHue,this.hue);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,E.src); gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D,this.at); gl.drawArrays(gl.TRIANGLES,0,3);
     gl.bindFramebuffer(gl.FRAMEBUFFER,null); gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D,this.tex); gl.generateMipmap(gl.TEXTURE_2D); }
   bind(P,l){ const gl=this.E.gl, v=P.person?.v, on=!!(v&&this.tex), a=on?SKIN_KEYS.map(k=>(v[k]||0)/100):[]; for(const i of [3,4]) if(on) a[i]=1-(1-a[i])**2; // 잡티와 주근깨는 가운데 값에서도 눈에 띄게 준다

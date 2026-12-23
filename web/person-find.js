@@ -36,9 +36,16 @@ async function landmarks(pyr,f){ let {x,y,s,a}=f; s*=1.5; let q=null;
     const u=(lo[0]+hi[0])/2, v=(lo[1]+hi[1])/2; x=C*u-S*v; y=S*u+C*v; s=Math.max(hi[0]-lo[0],hi[1]-lo[1])*1.5; f={...f,x,y,a,s:s/1.5}; }
   return {...f,q}; }
 // 네모 하나의 피부: 칸마다 얼굴 피부와 몸 피부일 확률(0~255)
-async function skin(pyr,x,y,s,a){ const n=256, {y:{data:d}}=await run('skin',crop(pyr,x,y,s,a,n),n), face=new Uint8Array(n*n), body=new Uint8Array(n*n);
+async function skin(pyr,x,y,s,a){ const n=256, x0=crop(pyr,x,y,s,a,n), hue=new Float32Array(n*n*2); for(let i=0;i<n*n;i++){ const t=x0[i*3]+x0[i*3+1]+x0[i*3+2]+.02; hue[i*2]=x0[i*3]/t; hue[i*2+1]=x0[i*3+1]/t; }
+  const {y:{data:d}}=await run('skin',x0,n), face=new Uint8Array(n*n), body=new Uint8Array(n*n);
   for(let i=0;i<n*n;i++){ let m=-1e9, t=0; for(let c=0;c<6;c++) m=Math.max(m,d[i*6+c]); for(let c=0;c<6;c++) t+=Math.exp(d[i*6+c]-m); body[i]=Math.exp(d[i*6+2]-m)/t*255; face[i]=Math.exp(d[i*6+3]-m)/t*255; }
-  return {x,y,s,a,n,face,body}; }
+  return {x,y,s,a,n,face,body,hue}; }
+// 얼굴의 피부색과 색이 아주 다른 곳(파란 옷 등. 더 붉은 쪽은 살이 접힌 곳일 수 있어 봐준다)은 몸 피부로 잘못 고른 것이므로 뺀다
+function gate(segs){ const ref=segs.slice(1).map(s=>{ let a=0,b=0,k=0; for(let i=0;i<s.face.length;i++) if(s.face[i]>200){ a+=s.hue[i*2]; b+=s.hue[i*2+1]; k++; } return k>50&&[a/k,b/k]; }).filter(Boolean);
+  for(const s of segs){ if(ref.length) for(let i=0;i<s.body.length;i++) if(s.body[i]){ const d=Math.min(...ref.map(r=>{ const a=s.hue[i*2]-r[0], b=s.hue[i*2+1]-r[1]; return Math.hypot(a>0?a*.4:a,b*.5); })); s.body[i]*=1-clamp(0,(d-.09)/.05,1); } }
+  // 피부의 붉은 정도: 빨강과 파랑의 차이를 밝기로 나눈 것. 얼굴이 없으면 몸 피부에서 잰다
+  let l=ref; if(!l.length){ const s=segs[0]; let a=0,b=0,k=0; for(let i=0;i<s.body.length;i++) if(s.body[i]>200){ a+=s.hue[i*2]; b+=s.hue[i*2+1]; k++; } l=k?[[a/k,b/k]]:[]; }
+  for(const s of segs) delete s.hue; return l.length?Math.min(...l.map(([r,g])=>r-(1-r-g))):0; }
 
 /* 찾은 것을 사진 위의 세기 그림으로 바꾼다 */
 const sum=(p,l)=>{ let x=0,y=0; for(const i of l){ x+=p[i*2]; y+=p[i*2+1]; } return [x/l.length,y/l.length]; };
@@ -70,11 +77,11 @@ self.PhotojamPerson={
     const pick=[]; for(const f of found.sort((a,b)=>b.p-a.p)) if(!pick.some(g=>same(f,g))) pick.push(f);
     const faces=[]; for(const f of pick.slice(0,40)){ const g=await landmarks(pyr,f); if(g&&!faces.some(e=>same(e,g))) faces.push(g); }
     faces.sort((a,b)=>b.s-a.s); faces.length=Math.min(faces.length,16);
-    const segs=[await skin(pyr,w/2,h/2,L,0)]; for(const f of faces) segs.push(await skin(pyr,f.x,f.y,f.s*2.6,f.a));
+    const segs=[await skin(pyr,w/2,h/2,L,0)]; for(const f of faces) segs.push(await skin(pyr,f.x,f.y,f.s*2.6,f.a)); const hue=gate(segs);
     // 원본 0~1에서 읽은 그림의 픽셀로 가는 식
     const at=(u,v)=>{ const [x,y]=E.fromSrc(P,u,v,FULL); return [x*w,y*h]; }, a=at(0,0), b=at(1,0), c=at(0,1), map=[b[0]-a[0],c[0]-a[0],a[0],b[1]-a[1],c[1]-a[1],a[1]];
     const out=faces.map(f=>{ const p=new Float32Array(956); for(let i=0;i<478;i++){ const [u,v]=E.toSrc(P,f.q[i*2]/w,f.q[i*2+1]/h,FULL); p[i*2]=u; p[i*2+1]=v; } return p; });
-    const r={faces:out,segs,map,rot,w:E.w,h:E.h}; r.body=this.plane(r).body; return r;
+    const r={faces:out,segs,map,rot,hue,w:E.w,h:E.h}; r.body=this.plane(r).body; return r;
   },
   // 세기 그림을 만든다: at(w×h, 얼굴 피부·몸 피부·눈 밑·미간), size(얼굴 너비). fix: 얼굴마다 손으로 맞춘 자리
   plane(r,fix={}){
@@ -95,7 +102,7 @@ self.PhotojamPerson={
     // 자리마다 가장 가까운 얼굴의 너비. 얼굴이 없으면 몸 피부의 넓이로 어림한다
     const sw=64, sh=64, size=new Float32Array(sw*sh), guess=clamp(W*.04,Math.sqrt(area)*.6,W*.3);
     for(let y=0;y<sh;y++) for(let x=0;x<sw;x++){ let F=guess, m=1e9; for(const e of faces){ const d=Math.hypot((x+.5)/sw*W-e.x,(y+.5)/sh*H-e.y)/e.F; if(d<m){ m=d; F=e.F; } } size[y*sw+x]=Math.log2(Math.max(2,F*r.w/W))/16; }
-    return {at,w:W,h:H,size,sw,sh,body:area/(W*H)>.0008};
+    return {at,w:W,h:H,size,sw,sh,hue:r.hue,body:area/(W*H)>.0008};
   },
 };
 }

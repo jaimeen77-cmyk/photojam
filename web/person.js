@@ -22,7 +22,7 @@ self.PhotoPerson = ({E,get,zero,place,loaded,shot,say,paint,commit,changed}) => 
   }
   function use(r){ found=r; laid=''; apply(); show(); changed(); }
   // 찾은 자리를 그래픽 카드에 올린다. 손으로 맞춘 자리가 바뀌면 다시 올린다
-  function apply(){ if(!found) return; const s=JSON.stringify(fixes()); if(s===laid) return; laid=s; const p=PhotojamPerson.plane(found,fixes()); E.skin.set(p.at,p.w,p.h,p.size,p.sw,p.sh); }
+  function apply(){ if(!found) return; const s=JSON.stringify(fixes()); if(s===laid) return; laid=s; E.skin.set(PhotojamPerson.plane(found,fixes())); }
 
   /* 화면 */
   const rows=LIST.map(([k,label,min=0])=>{ const d=document.createElement('div'), id='p_'+k; d.className='s';
