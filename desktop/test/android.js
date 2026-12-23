@@ -10,6 +10,7 @@ const shot = n => { if (SHOT) fs.writeFileSync(path.join(SHOT, n + '.png'), adb(
 const picture = n => { try { adb('shell', 'screencap', '-p', '/sdcard/s.png'); console.log(`그림 ${n} ` + adb('exec-out', 'cat', '/sdcard/s.png').toString('base64').replace(/(.{2000})/g, '$1\n그림 ' + n + ' ')); } catch (e) { console.error(e); } };
 
 (async () => {
+  adb('shell', 'settings', 'put', 'global', 'hide_error_dialogs', '1'); // 느린 가상 기기에서 뜨는 "응답하지 않음" 창이 키 입력을 가로채지 않게 한다
   adb('install', '-r', process.argv[2]); adb('logcat', '-c'); adb('shell', 'am', 'start', '-W', '-n', PKG + '/.MainActivity');
   const [device] = await _android.devices({ omitDriverInstall: true }); device.setDefaultTimeout(90000);
   try {
@@ -20,6 +21,7 @@ const picture = n => { try { adb('shell', 'screencap', '-p', '/sdcard/s.png'); c
     // 키보드가 떠 있으면 첫 번째 뒤로 가기는 키보드만 닫는다
     const open = () => page.evaluate(() => document.getElementById('nasBox').open), focus = () => (/mCurrentFocus=.*/.exec(adb('shell', 'dumpsys', 'window').toString()) || [''])[0]; let backs = 0, failed;
     await page.evaluate(() => { self.backs = 0; Capacitor.addListener('App', 'backButton', () => self.backs++); }); await page.waitForTimeout(1000);
+    if (/Not Responding/.test(focus())) { adb('shell', 'am', 'force-stop', 'com.android.systemui'); for (let i = 0; i < 20 && !focus().includes(PKG); i++) await page.waitForTimeout(1000); } // 이미 떠 있던 창
     while (await open() && backs < 4) { console.log('뒤로 가기 전 초점:', focus()); backs++; adb('shell', 'input', 'keyevent', '4'); await page.waitForTimeout(1500); }
     if (await open()) { failed = '뒤로 가기로 시놀로지 창이 닫히지 않음. 화면에 온 신호 ' + await page.evaluate(() => self.backs) + '번, ' + focus(); console.error(failed); picture('뒤로'); await page.evaluate(() => document.getElementById('nasBox').close()); }
     else { assert.match(focus(), /kr\.photojam\.app/, '앱은 떠 있다'); console.log('뒤로 가기 확인 완료:', backs); }
