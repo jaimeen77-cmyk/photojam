@@ -13,8 +13,11 @@ const shot = n => { if (SHOT) fs.writeFileSync(path.join(SHOT, n + '.png'), adb(
     const page = await (await device.webView({ pkg: PKG })).page(); page.setDefaultTimeout(90000); page.on('pageerror', e => console.error(e));
     await page.waitForFunction(() => document.getElementById('fileName').textContent && !document.getElementById('msg').textContent); console.log('앱이 열리고 예시 사진이 보임', await page.evaluate(() => navigator.userAgent)); shot('1-실행');
     assert.equal(await page.evaluate(async () => { const c = (m, o) => Capacitor.nativePromise('Nas', m, o), { sealed } = await c('seal', { text: '비밀 "1"' }); if (sealed.includes('비밀')) return ''; return (await c('unseal', { sealed })).text; }), '비밀 "1"', '로그인 정보 암호화');
-    await page.click('#nasBtn'); await page.waitForSelector('#nasBox[open]'); shot('2-연결'); adb('shell', 'input', 'keyevent', '111'); await page.waitForTimeout(500);
-    if (await page.evaluate(() => document.getElementById('nasBox').open)) adb('shell', 'input', 'keyevent', '4'); await page.waitForFunction(() => !document.getElementById('nasBox').open);
+    await page.click('#nasBtn'); await page.waitForSelector('#nasBox[open]'); shot('2-연결');
+    // 키보드가 떠 있으면 첫 번째 뒤로 가기는 키보드만 닫는다
+    const open = () => page.evaluate(() => document.getElementById('nasBox').open); let backs = 0;
+    while (await open() && backs < 4) { backs++; adb('shell', 'input', 'keyevent', '4'); await page.waitForTimeout(1500); }
+    assert.ok(!await open(), '뒤로 가기로 시놀로지 창이 닫힌다'); assert.match(adb('shell', 'dumpsys', 'activity', 'activities').toString(), /(ResumedActivity|mResumedActivity).*kr\.photojam\.app/, '앱은 떠 있다'); console.log('뒤로 가기 확인 완료:', backs);
     await nasFlow(page, fs.mkdtempSync(path.join(os.tmpdir(), 'photojam-')), { host: '10.0.2.2', stored: async () => { shot('3-저장'); const text = await page.evaluate(() => localStorage.getItem('photojam-nas')); return { text, must: true, secret: JSON.parse(text).secret }; } });
     await page.click('#save'); await page.click('#saveGo'); await page.waitForFunction(() => /갤러리의 포토잼/.test(document.getElementById('saveInfo').textContent)); shot('4-갤러리');
     const files = adb('shell', 'ls', '-l', '/sdcard/Pictures/포토잼').toString(); assert.match(files, /포토잼\.jpg/); console.log('갤러리 확인 완료:', files.trim());

@@ -190,7 +190,7 @@ const PHOTO = /\.(jpe?g|png|webp|avif|bmp|gif|arw|rw2|dng|cr2|cr3|crw|nef|nrw|sr
 function nasService(env) {
   let nas = null;
   const cfg = () => env.load() || {}, set = o => env.save({ ...cfg(), ...o });
-  const info = () => { const n = cfg(); return { address: n.address || '', account: n.account || '', dir: n.dir || '', target: n.target || 'pc', ready: !!(nas || n.secret), canKeep: env.canKeep() }; };
+  const info = () => { const n = cfg(); return { address: n.address || '', account: n.account || '', dir: n.dir || '', target: n.target || 'pc', place: n.place || null, ready: !!(nas || n.secret), canKeep: env.canKeep() }; };
   const keep = async c => { if (env.canKeep()) set({ secret: await env.seal({ password: c.auth.password, deviceId: c.auth.deviceId }) }); };
   const kept = async n => { if (!n.secret || !env.canKeep()) return null; try { return await env.unseal(n.secret); } catch { return null; } };
   let making = null;
@@ -209,11 +209,12 @@ function nasService(env) {
       const c = new Nas({ address, account: String(o.account), password: String(o.password), deviceId: saved?.deviceId, device: env.device, pin: o.trust || (old.address === address ? old.pin : undefined) }, env.transport);
       try { await c.login(o.otp ? String(o.otp) : ''); } catch (e) { c.close(); throw e; }
       const prev = nas; nas = c; prev?.logout();
-      set({ address, account: c.auth.account, pin: c.auth.pin, secret: undefined, ...(!same && { dir: '', target: 'pc' }) });
+      set({ address, account: c.auth.account, pin: c.auth.pin, secret: undefined, ...(!same && { dir: '', target: 'pc', place: undefined }) });
       if (o.keep) { await keep(c); c.onDevice = () => keep(c).catch(() => {}); }
       return info();
     },
-    async logout() { const c = nas, n = cfg(); nas = null; env.save({ address: n.address, account: n.account, pin: n.pin }); await c?.logout(); return info(); },
+    async logout() { const c = nas, n = cfg(); nas = null; env.save({ address: n.address, account: n.account, pin: n.pin, dir: n.dir, place: n.place }); // 같은 계정으로 돌아오면 쓰던 폴더에서 이어 간다
+      await c?.logout(); return info(); },
     spaces: async () => (await get()).spaces(),
     browse: async (space, id, offset) => (await get()).browse(space, id, offset),
     thumb: async ref => (await get()).thumb(ref),
@@ -224,6 +225,8 @@ function nasService(env) {
     folders: async dir => (await (await get()).files(dir, 0, 0)).folders,
     mkdir: async (parent, name) => (await get()).mkdir(parent, name),
     target(target, dir) { set({ target: target === 'nas' ? 'nas' : 'pc', ...(dir && { dir: String(dir) }) }); return info(); },
+    // 마지막으로 사진을 불러온 곳. 저장하는 폴더(dir)와 따로 기억한다
+    place(space, trail) { set({ place: { space: String(space), trail: trail.map(f => ({ id: f.id, name: String(f.name) })) } }); return info(); },
     async save(name, data) { const { dir } = cfg(); if (!dir) throw new NasError('no-dir'); return (await get()).save(dir, name, data); },
   };
   return Object.fromEntries(Object.entries(api).map(([k, fn]) => [k, async (...a) => {

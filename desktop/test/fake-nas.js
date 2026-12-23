@@ -38,6 +38,7 @@ function fakeNas({ tls, photo, raw, otp = '' }) {
       case 'Thumb.get': return s.files.has(v.path) ? photo : E(408);
       case 'List.list_share': return O({ offset: 0, total: 2, shares: [{ isdir: true, name: 'photo', path: '/photo' }, { isdir: true, name: 'home', path: '/home' }] });
       case 'List.list': {
+        if (!s.dirs.has(v.folder_path)) return E(408);
         const kids = [...(v.filetype === 'dir' ? s.dirs : s.files.keys())].filter(f => f.startsWith(v.folder_path + '/') && !f.slice(v.folder_path.length + 1).includes('/'));
         const l = kids.map(f => ({ isdir: v.filetype === 'dir', name: path.posix.basename(f), path: f, additional: { size: s.files.get(f)?.length, time: { mtime: 1700000000 } } }));
         return O({ offset: v.offset, total: l.length, files: v.limit ? l.slice(v.offset, v.offset + v.limit) : l.slice(v.offset) }); }

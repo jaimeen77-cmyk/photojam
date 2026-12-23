@@ -25,7 +25,16 @@ async function nasFlow(page, tmp, { host = '127.0.0.1', stored }) {
     assert.equal(s.files.get('/photo/보정/있던 사진_포토잼.jpg').toString(), '원래 있던 파일');
     const { text, must, secret } = await stored();
     assert.ok(!text.includes(JSON.stringify(s.password).slice(1, -1)) && !text.includes(s.device), '비밀번호를 그대로 저장하지 않는다'); if (must) assert.ok(secret, '로그인 정보가 암호화되어 저장된다');
-    await page.click('#saveCancel'); await page.click('#nasBtn'); await page.click('#nasOut'); await page.waitForSelector('#nasAddr'); assert.equal(s.sid, ''); await page.click('#nasLogin .nasClose');
+    await page.click('#saveCancel');
+    // 불러온 폴더와 저장한 폴더를 따로 기억한다. 앱을 다시 켠 것처럼 화면을 새로 불러와도 그대로다
+    const at = p => page.waitForFunction(p => [...document.querySelectorAll('#nasPath button')].map(b => b.textContent).join('/') === p, p);
+    const places = async () => { await page.click('#nasBtn'); await at('공유 공간/여행 2026'); await page.waitForSelector('#nasGrid .p'); await page.click('#nasMain .nasClose'); await page.click('#save'); await page.click('#dirPick'); await at('모든 폴더/photo/보정'); await page.click('#nasMain .nasClose'); assert.equal(await page.inputValue('#target'), 'nas'); await page.click('#saveCancel'); };
+    await places();
+    if (secret) {
+      await page.reload(); await page.waitForFunction(n => document.getElementById('fileName').textContent === n, name); await places();
+      s.dirs.delete('/photo/보정'); await page.click('#save'); await page.click('#dirPick'); await at('모든 폴더'); await page.waitForSelector('#nasGrid .f[title=photo]'); s.dirs.add('/photo/보정'); await page.click('#nasMain .nasClose'); await page.click('#saveCancel'); // 기억한 폴더가 지워졌으면 맨 위에서
+    }
+    await page.click('#nasBtn'); await page.click('#nasOut'); await page.waitForSelector('#nasAddr'); assert.equal(s.sid, ''); await page.click('#nasLogin .nasClose');
     await page.click('#save'); assert.equal(await page.inputValue('#target'), 'pc'); await page.click('#saveCancel');
     console.log('시놀로지 확인 완료:', want, secret ? '(로그인 저장됨)' : '(로그인 저장 안 함)');
   } finally { nas.close(); }
