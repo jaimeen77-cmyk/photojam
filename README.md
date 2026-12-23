@@ -6,19 +6,20 @@
 
 - 사진과 RAW 불러오기, 빛·색·효과 조절, 프리셋, 자르기와 회전, 원본 비교, 실행 취소
 - JPEG, PNG 저장 (안드로이드 앱은 갤러리의 "포토잼" 앨범에, 윈도우 앱은 지정한 폴더에 저장)
-- 시놀로지 연결 (윈도우 앱): Synology Photos의 개인 공간, 공유 공간, 앨범과 NAS 폴더에서 사진과 RAW를 열고, 지정한 NAS 폴더에 저장
+- 시놀로지 연결 (윈도우, 안드로이드 앱): Synology Photos의 개인 공간, 공유 공간, 앨범과 NAS 폴더에서 사진과 RAW를 열고, 지정한 NAS 폴더에 저장
 - RAW 샘플로 확인한 카메라: 소니 a9, a1 II / 루믹스 GX85, GF6, GF8
 
-아직 없는 것: 안드로이드 앱의 시놀로지 연동, QuickConnect 주소로 연결, iPhone·iPad 앱, 맥 앱. 안드로이드 앱은 실제 휴대폰에서 아직 확인하지 않았습니다. 윈도우 앱은 GitHub의 윈도우에서 설치, 열기, 저장까지 확인했습니다. 시놀로지 연동은 가짜 서버(`desktop/test/fake-nas.js`)로만 확인했고 실제 NAS로는 아직입니다.
+아직 없는 것: QuickConnect 주소로 연결, iPhone·iPad 앱, 맥 앱. 안드로이드 앱은 실제 휴대폰에서 아직 확인하지 않았습니다. 윈도우 앱은 GitHub의 윈도우에서 설치, 열기, 저장까지 확인했습니다. 시놀로지 연동은 가짜 서버(`desktop/test/fake-nas.js`)로만 확인했고 실제 NAS로는 아직입니다.
 
 ## 폴더
 
 | 폴더 | 내용 |
 | --- | --- |
 | `web/` | 화면(`app.js`, `style.css`)과 보정 엔진(`engine.js`, WebGL 2) |
+| `web/nas.js`, `web/synology-core.js` | 시놀로지 화면과 통신 규칙 (두 앱 공용). 안드로이드의 실제 통신은 `web/nas-android.js`와 `NasPlugin.java`, `NasHttp.java` |
 | `src/raw-worker.js` | RAW 현상 작업자 (LibRaw WebAssembly) |
 | `android/` | Capacitor 안드로이드 앱. 갤러리 저장은 `PhotoSaverPlugin.java` |
-| `desktop/` | Electron 윈도우 앱. 파일 열기와 폴더 저장은 `main.js`, `files.js`, 시놀로지 통신은 `synology.js`, 그 화면은 `web/nas.js` |
+| `desktop/` | Electron 윈도우 앱. 파일 열기와 폴더 저장은 `main.js`, `files.js`, 시놀로지 통신은 `synology.js` |
 | `assets/` | 앱에 넣는 로고 글꼴 (Jua, SIL OFL 1.1) |
 | `scripts/build.sh` | 웹용과 앱용 파일 만들기 |
 
@@ -64,7 +65,7 @@ GitHub에 올리면 `.github/workflows/windows.yml`이 윈도우에서 설치 �
 
 ## 시놀로지 연결
 
-- 비밀번호는 윈도우 계정으로 암호화(DPAPI)해 이 PC에만 저장하며, 저장하지 않을 수도 있습니다.
+- 비밀번호는 윈도우 계정으로 암호화(DPAPI), 안드로이드에서는 기기 키(Android Keystore)로 암호화해 그 기기에만 저장하며, 저장하지 않을 수도 있습니다.
 - 공인 인증서가 아니면 인증서 지문을 보여 주고, 허락한 지문과 같을 때만 연결합니다.
 - 이미 있는 파일은 덮어쓰지 않습니다. 앱에는 NAS의 파일을 지우거나 옮기는 기능이 없습니다.
 - 저장은 공식 File Station API를 씁니다. Synology Photos API는 공식 문서가 없어 DSM 업데이트로 바뀔 수 있습니다.

@@ -1,11 +1,11 @@
-// 시놀로지 화면: 연결 설정, 사진 고르기, 저장 폴더 고르기. 통신은 앱(desktop/synology.js)이 맡는다
+// 시놀로지 화면: 연결 설정, 사진 고르기, 저장 폴더 고르기. 통신은 각 앱(desktop/synology.js, nas-android.js)이 맡는다
 self.PhotojamNas=(nas,openPhoto)=>{
 const $=id=>document.getElementById(id), box=$('nasBox');
 const RAW=/\.(dng|cr2|cr3|crw|nef|nrw|arw|sr2|srf|raf|orf|rw2|pef|srw|x3f|3fr|iiq|rwl|erf|mrw)$/i;
 const SPACES={mine:'개인 공간',team:'공유 공간',album:'앨범',files:'모든 폴더'};
 const AUTH={400:'계정 이름이나 비밀번호가 맞지 않아요.',401:'사용이 중지된 계정이에요.',402:'이 계정에는 접속 권한이 없어요. DSM에서 계정의 응용 프로그램 권한을 확인해 주세요.',403:'2단계 인증 코드를 넣어 주세요.',404:'2단계 인증 코드가 맞지 않아요. 새 코드로 다시 해 주세요.',
-  406:'이 계정은 2단계 인증을 먼저 설정해야 해요. DSM에 로그인해서 설정해 주세요.',407:'로그인 실패가 많아 시놀로지가 이 PC를 차단했어요. DSM의 제어판 > 보안에서 차단을 풀어 주세요.',408:'비밀번호가 만료됐어요. DSM에서 바꿔 주세요.',409:'비밀번호가 만료됐어요. DSM에서 바꿔 주세요.',410:'DSM에 로그인해서 비밀번호를 먼저 바꿔 주세요.',411:'계정이 잠겼어요. 잠시 뒤에 다시 하거나 DSM에서 풀어 주세요.'};
-const TEXT={address:'주소를 확인해 주세요. 예: 192.168.0.10',quickconnect:'QuickConnect 주소로는 아직 연결할 수 없어요. 시놀로지의 IP 주소나 DDNS 주소를 넣어 주세요.',network:'시놀로지를 찾지 못했어요. 주소와 포트가 맞는지, 같은 네트워크에 있는지 확인해 주세요.',timeout:'시놀로지가 응답하지 않아요. 전원과 네트워크를 확인해 주세요.',
+  406:'이 계정은 2단계 인증을 먼저 설정해야 해요. DSM에 로그인해서 설정해 주세요.',407:'로그인 실패가 많아 시놀로지가 이 기기의 접속을 차단했어요. DSM의 제어판 > 보안에서 차단을 풀어 주세요.',408:'비밀번호가 만료됐어요. DSM에서 바꿔 주세요.',409:'비밀번호가 만료됐어요. DSM에서 바꿔 주세요.',410:'DSM에 로그인해서 비밀번호를 먼저 바꿔 주세요.',411:'계정이 잠겼어요. 잠시 뒤에 다시 하거나 DSM에서 풀어 주세요.'};
+const TEXT={address:'주소를 확인해 주세요. 예: 192.168.0.10',quickconnect:'QuickConnect 주소로는 아직 연결할 수 없어요. 시놀로지의 IP 주소나 DDNS 주소를 넣어 주세요.',network:'시놀로지를 찾지 못했어요. 주소와 포트가 맞는지, 같은 네트워크(휴대폰은 집 Wi-Fi)에 있는지 확인해 주세요.',timeout:'시놀로지가 응답하지 않아요. 전원과 네트워크를 확인해 주세요.',
   'not-https':'이 포트는 https 연결을 받지 않아요. 포트 번호를 확인해 주세요. https는 보통 5001이에요.','use-https':'시놀로지가 https 연결만 받아요. 주소에서 http://를 빼고 다시 해 주세요.',redirect:'다른 주소로 넘어가는 곳이에요. DSM에 접속할 때 쓰는 주소와 포트를 넣어 주세요.','not-synology':'이 주소에서 시놀로지 DSM을 찾지 못했어요. DSM에 접속할 때 쓰는 주소와 포트를 넣어 주세요.',
   'no-photos':'시놀로지에 Synology Photos가 설치되어 있지 않아요.','no-filestation':'이 계정으로는 File Station을 쓸 수 없어요.',cert:'시놀로지의 인증서를 확인해야 해요. 시놀로지 단추를 눌러 다시 연결해 주세요.','signed-out':'시놀로지에 다시 로그인해 주세요.',105:'이 폴더에 대한 권한이 없어요.',160:'이 계정에는 Synology Photos 권한이 없어요.',407:'이 폴더에 쓸 권한이 없어요.',408:'폴더나 파일을 찾지 못했어요. 이름이 바뀌었거나 지워졌을 수 있어요.',414:'같은 이름이 이미 있어요.',415:'시놀로지의 사용 할당량이 가득 찼어요.',416:'시놀로지의 저장 공간이 부족해요.',418:'쓸 수 없는 이름이에요.',419:'쓸 수 없는 이름이에요.',642:'폴더를 찾지 못했어요.',803:'이 폴더를 볼 권한이 없어요.',1100:'폴더를 만들지 못했어요. 같은 이름이 있는지, 쓰기 권한이 있는지 확인해 주세요.','no-dir':'저장할 시놀로지 폴더를 먼저 골라 주세요.'};
 const message=e=>e.code==='auth'?AUTH[e.auth]||'로그인하지 못했어요 (오류 '+e.auth+')':TEXT[e.code]||'시놀로지에서 처리하지 못했어요 (오류 '+(e.status||e.code)+')';
@@ -14,7 +14,7 @@ const ask=async p=>{ const r=await p; if(r.error) throw new Failed(r.error); ret
 let info={}, mode='open', done=null, spaces=null, space='', trail=[], next=null, turn=0, trust='', urls=[], loading=false;
 
 /* 연결 설정 */
-const lock=on=>{ $('nasGo').disabled=on; $('nasGo').textContent=on?'연결하는 중':!$('nasCert').hidden?'이 시놀로지를 믿고 연결':'연결'; };
+const lock=on=>{ $('nasGo').disabled=on; $('nasGo').textContent=on?'연결하는 중':!$('nasCert').hidden?'믿고 연결':'연결'; };
 function showLogin(text=''){
   turn++; box.dataset.view='login'; trust=''; $('nasCert').hidden=true; $('nasOtpRow').hidden=true; $('nasOtp').value=''; $('nasPw').value='';
   $('nasAddr').value=info.address||''; $('nasId').value=info.account||''; $('nasKeep').checked=info.canKeep; $('nasKeepRow').hidden=!info.canKeep;
@@ -82,6 +82,8 @@ return {
   open:()=>show('open'),
   pick:()=>new Promise((ok,no)=>{ done=ok; show('pick').catch(e=>{ done=null; no(e); }); }),
   info:()=>ask(nas.info()), target:(t,d)=>ask(nas.target(t,d)), read:p=>ask(nas.open(p.ref,p.name)), save:(n,d)=>ask(nas.save(n,d)),
+  // 휴대폰의 뒤로 가기: 위 폴더로, 맨 위에서는 닫는다
+  back(){ if(!box.open) return false; if(box.dataset.view==='browse'&&trail.length) go(space,trail.slice(0,-1)); else box.close(); return true; },
   onChange:f=>{ onInfo=f; }
 };
 };

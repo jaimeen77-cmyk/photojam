@@ -87,9 +87,10 @@ dialog .check{display:flex;align-items:center;gap:8px;min-height:44px;color:var(
 #nasGrid button:hover span,#nasGrid button:hover svg{outline:2px solid #8a8a8e}
 #nasGrid i{position:absolute;left:6px;top:6px;padding:1px 6px;border-radius:4px;background:#111d;color:#fff;font:600 11px/1.5 inherit;font-style:normal;font-size:11px}
 #nasMain footer{display:flex;align-items:center;gap:8px;padding:12px 20px;border-top:1px solid var(--line)}#nasNew{display:flex;gap:8px;width:min(400px,60%)}#nasMake{flex:none}#nasPick{margin-left:auto}
+#nasBtn .short{display:none}
 @media(max-width:699px){
   main{flex-direction:column}
-  header{padding:6px 10px 6px 16px;gap:4px}#fileName{display:none}h1{margin-right:auto}
+  header{padding:6px 10px 6px 16px;gap:4px}#fileName{display:none}h1{margin-right:auto}body>header button{padding:0 11px}body>header .icon{width:40px;padding:0}#nasBtn .long{display:none}#nasBtn .short{display:inline}
   aside{width:auto;height:min(46%,350px)}
   #tabs{display:flex;order:2;padding:2px 6px calc(4px + var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)));border-top:1px solid var(--line)}
   #tabs button{flex:1;padding:0;background:none;color:var(--dim)}#tabs .on{color:#fff;font-weight:600;box-shadow:inset 0 3px var(--jam);border-radius:0}
@@ -99,5 +100,10 @@ dialog .check{display:flex;align-items:center;gap:8px;min-height:44px;color:var(
   [data-tab=light] [data-s=light],[data-tab=color] [data-s=color],[data-tab=effect] [data-s=effect],[data-tab=preset] [data-s=preset],[data-tab=crop] [data-s=crop]{display:block!important}
   #presets{display:flex;overflow-x:auto;padding-bottom:6px}#presets button{flex:0 0 84px}
   #ratios{grid-template-columns:repeat(6,1fr)}
+  #nasBox[data-view=browse]{width:100vw;max-width:none;height:100dvh;border-radius:0;padding:var(--safe-area-inset-top,env(safe-area-inset-top,0px)) 0 var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))}
+  #nasMain header{padding:8px 12px}#nasMain h2{margin-right:auto}#nasWho{display:none}
+  #nasTabs{padding:0 12px 6px;overflow-x:auto}#nasTabs button{flex:1 0 auto;padding:0 10px}
+  #nasPath{padding:0 4px}#nasGrid{padding:12px;gap:8px;grid-template-columns:repeat(auto-fill,minmax(100px,1fr))}
+  #nasMain footer{flex-wrap:wrap;padding:10px 12px}#nasNew{width:100%}#nasPick{width:100%;margin:0}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
