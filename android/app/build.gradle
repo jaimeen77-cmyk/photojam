@@ -49,6 +49,14 @@ android {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
+        // 합치기 전의 기능을 써 보는 시험용 앱. 쓰던 앱과 이름이 달라 나란히 깔리고 서로의 데이터를 건드리지 않는다.
+        trial {
+            initWith release
+            matchingFallbacks = ['release']
+            applicationIdSuffix ".trial"
+            versionNameSuffix "-trial"
+            signingConfig signingConfigs.debug
+        }
     }
 }
 
