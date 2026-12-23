@@ -124,8 +124,8 @@ class NasHttp {
         }
     }
 
-    /** body가 있으면 head, body, tail 순서로 이어서 보낸다 */
-    Reply send(String method, String url, Map<String, String> headers, byte[] head, File body, byte[] tail, int idle, File cache, Progress progress)
+    /** body가 있으면 head, body, tail 순서로 이어서 보낸다. cut이 0보다 크면 응답을 그만큼까지만 받고 끊는다 */
+    Reply send(String method, String url, Map<String, String> headers, byte[] head, File body, byte[] tail, int idle, int cut, File cache, Progress progress)
         throws Failure {
         refused.remove();
         HttpURLConnection c = null;
@@ -168,7 +168,7 @@ class NasHttp {
             r.type = c.getContentType() == null ? "" : c.getContentType();
             r.location = c.getHeaderField("Location");
             InputStream in = r.status >= 400 ? c.getErrorStream() : c.getInputStream();
-            read(r, in, c.getContentLengthLong(), cache, progress);
+            if (read(r, in, c.getContentLengthLong(), cut, cache, progress)) c.disconnect();
             return r;
         } catch (SocketTimeoutException e) {
             throw new Failure("timeout", null, e);
@@ -179,11 +179,12 @@ class NasHttp {
         }
     }
 
-    private static void read(Reply r, InputStream in, long total, File cache, Progress progress) throws IOException {
+    /** 다 받지 않고 끊었으면 true */
+    private static boolean read(Reply r, InputStream in, long total, int cut, File cache, Progress progress) throws IOException {
         ByteArrayOutputStream small = new ByteArrayOutputStream();
         OutputStream out = small;
         long got = 0, last = 0;
-        boolean done = false;
+        boolean done = false, stopped = false;
         try {
             if (in != null) {
                 byte[] b = new byte[65536];
@@ -201,15 +202,20 @@ class NasHttp {
                         last = now;
                         progress.at(got, Math.max(0, total));
                     }
+                    if (cut > 0 && got >= cut && got != total) {
+                        stopped = true;
+                        break;
+                    }
                 }
-                in.close();
+                if (!stopped) in.close();
             }
-            if (total >= 0 && got < total) throw new IOException("short");
+            if (!stopped && total >= 0 && got < total) throw new IOException("short");
             done = true;
         } finally {
             out.close();
             if (!done && r.file != null) r.file.delete();
         }
         if (r.file == null) r.bytes = small.toByteArray();
+        return stopped;
     }
 }

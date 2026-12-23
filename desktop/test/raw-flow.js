@@ -63,7 +63,7 @@ async function pc(page, app, tmp) {
   await app.evaluate(({ dialog }, d) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [d] }); }, dir);
   await page.setViewportSize({ width: 1400, height: 900 }); if (!await page.isVisible('#addPc')) await page.click('#libBtn'); await page.click('#addPc'); await page.waitForFunction(() => document.getElementById('gridInfo').textContent.includes('2장'));
   const n = counter(page), film = f => page.click(`#film button[title^="${u(dir)}/${f}"]`);
-  await page.click(`#grid button[title^="${u(dir)}/하나.dng"]`); await shown(page, '하나.dng'); await page.waitForTimeout(300); await profile(page, ['Camera BW', 'Camera SH v2']); await exp(page, '1'); await page.waitForTimeout(400); const first = await colors(page);
+  await page.dblclick(`#grid button[title^="${u(dir)}/하나.dng"]`); await shown(page, '하나.dng'); await page.waitForTimeout(300); await profile(page, ['Camera BW', 'Camera SH v2']); await exp(page, '1'); await page.waitForTimeout(400); const first = await colors(page);
   await film('둘.dng'); await shown(page, '둘.dng'); assert.equal(await page.inputValue('#expN'), '0'); assert.equal(n.n, 2, '처음 열 때는 한 번씩 현상한다');
   for (const f of ['하나.dng', '둘.dng']) fs.renameSync(path.join(dir, f), path.join(dir, f + '.bak')); // 파일도 다시 읽지 않는다
   for (const f of ['하나.dng', '둘.dng', '하나.dng']) { await film(f); await shown(page, f); }
@@ -97,7 +97,7 @@ async function ahead(page, app, tmp) {
   await app.evaluate(({ dialog }, d) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [d] }); }, dir);
   if (!await page.isVisible('#addPc')) await page.click('#libBtn'); await page.click('#addPc'); await page.waitForFunction(() => document.getElementById('gridInfo').textContent.includes('6장')); const sort = await page.inputValue('#gridSort'); await page.selectOption('#gridSort', 'name');
   const n = counter(page), key = async (k, f) => { await page.keyboard.press(k); await shown(page, f); }, until = async v => { for (let i = 0; n.n < v && i < 300; i++) await page.waitForTimeout(100); await page.waitForTimeout(1500); assert.equal(n.n, v, '현상한 횟수'); };
-  await page.click(`#grid button[title*="/1.jpg"]`); await shown(page, '1.jpg'); await page.click('#fileName'); await until(1); await made(2); // 2.jpg와 3.dng를 열어 둔다
+  await page.dblclick(`#grid button[title*="/1.jpg"]`); await shown(page, '1.jpg'); await page.click('#fileName'); await until(1); await made(2); // 2.jpg와 3.dng를 열어 둔다
   hide('2.jpg', '3.dng'); await key('ArrowRight', '2.jpg'); await until(2); await made(2); await key('ArrowRight', '3.dng'); assert.equal(n.n, 2, '미리 현상한 것을 쓴다'); await made(3); back('2.jpg', '3.dng');
   await key('ArrowRight', '4.dng'); await made(4); // 5.jpg, 6.jpg
   // 앞으로 돌아가면 앞쪽 사진을 연다. 멀리 있는 사진을 골라도 그 사진이 열린다

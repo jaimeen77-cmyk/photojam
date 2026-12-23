@@ -25,14 +25,15 @@ function transport(base, pin) {
     if (!e.stale || closed) { if (e.code === 'network' && !closed) console.error('시놀로지 연결 오류:', e.detail); throw e; }
     for (const l of Object.values(agent.freeSockets)) for (const s of [...l]) s.destroy(); return once(o);
   });
-  const once = ({ method, url, headers, body, onProgress, idle }) => new Promise((ok, no) => {
+  const once = ({ method, url, headers, body, onProgress, idle, cut }) => new Promise((ok, no) => {
     const h = { ...headers }; if (body) h['Content-Length'] = body.reduce((n, b) => n + b.length, 0);
     let answered = false; const req = mod.request(url, { method, headers: h, agent }, res => {
       answered = true;
       const parts = [], total = +res.headers['content-length'] || 0; let got = 0;
-      res.on('data', d => { parts.push(d); got += d.length; onProgress?.(got, total); });
+      const end = () => { const data = Buffer.concat(parts); ok({ status: res.statusCode, location: res.headers.location, type: String(res.headers['content-type'] || ''), data, text: () => data.toString('utf8') }); };
+      res.on('data', d => { parts.push(d); got += d.length; onProgress?.(got, total); if (cut && got >= cut) { end(); if (got !== total) req.destroy(); } }); // cut: 앞부분만 필요할 때
       res.on('error', no); res.on('aborted', () => no(new NasError('network')));
-      res.on('end', () => { const data = Buffer.concat(parts); ok({ status: res.statusCode, location: res.headers.location, type: String(res.headers['content-type'] || ''), data, text: () => data.toString('utf8') }); });
+      res.on('end', end);
     });
     req.setTimeout(idle, () => req.destroy(new NasError('timeout')));
     // 열어 두고 다시 쓰던 연결은 시놀로지가 막 닫았을 수 있다. 답이 오기 전에 끊겼으면 새 연결로 한 번 더 보낸다(stale)

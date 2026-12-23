@@ -14,7 +14,7 @@ const ROOT = path.join(__dirname, '../..'), WWW = path.join(ROOT, 'www');
   const calls = {
     async send(o) {
       const id = String(++n), h = Object.entries(o.headers || {}).map(([k, v]) => k + ':' + v).join('\n');
-      java.stdin.write([id, b64(o.pin), b64(o.method), b64(o.url), b64(h), o.head ?? '-', b64(o.file), o.tail ?? '-'].join('\t') + '\n');
+      java.stdin.write([id, b64(o.pin), b64(o.method), b64(o.url), b64(h), o.head ?? '-', b64(o.file), o.tail ?? '-', o.cut ? b64(String(o.cut)) : '-'].join('\t') + '\n');
       const r = await new Promise(ok => wait.set(id, ok)); if (r[0] === 'fail') return { reject: { code: r[1], data: { fingerprint: r[2] || undefined } } };
       return { status: +r[1], type: r[2], location: r[3] || undefined, ...(r[4] ? { file: r[4] } : { data: r[5] }) };
     },
@@ -30,6 +30,7 @@ const ROOT = path.join(__dirname, '../..'), WWW = path.join(ROOT, 'www');
     drop: o => { assert.equal(o.tree, 'content://tree'); return {}; },
     scan: o => ({ list: fs.readdirSync(real(o.path), { withFileTypes: true }).map(e => { const s = fs.statSync(path.join(real(o.path), e.name)); return { path: o.path + '/' + e.name, name: e.name, dir: e.isDirectory(), size: s.size, time: s.mtimeMs / 1000 }; }) }),
     thumb: () => ({ data: fs.readFileSync(photo).toString('base64') }),
+    part: o => { const b = fs.readFileSync(real(o.path)); return { data: b.subarray(o.at, o.at + o.n).toString('base64') }; },
     open: o => { const f = 'open' + ++n; fs.copyFileSync(real(o.path), path.join(cache, f)); return { file: f }; },
     save: o => { const p = o.path + '/' + o.name; fs.copyFileSync(path.join(cache, o.file), real(p), fs.constants.COPYFILE_EXCL); return { path: p }; },
   };

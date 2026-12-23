@@ -389,7 +389,8 @@ async function openNas(p,img=''){
     await openFile(f,true,old?.p,{key,at,path:p.ref.path||'',pc:local,size:p.size,img:old?.img||null}); if(me===fetching){ waiting(null); lib.opened(src?.key); } }
   catch(e){ if(!e.nas) console.error(e); if(mine()){ waiting(null); lib.opened(src?.key); say(local?'파일을 읽지 못했어요. 옮겼거나 지워졌으면 새로고침을 눌러 주세요.':'시놀로지에서 사진을 받지 못했어요. '+(e.nas?e.message:''),8000); } } }
 const ns=nasApi?PhotojamNas(nasApi,p=>openNas(p)):null;
-const lib=ns?PhotojamLibrary(ns,folders,{open:openNas,ready:p=>ahead.ready(p),picture:async k=>(await get('edit:'+k))?.img}):null;
+const lib=ns?PhotojamLibrary(ns,folders,{open:openNas,ready:p=>ahead.ready(p),picture:async k=>(await get('edit:'+k))?.img,phone:phone||!!cap,
+  map:(...a)=>pc?pc.map(...a).catch(e=>{ console.error(e); say('지도를 열지 못했어요.',5000); }):open(PhotojamMapUrl(...a),'_blank')}):null;
 if(ns){ $('nasBtn').hidden=false; $('nasBtn').onclick=()=>ns.open().catch(e=>{ console.error(e); say(e.message,6000); });
   nasApi.onProgress((got,total)=>{ if(total&&!(ahead.reading&&total!==getting)&&/ 받는 중/.test($('msg').textContent)) $('msg').textContent=$('msg').textContent.replace(/ 받는 중.*/,' 받는 중 '+Math.floor(got/total*100)+'%'); }); }
 // 받는 동안에는 앞 사진 대신 작은 그림을 보여 주고, 앞 사진을 잘못 보정하거나 저장하지 않게 막는다

@@ -35,11 +35,11 @@ class Nas {
   }
   close() { this.net.close(); }
 
-  async send(method, path, { headers = {}, body, onProgress, idle = 60000 } = {}) {
+  async send(method, path, { headers = {}, body, onProgress, idle = 60000, cut } = {}) {
     const h = { ...headers }; if (this.sid) h.Cookie = 'id=' + this.sid; if (this.token) h['X-SYNO-TOKEN'] = this.token;
-    const r = await this.net.send({ method, url: this.base + '/webapi/' + path, headers: h, body, onProgress, idle });
+    const r = await this.net.send({ method, url: this.base + '/webapi/' + path, headers: h, body, onProgress, idle, cut });
     if (r.status >= 300 && r.status < 400) throw new NasError(/^https:/i.test(r.location || '') && this.base.startsWith('http:') ? 'use-https' : 'redirect');
-    if (r.status !== 200) throw new NasError('http', { status: r.status });
+    if (r.status !== 200 && !(cut && r.status === 206)) throw new NasError('http', { status: r.status });
     return r;
   }
   static json(r) {
@@ -165,6 +165,14 @@ class Nas {
     const r = ref.path ? await this.binary('SYNO.FileStation.Download', 2, 'download', { path: [String(ref.path)], mode: 'download' }, { onProgress })
       : await this.binary(space(ref) + '.Download', 1, 'download', { unit_id: [+ref.id], cache_key: String(ref.key) }, { onProgress });
     return r.data;
+  }
+
+  // 파일의 at부터 n바이트만 받는다(촬영 정보용). NAS가 나눠 주지 않으면 그 자리까지만 받고 끊는다
+  async part(path, at, n) {
+    at = Math.max(0, Math.floor(at)); n = Math.max(1, Math.min(4 << 20, Math.floor(n)));
+    const r = await this.binary('SYNO.FileStation.Download', 2, 'download', { path: [String(path)], mode: 'download' }, { headers: { Range: `bytes=${at}-${at + n - 1}` }, cut: at + n });
+    const d = typeof Blob !== 'undefined' && r.data instanceof Blob ? new Uint8Array(await r.data.arrayBuffer()) : r.data;
+    return r.status === 206 ? d.slice(0, n) : d.slice(at, at + n);
   }
 
   /* 저장 */
@@ -364,6 +372,7 @@ function nasService(env) {
     browse: async (space, id, offset) => (await get()).browse(space, id, offset),
     scan: async dir => (await get()).scan(dir),
     thumb: async ref => (await get()).thumb(ref),
+    part: async (path, at, n) => (await get()).part(path, at, n),
     async open(ref, name) {
       let last = 0; const data = await (await get()).download(ref, (got, total) => { const t = Date.now(); if (t - last > 150) { last = t; env.onProgress(got, total); } });
       return { name: String(name).split(/[\\/]/).pop(), data };

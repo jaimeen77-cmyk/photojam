@@ -24,6 +24,9 @@
 - JPEG, PNG 저장 (안드로이드 앱은 갤러리의 "포토잼" 앨범에, 윈도우 앱은 지정한 폴더에 저장)
 - 시놀로지 연결 (윈도우, 안드로이드 앱): Synology Photos의 개인 공간, 공유 공간, 앨범과 NAS 폴더에서 사진과 RAW를 열고, 지정한 NAS 폴더에 저장. 시놀로지 창에서 여러 장을 골라 이동, 이름 변경, 삭제하고 공유 링크를 만들거나 끊기
 - 작업 폴더 (윈도우, 안드로이드 앱): 시놀로지 폴더와 그 기기의 폴더(PC, 휴대폰)를 왼쪽 폴더창에 여러 개 추가해 두고 오가면, 하위 폴더와 그 아래 모든 사진이 보이고, 골라서 보정하고 저장합니다. 보정값은 사진마다 이 기기에 기억하며 원본은 바꾸지 않습니다
+- 사진 목록: 왼쪽 단추로 사진 목록, 고른 사진의 위치(GPS 좌표), 작업 폴더를 오갑니다. 폴더는 여러 개를 켜고 꺼서 함께 봅니다. 사진을 한 번 누르면 오른쪽에 촬영 정보(날짜, 카메라, 렌즈, 조리개, 셔터, ISO, 초점 거리, 35mm 환산, 노출 보정, 측광, 화이트 밸런스, 플래시, 용량, 해상도, 형식)가 나오고, 두 번 누르거나 "보정하기"를 누르면 보정합니다. 목록에서 화살표와 Enter, 별점은 0~5 글쇠도 됩니다. Ctrl을 누른 채 누르면 하나씩, Shift를 누른 채 누르면 범위로 여러 장을 고르고(Ctrl+A는 모두, Esc는 해제), 휴대폰에서는 길게 눌러 고르기를 시작합니다. 별점은 고른 사진 모두에 매겨집니다
+- 검색: 이름, 별점, 카메라, 렌즈, 35mm 환산 초점거리, ISO, 플래시, 날짜, 파일 형식. 촬영 정보는 파일의 앞부분(64KB)만 읽어 기기에 기억하고, 휴대폰에서 시놀로지의 사진은 검색 창을 연 뒤에 한꺼번에 읽습니다
+- 별점은 이 기기에만 기억하고 원본에는 쓰지 않습니다. 카메라나 다른 프로그램이 파일에 적어 둔 별점은 보여 줍니다. 좌표는 지도 단추를 눌렀을 때만 브라우저로 넘깁니다
 - 최근에 연 RAW는 현상한 결과를 메모리에 두어, 오갈 때 다시 현상하지 않습니다. 기기 메모리에 맞춰 PC는 최대 2GB, 휴대폰은 최대 256MB까지 두고 오래 안 본 것부터 버립니다
 - 사진을 보는 동안 다음 사진(PC 두 장, 휴대폰 한 장)을 메모리에 미리 열어 둡니다. 디스크에는 저장하지 않고, 이동통신으로는 시놀로지에서 미리 받지 않습니다
 - RAW 샘플로 확인한 카메라: 소니 a9, a1 II / 루믹스 GX85, GF6, GF8
@@ -47,6 +50,8 @@
 | `models/` | AI 모델. `denoise.onnx`는 NAFNet-SIDD-width32(MIT). `scripts/shrink-model.py`로 줄였습니다. `objects.onnx`(피사체와 인물)는 RF-DETR-Seg Medium, `sky.onnx`(하늘)는 DINOv2 ViT-S/14(둘 다 Apache-2.0)이고 `scripts/mask-models.py`로 만듭니다. `super.onnx`(AI 선명 효과와 슈퍼 해상도)는 Real-ESRGAN realesr-general-x4v3(BSD-3-Clause)이고 `scripts/super-model.py`로 만듭니다. `face.onnx`(얼굴), `landmarks.onnx`(이목구비), `skin.onnx`(피부)는 구글 MediaPipe 모델(Apache-2.0)이고 `scripts/face-models.py`로 만듭니다 |
 | `web/nas.js`, `web/synology-core.js` | 시놀로지 화면과 통신 규칙 (두 앱 공용). 안드로이드의 실제 통신은 `web/nas-android.js`와 `NasPlugin.java`, `NasHttp.java` |
 | `web/library.js` | 작업 폴더 화면. PC 폴더는 `desktop/local.js`, 휴대폰 폴더는 `web/folders-android.js`와 `FoldersPlugin.java` |
+| `web/photo-info.js` | 촬영 정보 읽기(EXIF, GPS, 별점)와 기억하기(IndexedDB `photojam-info`) |
+| `web/photo-search.js`, `web/photo-panel.js` | 검색 조건, 상세 정보와 위치 화면. 다른 파일은 `lib.addFilter`로 검색 조건을 더합니다 |
 | `web/auto.js`, `web/upright.js` | 자동 보정과 색수차 재기, 수평 맞추기 |
 | `web/profile.js` | 카메라 프로필(.dcp) 읽기와 색 계산. PC에서 찾는 일은 `desktop/profiles.js`. 기본 곡선이 들어 있지 않은 Adobe 표준은 직접 잰 곡선을 써서 라이트룸과 밝기가 조금 다를 수 있습니다 |
 | `web/look.js` | JPEG에 적힌 카메라 이름과 찍을 때의 색 설정(소니 크리에이티브 룩, 루믹스 포토 스타일) 읽기. 프로필을 JPEG에 맞게 바꾸는 계산은 `web/profile.js`의 `swap` |
