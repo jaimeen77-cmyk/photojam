@@ -1,0 +1,77 @@
+// 시험용 가짜 시놀로지. 공식 File Station 문서와 공개된 Synology Photos 조사 자료의 요청 형식을 엄격하게 검사한다.
+const http = require('node:http'), https = require('node:https'), fs = require('node:fs'), path = require('node:path');
+
+function fakeNas({ tls, photo, raw, otp = '' }) {
+  const s = { account: 'jam', password: 'p&w "1+1"=한글', otp, device: 'dev-1', sid: '', n: 0, logins: 0, log: [], files: new Map(), dirs: new Set(['/photo', '/photo/보정', '/home']) };
+  s.files.set('/photo/보정/있던 사진_포토잼.jpg', Buffer.from('원래 있던 파일'));
+  const api = {}; const add = (n, max, json = true) => { api[n] = { minVersion: 1, maxVersion: max, path: 'entry.cgi', ...(json && { requestFormat: 'JSON' }) }; };
+  add('SYNO.API.Auth', 7); for (const t of ['SYNO.Foto', 'SYNO.FotoTeam']) for (const a of ['Browse.Folder', 'Browse.Item', 'Thumbnail', 'Download']) add(t + '.' + a, 2);
+  add('SYNO.Foto.Browse.Album', 4); for (const a of ['List', 'CreateFolder', 'Upload', 'Download', 'Thumb']) add('SYNO.FileStation.' + a, 2);
+  const photos = [{ id: 11, name: '있던 사진.jpg', data: photo }, ...(raw ? [{ id: 12, name: path.basename(raw), data: fs.readFileSync(raw) }] : [])];
+  for (let i = 0; i < 150; i++) photos.push({ id: 100 + i, name: `IMG_${String(i).padStart(4, '0')}.jpg`, data: photo });
+  const item = p => ({ id: p.id, filename: p.name, filesize: p.data.length, folder_id: 5, owner_user_id: 0, time: 1700000000, type: 'photo', additional: { thumbnail: { cache_key: p.id + '_1700', sm: 'ready', m: 'ready', xl: 'ready', unit_id: p.id } } });
+  const E = c => ({ error: { code: c }, success: false }), O = data => ({ data, success: true });
+
+  function answer(name, method, version, p, file) {
+    const a = api[name]; if (!a) return E(102); if (version > a.maxVersion) return E(104);
+    if (name === 'SYNO.API.Auth' && method === 'login') {
+      s.logins++; if (p.account !== s.account || p.passwd !== s.password) return E(400);
+      if (s.otp && p.device_id !== s.device) { if (!p.otp_code) return E(403); if (p.otp_code !== s.otp) return E(404); }
+      s.sid = 'sid-' + ++s.n; return O({ sid: s.sid, synotoken: 'tok-' + s.n, did: s.device });
+    }
+    if (!s.sid || p._sid !== s.sid) return E(119); if (p.SynoToken !== 'tok-' + s.n) return E(119);
+    if (name === 'SYNO.API.Auth') { s.sid = ''; return { success: true }; }
+    if (name === 'SYNO.FileStation.Upload') {
+      if (!file) return E(1802); if (!s.dirs.has(p.path)) return E(408); const f = p.path + '/' + file.name;
+      if (s.files.has(f) && p.overwrite === undefined) return E(1805); s.files.set(f, file.data); return O({ blSkip: false, file: file.name });
+    }
+    const v = {}; for (const [k, x] of Object.entries(p)) if (!['_sid', 'SynoToken', 'api', 'method', 'version'].includes(k)) { try { v[k] = JSON.parse(x); } catch { return E(120); } }
+    const team = name.startsWith('SYNO.FotoTeam');
+    switch (name.replace(/^SYNO\.(FotoTeam|Foto|FileStation)\./, '') + '.' + method) {
+      case 'Browse.Folder.get': return O({ folder: { id: 1, name: '/', parent: 1 } });
+      case 'Browse.Folder.list': return O({ list: v.offset ? [] : v.id === 0 || v.id === 1 ? [{ id: 5, name: '/여행 2026', parent: 1 }, { id: 6, name: '/빈 폴더', parent: 1 }].slice(0, v.limit) : [] });
+      case 'Browse.Album.list': return O({ list: [{ id: 8, name: '좋아하는 사진', item_count: 2, passphrase: '' }] });
+      case 'Browse.Item.list': { if (!Array.isArray(v.additional)) return E(120); const l = v.album_id === 8 ? photos.slice(0, 2) : team && v.folder_id === 5 ? photos : []; return O({ list: l.slice(v.offset, v.offset + v.limit).map(item) }); }
+      case 'Thumbnail.get': return v.cache_key === v.id + '_1700' && v.type === 'unit' ? photo : E(120);
+      case 'Download.download': {
+        const q = name.includes('Foto') ? photos.find(x => x.id === v.unit_id?.[0] && team && v.cache_key === x.id + '_1700')?.data : s.files.get(v.path?.[0]); return q || E(120); }
+      case 'Thumb.get': return s.files.has(v.path) ? photo : E(408);
+      case 'List.list_share': return O({ offset: 0, total: 2, shares: [{ isdir: true, name: 'photo', path: '/photo' }, { isdir: true, name: 'home', path: '/home' }] });
+      case 'List.list': {
+        if (!s.dirs.has(v.folder_path)) return E(408);
+        const kids = [...(v.filetype === 'dir' ? s.dirs : s.files.keys())].filter(f => f.startsWith(v.folder_path + '/') && !f.slice(v.folder_path.length + 1).includes('/'));
+        const l = kids.map(f => ({ isdir: v.filetype === 'dir', name: path.posix.basename(f), path: f, additional: { size: s.files.get(f)?.length, time: { mtime: 1700000000 } } }));
+        return O({ offset: v.offset, total: l.length, files: v.limit ? l.slice(v.offset, v.offset + v.limit) : l.slice(v.offset) }); }
+      case 'CreateFolder.create': { const f = v.folder_path[0] + '/' + v.name[0]; if (s.dirs.has(f)) return E(1100); s.dirs.add(f); return O({ folders: [{ isdir: true, name: v.name[0], path: f }] }); }
+    }
+    return E(103);
+  }
+  const handler = (req, res) => {
+    const parts = []; req.on('data', d => parts.push(d)); req.on('end', () => {
+      const u = new URL(req.url, 'http://x'), body = Buffer.concat(parts), type = req.headers['content-type'] || ''; let p = Object.fromEntries(u.searchParams), file;
+      if (u.pathname === '/webapi/query.cgi') return send(O({ 'SYNO.API.Info': { minVersion: 1, maxVersion: 1, path: 'query.cgi' }, ...api }));
+      if (u.pathname !== '/webapi/entry.cgi') { res.writeHead(404); return res.end(); }
+      if (type.startsWith('multipart/')) {
+        const b = '--' + /boundary=(.+)$/.exec(type)[1]; let at = 0;
+        for (;;) {
+          const st = body.indexOf(b, at) + b.length; if (body.slice(st, st + 2).toString() === '--') break;
+          const he = body.indexOf('\r\n\r\n', st), en = body.indexOf('\r\n' + b, he), h = body.slice(st, he).toString(), n = /name="([^"]*)"/.exec(h)[1], f = /filename="([^"]*)"/.exec(h);
+          if (file) return send(E(1802)); // 파일은 마지막 칸이어야 한다
+          if (f) file = { name: f[1], data: body.slice(he + 4, en) }; else p[n] = body.slice(he + 4, en).toString(); at = en + 2;
+        }
+      } else if (body.length) p = { ...p, ...Object.fromEntries(new URLSearchParams(body.toString())) };
+      if (/passwd/.test(req.url)) throw new Error('비밀번호가 주소에 들어갔다');
+      s.log.push(p.api + '.' + p.method); send(answer(p.api, p.method, +p.version, p, file));
+    });
+    function send(r) { if (Buffer.isBuffer(r)) { res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': r.length }); res.end(r); } else { res.writeHead(200, { 'content-type': 'application/json; charset="UTF-8"' }); res.end(JSON.stringify(r)); } }
+  };
+  const server = tls ? https.createServer(tls, handler) : http.createServer(handler);
+  return new Promise(ok => server.listen(0, '127.0.0.1', () => ok({ state: s, port: server.address().port, url: `${tls ? 'https' : 'http'}://127.0.0.1:${server.address().port}`, close: () => { server.closeAllConnections(); server.close(); } })));
+}
+// 시놀로지의 기본 상태와 같은 자체 서명 인증서
+function selfSigned(dir) {
+  const key = path.join(dir, 'key.pem'), cert = path.join(dir, 'cert.pem');
+  require('node:child_process').execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert, '-days', '2', '-subj', '/CN=synology'], { stdio: 'pipe' });
+  return { key: fs.readFileSync(key), cert: fs.readFileSync(cert) };
+}
+module.exports = { fakeNas, selfSigned };

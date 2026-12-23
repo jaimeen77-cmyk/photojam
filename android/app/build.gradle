@@ -1,5 +1,10 @@
 apply plugin: 'com.android.application'
 
+// 윈도우 앱과 같은 버전을 쓴다. 0.3.0의 versionCode는 300이다.
+def appVersion = project.findProperty('appVersion') ?: new groovy.json.JsonSlurper().parse(rootProject.file('../desktop/package.json')).version
+def versionParts = appVersion.tokenize('.')*.toInteger()
+def releases = 'https://github.com/jaimeen77-cmyk/photojam-release/releases'
+
 android {
     namespace = "kr.photojam.app"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -7,8 +12,9 @@ android {
         applicationId "kr.photojam.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "0.1.0"
+        versionCode versionParts[0] * 10000 + versionParts[1] * 100 + versionParts[2]
+        versionName appVersion
+        buildConfigField "String", "UPDATE_URL", "\"${releases}\""
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -30,7 +36,14 @@ android {
             }
         }
     }
+    buildFeatures {
+        buildConfig true
+    }
     buildTypes {
+        debug {
+            // android/test-update.sh가 가짜 릴리스 서버로 업데이트를 시험할 때 쓴다
+            buildConfigField "String", "UPDATE_URL", "\"${project.findProperty('updateUrl') ?: releases}\""
+        }
         release {
             if (keystoreFile.exists()) signingConfig signingConfigs.release
             minifyEnabled false

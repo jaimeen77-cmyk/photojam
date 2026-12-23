@@ -13,6 +13,7 @@ const PRESETS=[['원본',{}],['선명한 풍경',{con:14,hi:-35,sh:28,vib:38,cla
 const RATIOS=[['자유',0],['원본',-1],['1:1',1],['4:5',4/5],['3:2',3/2],['16:9',16/9]];
 const RAW=/\.(dng|cr2|cr3|crw|nef|nrw|arw|sr2|srf|raf|orf|rw2|pef|srw|x3f|3fr|iiq|rwl|erf|mrw)$/i;
 const cap=self.Capacitor?.isNativePlatform?.()?self.Capacitor:null; // 설치형 앱 안에서만 있다
+const pc=self.photojamPC||null; // PC 앱 안에서만 있다 (desktop/preload.js)
 const phone=/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Mac/.test(navigator.platform));
 let E, P=ZERO(), hist=[], at=0, name='', file=null, loaded=false, note='';
 let cropping=false, ratio=0, before=false, view={z:0,x:0,y:0}, box={x:0,y:0,w:1,h:1}, dpr=1, seq=0;
@@ -183,7 +184,18 @@ async function openFile(f,keep,params){
   sync(); drawPresets();
 }
 if(/Android/i.test(navigator.userAgent)) $('file').accept='*/*'; // 안드로이드 파일 선택기는 형식을 제한하면 RAW를 흐리게 막는다
-$('open').onclick=()=>$('file').click(); $('file').onchange=e=>{ const f=e.target.files[0]; e.target.value=''; if(f) openFile(f,true); };
+const openPC=f=>{ if(f) return openFile(new File([f.data],f.name),true); };
+$('open').onclick=()=>pc?pc.open().then(openPC).catch(e=>{ console.error(e); say('파일을 읽지 못했어요. 파일이 있는 곳에 연결되어 있는지 확인해 주세요.',6000); }):$('file').click();
+pc?.onFile(openPC);
+// 시놀로지 (설치형 앱): 고른 사진을 받아서 연다
+let fetching=0;
+const nasApi=pc?pc.nas:cap?PhotojamNasAndroid(cap):null;
+const ns=nasApi?PhotojamNas(nasApi,async p=>{ const me=++fetching, at=seq; say('시놀로지에서 '+p.name+' 받는 중이에요');
+  try{ const f=await ns.read(p); if(me!==fetching||at!==seq) return; fetching++; await openPC(f); }
+  catch(e){ if(!e.nas) console.error(e); if(me===fetching&&at===seq) say('시놀로지에서 사진을 받지 못했어요. '+(e.nas?e.message:''),8000); } }):null;
+if(ns){ $('nasBtn').hidden=false; $('nasBtn').onclick=()=>ns.open().catch(e=>{ console.error(e); say(e.message,6000); });
+  nasApi.onProgress((got,total)=>{ if(total&&/ 받는 중/.test($('msg').textContent)) $('msg').textContent=$('msg').textContent.replace(/ 받는 중.*/,' 받는 중 '+Math.floor(got/total*100)+'%'); }); }
+$('file').onchange=e=>{ const f=e.target.files[0]; e.target.value=''; if(f) openFile(f,true); };
 addEventListener('dragover',e=>{ e.preventDefault(); st.classList.add('drop'); }); addEventListener('dragleave',e=>{ if(!e.relatedTarget) st.classList.remove('drop'); });
 addEventListener('drop',e=>{ e.preventDefault(); st.classList.remove('drop'); const f=e.dataTransfer.files[0]; if(f) openFile(f,true); });
 addEventListener('paste',e=>{ const f=[...(e.clipboardData?.files||[])][0]; if(f) openFile(f,true); });
@@ -191,7 +203,16 @@ addEventListener('paste',e=>{ const f=[...(e.clipboardData?.files||[])][0]; if(f
 /* 저장 */
 let dl=null, out=null, url=null;
 self.claude?.use?.('downloads').then(d=>dl=d,()=>{});
-const clear=()=>{ out=null; if(url) URL.revokeObjectURL(url); url=null; $('saveImg').hidden=true; $('saveImg').removeAttribute('src'); $('saveInfo').textContent=''; $('saveGo').disabled=false; $('saveGo').textContent='저장'; };
+const clear=()=>{ out=null; if(url) URL.revokeObjectURL(url); url=null; $('saveImg').hidden=true; $('saveImg').removeAttribute('src'); $('saveInfo').textContent=''; $('saveGo').disabled=false; $('saveGo').textContent='저장'; $('reveal').hidden=true; };
+let toNas=false;
+if(pc||ns){ let pcDir='', nasDir='', ready=false; const show=()=>{ const d=toNas?nasDir||'폴더를 골라 주세요':pcDir; $('dir').textContent=d; $('dir').title=d; $('dirRow').hidden=!pc&&!toNas; $('target').value=toNas?'nas':'pc'; };
+  const took=i=>{ nasDir=i.dir; ready=i.ready; toNas=i.target==='nas'&&!!i.dir; show(); }, oops=e=>{ console.error(e); $('saveInfo').textContent=e.nas?e.message:'저장할 곳을 바꾸지 못했어요.'; show(); };
+  const pickNas=async()=>{ const d=await ns.pick(); if(d){ clear(); took(await ns.target('nas',d)); } else took(await ns.info()); }; // 고르지 않고 닫으면 그대로 둔다
+  if(cap) $('here').textContent='휴대폰 갤러리'; show(); pc?.folder().then(d=>{ pcDir=d; show(); });
+  $('dirPick').onclick=()=>toNas?pickNas().catch(oops):pc.chooseFolder().then(d=>{ if(d!==pcDir) clear(); pcDir=d; show(); });
+  if(ns){ $('targetRow').hidden=false; ns.info().then(took).catch(oops); ns.onChange(took);
+    $('target').onchange=()=>{ clear(); const t=$('target').value; (t==='nas'&&!(nasDir&&ready)?pickNas():ns.target(t).then(took)).catch(oops); }; }
+  if(pc) $('reveal').onclick=()=>pc.reveal(); }
 $('save').onclick=()=>{ if(!loaded) return; clear(); $('saveBox').showModal(); };
 $('fmt').onchange=$('size').onchange=clear;
 $('saveGo').onclick=async()=>{
@@ -202,20 +223,22 @@ $('saveGo').onclick=async()=>{
       const b=await new Promise(k=>r.canvas.toBlob(k,png?'image/png':'image/jpeg',f==='jpg82'?.82:.95)); if(!b) throw new Error('blob');
       out={b,n:name.replace(/\.[^.]+$/,'')+'_포토잼.'+(png?'png':'jpg'),t:r.canvas.width+'×'+r.canvas.height+', '+(b.size/1048576).toFixed(1)+'MB'+(r.reduced?' (기기 한계로 줄였어요)':'')}; r.canvas.width=r.canvas.height=0; paint(); }
     info.textContent=out.t;
-    if(cap){ await saveToGallery(out.b,out.n); info.textContent=out.t+' 갤러리의 포토잼 앨범에 저장했어요.'; }
+    if(toNas){ const d=$('dir').textContent; info.textContent=out.t+' 시놀로지에 올리는 중이에요.'; const n=await ns.save(out.n,pc?await out.b.arrayBuffer():out.b); info.textContent=out.t+' 시놀로지 '+d+' 폴더에 '+n+' 파일로 저장했어요.'; }
+    else if(cap){ await saveToGallery(out.b,out.n); info.textContent=out.t+' 갤러리의 포토잼 앨범에 저장했어요.'; }
+    else if(pc){ const n=await pc.save(out.n,await out.b.arrayBuffer()); info.textContent=out.t+' '+n+' 파일로 저장했어요.'; $('reveal').hidden=false; }
     else if(dl){ await dl.save({filename:out.n,data:out.b}); info.textContent=out.t+' 파일을 내보냈어요.'; }
     else if(self.claude){ url??=URL.createObjectURL(out.b); $('saveImg').src=url; $('saveImg').hidden=false; info.textContent=out.t+' 바로 저장할 수 없는 화면이에요. 사진을 길게 누르거나 오른쪽 클릭해서 저장해 주세요.'; }
     else { url??=URL.createObjectURL(out.b); const a=document.createElement('a'); a.href=url; a.download=out.n; a.click(); info.textContent=out.t+' 파일을 내보냈어요.'; }
   }catch(e){ console.error(e); const c=e?.code;
-    info.textContent=cap?'갤러리에 저장하지 못했어요. 저장 공간을 확인하고 다시 눌러 주세요.':c==='declined'?'저장을 취소했어요.':c==='rate_limited'?'잠시 뒤에 다시 눌러 주세요.':c?'이 화면에서는 저장할 수 없어요. 사진을 길게 누르거나 오른쪽 클릭해서 저장해 주세요.':'사진을 만들지 못했어요. 크기를 줄여서 다시 해 보세요.';
-    if(!cap&&c&&out&&c!=='declined'&&c!=='rate_limited'){ url??=URL.createObjectURL(out.b); $('saveImg').src=url; $('saveImg').hidden=false; } }
+    info.textContent=toNas&&out?'시놀로지에 저장하지 못했어요. '+(['auth','signed-out','cert'].includes(e.nas?.code)?'변경을 눌러 다시 연결해 주세요.':e.nas?e.message:''):pc&&out?'저장 폴더에 쓰지 못했어요. 폴더에 연결되어 있는지, 쓰기 권한과 남은 공간이 있는지 확인해 주세요.':cap?'갤러리에 저장하지 못했어요. 저장 공간을 확인하고 다시 눌러 주세요.':c==='declined'?'저장을 취소했어요.':c==='rate_limited'?'잠시 뒤에 다시 눌러 주세요.':c?'이 화면에서는 저장할 수 없어요. 사진을 길게 누르거나 오른쪽 클릭해서 저장해 주세요.':'사진을 만들지 못했어요. 크기를 줄여서 다시 해 보세요.';
+    if(!cap&&!pc&&c&&out&&c!=='declined'&&c!=='rate_limited'){ url??=URL.createObjectURL(out.b); $('saveImg').src=url; $('saveImg').hidden=false; } }
   go.disabled=false; if(out) go.textContent='다시 저장';
 };
 
 // 앱의 뒤로 가기: 열린 창, 자르기 순서로 닫고 마지막에는 앱을 내린다(작업은 남는다)
-cap?.addListener?.('App','backButton',()=>{ if($('saveBox').open) $('saveBox').close(); else if(cropping){ if(narrow.matches){ body.dataset.tab='light'; tab(); } else setCrop(false); } else cap.nativePromise('App','minimizeApp',{}); });
+cap?.addListener?.('App','backButton',()=>{ if(ns?.back()) return; if($('saveBox').open) $('saveBox').close(); else if(cropping){ if(narrow.matches){ body.dataset.tab='light'; tab(); } else setCrop(false); } else cap.nativePromise('App','minimizeApp',{}); });
 $('undo').onclick=()=>step(-1); $('redo').onclick=()=>step(1);
-addEventListener('keydown',e=>{ if($('saveBox').open) return; const m=e.ctrlKey||e.metaKey, k=e.key.toLowerCase();
+addEventListener('keydown',e=>{ if(document.querySelector('dialog[open]')) return; const m=e.ctrlKey||e.metaKey, k=e.key.toLowerCase();
   if(m&&k==='z'){ e.preventDefault(); step(e.shiftKey?1:-1); } else if(m&&k==='y'){ e.preventDefault(); step(1); }
   else if(m&&k==='o'){ e.preventDefault(); $('open').click(); } else if(m&&k==='s'){ e.preventDefault(); $('save').click(); }
   else if(e.target.type==='number'||m) return;
@@ -226,6 +249,7 @@ addEventListener('keyup',e=>{ if(e.key==='\\'||e.key==='₩') hold(false); });
   try{ E=new PhotoEngine($('view')); }catch(e){ console.error(e); say('이 브라우저는 사진 보정에 필요한 그래픽 기능(WebGL 2)을 지원하지 않아요.'); return; }
   $('view').addEventListener('webglcontextlost',e=>{ e.preventDefault(); say('그래픽 메모리가 부족해 화면이 멈췄어요. 새로고침하면 이어서 할 수 있어요.'); });
   new ResizeObserver(paint).observe(st); hist=[clone(P)]; tab(); sync();
+  const start=await pc?.startFile().catch(()=>null); if(start){ await openPC(start); if(loaded) return; }
   const f=await get('file'), p=await get('params'), n=await get('name'); if(seq) return;
   if(f){ await openFile(f instanceof File?f:new File([f],n||'사진.jpg'),false,p); if(loaded) return; }
   try{ const r=await fetch('sample.jpg'); if(!r.ok) throw 0; const b=await r.blob(); if(!seq||!loaded) await openFile(new File([b],'예시 사진.jpg',{type:'image/jpeg'}),false); }

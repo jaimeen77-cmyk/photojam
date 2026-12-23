@@ -1,0 +1,56 @@
+// 시놀로지 통신만 따로 확인한다 (화면 없이)
+const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+const { Nas: Core, parseAddress, transport } = require('../synology.js'), { fakeNas, selfSigned } = require('./fake-nas.js');
+class Nas extends Core { constructor(a, f) { super(a, transport, f); } }
+const photo = fs.readFileSync(path.join(__dirname, '../../web/sample.jpg')), code = c => e => e.code === c;
+const auth = (n, o) => ({ address: n.url, account: n.state.account, password: n.state.password, ...o });
+async function setup(t, o = {}) { const n = await fakeNas({ photo, ...o }); t.after(() => n.close()); const c = new Nas(auth(n, o.auth)); t.after(() => c.close()); return [n.state, c, n]; }
+
+test('주소', () => {
+  assert.equal(parseAddress('192.168.0.10'), 'https://192.168.0.10:5001'); assert.equal(parseAddress(' jam.synology.me '), 'https://jam.synology.me:5001');
+  assert.equal(parseAddress('192.168.0.10:5000'), 'http://192.168.0.10:5000'); assert.equal(parseAddress('nas.example.com:443'), 'https://nas.example.com');
+  assert.equal(parseAddress('https://photo.example.com/'), 'https://photo.example.com'); assert.equal(parseAddress('http://nas:5000'), 'http://nas:5000'); assert.equal(parseAddress('http://192.168.0.10/'), 'http://192.168.0.10:5000'); assert.equal(parseAddress('http://nas:80'), 'http://nas'); assert.equal(parseAddress('[fd00::1]'), 'https://[fd00::1]:5001');
+  assert.throws(() => parseAddress(''), code('address')); assert.throws(() => parseAddress('a b'), code('address')); assert.throws(() => parseAddress('https://jam.quickconnect.to'), code('quickconnect'));
+});
+test('인증서를 허락하기 전에는 아무것도 보내지 않는다', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'photojam-')), [s, c, n] = await setup(t, { tls: selfSigned(dir) });
+  let fp; await assert.rejects(c.login(), e => { fp = e.fingerprint; return e.code === 'cert' && !e.changed && /^([0-9A-F]{2}:){31}/.test(fp); });
+  assert.equal(s.log.length, 0); assert.equal(s.logins, 0);
+  const ok = new Nas(auth(n, { pin: fp })); t.after(() => ok.close()); await ok.login(); assert.equal(s.logins, 1);
+  const bad = new Nas(auth(n, { pin: 'AA' })); t.after(() => bad.close()); await assert.rejects(bad.login(), e => e.code === 'cert' && e.changed); assert.equal(s.logins, 1);
+});
+test('비밀번호와 2단계 인증', async t => {
+  const [s, c, n] = await setup(t, { otp: '123456' });
+  await assert.rejects(new Nas(auth(n, { password: 'x' })).login(), e => e.code === 'auth' && e.auth === 400);
+  await assert.rejects(c.login(), e => e.auth === 403); await assert.rejects(c.login('000000'), e => e.auth === 404);
+  let id; c.onDevice = x => { id = x; }; await c.login('123456'); assert.equal(id, s.device);
+  s.sid = ''; assert.equal((await c.browse('files')).folders.length, 2, '끊긴 뒤에도 코드 없이 이어진다');
+});
+test('둘러보기와 받기', async t => {
+  const [, c] = await setup(t);
+  assert.deepEqual(await c.spaces(), ['mine', 'team', 'album', 'files']);
+  const root = await c.browse('team'); assert.deepEqual(root.folders.map(f => f.name), ['빈 폴더', '여행 2026']); assert.equal(root.next, null);
+  const a = await c.browse('team', 5), b = await c.browse('team', 5, a.next); assert.equal(a.items.length, 100); assert.equal(b.items.length, 51); assert.equal(b.next, null);
+  assert.deepEqual(await c.download(a.items[0].ref), photo); assert.deepEqual(await c.thumb(a.items[0].ref), photo);
+  const al = await c.browse('album'); assert.equal(al.folders[0].count, 2); assert.deepEqual(await c.download((await c.browse('album', 8)).items[1].ref), photo);
+  await assert.rejects(c.download({ ns: 'SYNO.Core', id: 1 }), code('denied'));
+});
+test('저장: 덮어쓰지 않고, 끊기면 다시 로그인한다', async t => {
+  const [s, c] = await setup(t), dir = '/photo/보정'; await c.login();
+  assert.equal(await c.save(dir, '있던 사진_포토잼.jpg', photo), '있던 사진_포토잼 (2).jpg'); assert.equal(s.files.get(dir + '/있던 사진_포토잼.jpg').toString(), '원래 있던 파일');
+  assert.deepEqual(s.files.get(dir + '/있던 사진_포토잼 (2).jpg'), photo);
+  s.sid = ''; assert.equal(await c.save(dir, 'a.jpg', photo), 'a.jpg'); assert.equal(s.logins, 2);
+  const list = c.call; c.call = async function (...a) { const r = await list.apply(this, a); if (a[2] === 'list') r.files = []; return r; };
+  assert.equal(await c.save(dir, 'a.jpg', photo), 'a (2).jpg', '그 사이 생긴 파일도 덮어쓰지 않는다'); c.call = list;
+  assert.equal(await c.mkdir('/photo', '새 폴더'), '/photo/새 폴더'); await assert.rejects(c.mkdir('/photo', '새 폴더'), code(1100)); await assert.rejects(c.save('/없음', 'a.jpg', photo), code(408));
+});
+test('연결을 끊으면 돌던 요청이 다시 로그인하지 않는다', async t => {
+  const [s, c] = await setup(t); await c.login();
+  const work = Array.from({ length: 12 }, () => c.browse('team', 5).catch(e => e.code)); await new Promise(ok => setTimeout(ok, 3)); await c.logout(); await Promise.all(work);
+  assert.equal(s.sid, ''); assert.equal(s.logins, 1); await assert.rejects(c.browse('files'), code('signed-out'));
+});
+test('시놀로지가 아닌 곳과 꺼진 곳', async t => {
+  const web = require('node:http').createServer((q, r) => r.end('<html>')); await new Promise(k => web.listen(0, '127.0.0.1', k)); t.after(() => web.close()); const port = web.address().port;
+  await assert.rejects(new Nas({ address: 'http://127.0.0.1:' + port }).login(), code('not-synology')); await assert.rejects(new Nas({ address: 'https://127.0.0.1:' + port }).login(), code('not-https'));
+  await assert.rejects(new Nas({ address: 'http://127.0.0.1:1' }).login(), code('network'));
+});

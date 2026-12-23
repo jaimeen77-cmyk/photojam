@@ -1,0 +1,230 @@
+# 윈도우와 안드로이드 앱을 만들고, 열기와 저장, 업데이트가 되는지 확인한다.
+# 기본 브랜치에서 desktop/package.json의 버전이 아직 공개되지 않은 버전이면 설치 파일을 공개 저장소에 올린다.
+# 필요한 비밀 값(Actions secrets)은 README의 "새 버전 내기" 참고.
+name: 앱 만들기
+on:
+  push:
+    branches: ['**']
+    paths: ['android/**', 'desktop/**', 'web/**', 'src/**', 'assets/**', 'scripts/build.sh', 'package.json', 'package-lock.json', 'capacitor.config.json', '.github/workflows/build.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: build-${{ github.ref }}
+  # 공개 저장소에 올리는 도중에 끊기지 않게 한다
+  cancel-in-progress: ${{ github.ref_name != github.event.repository.default_branch }}
+env:
+  RELEASES: jaimeen77-cmyk/photojam-release
+  # 이미 설치된 앱의 서명. 다른 키로 서명하면 덮어 설치되지 않는다.
+  CERT: dc010c4df73ea907ba0176ffa5ee82a6e62f0a179898cea4e9a65137cf75d3a6
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      release: ${{ steps.v.outputs.release }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: v
+        env:
+          MAIN: ${{ github.ref_name == github.event.repository.default_branch }}
+        run: |
+          v=$(jq -r .version desktop/package.json)
+          [[ $v =~ ^[0-9]+\.[0-9]{1,2}\.[0-9]{1,2}$ ]] || { echo "::error::버전은 0.3.0처럼 적어야 해요: $v"; exit 1; }
+          release=false
+          if [ "$MAIN" = true ]; then
+            code=$(curl -sL -o /dev/null -w '%{http_code}' "https://github.com/$RELEASES/releases/tag/v$v")
+            case $code in
+              200) echo "::notice::$v 버전은 이미 공개되어 있어서 다시 올리지 않아요." ;;
+              404) release=true ;;
+              *) echo "::error::공개 저장소를 확인하지 못했어요 (HTTP $code)"; exit 1 ;;
+            esac
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"; echo "release=$release" >> "$GITHUB_OUTPUT"
+
+  # 공개 저장소와 비밀 값이 맞게 준비됐는지 합치기 전에 알 수 있게 한다. 받아 온 코드나 패키지를 실행하지 않는다.
+  ready:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+      ANDROID_SIGNING: ${{ secrets.ANDROID_SIGNING }}
+    steps:
+      - name: 릴리스 준비 확인
+        run: |
+          bad=0; no() { echo "::error::$1"; bad=1; }
+          if [ -z "$GH_TOKEN" ]; then no "Actions secret RELEASE_TOKEN이 없어요."
+          elif ! info=$(gh api "repos/$RELEASES"); then no "RELEASE_TOKEN으로 $RELEASES 저장소를 열 수 없어요."
+          else
+            echo "저장소: $(jq -r .full_name <<< "$info")"
+            [ "$(jq -r .private <<< "$info")" = false ] || no "$RELEASES 저장소가 공개가 아니에요."
+            [ "$(jq -r .permissions.push <<< "$info")" = true ] || no "이 토큰의 주인에게 $RELEASES 쓰기 권한이 없어요."
+            gh api "repos/$RELEASES/commits?per_page=1" > /dev/null || no "$RELEASES 저장소가 비어 있어요. README를 하나 만들어 주세요."
+            # 릴리스 설명 미리 만들기는 아무것도 남기지 않지만 Contents 쓰기 권한이 있어야 된다
+            gh api -X POST "repos/$RELEASES/releases/generate-notes" -f tag_name=v0.0.0-check > /dev/null || no "RELEASE_TOKEN에 Contents 쓰기 권한이 없어요."
+          fi
+          keys=$(mktemp -d); trap 'rm -rf "$keys"' EXIT
+          if [ -z "$ANDROID_SIGNING" ]; then no "Actions secret ANDROID_SIGNING이 없어요."
+          elif ! printf %s "$ANDROID_SIGNING" | base64 -di | tar xz -C "$keys"; then no "ANDROID_SIGNING 값이 온전하지 않아요."
+          else
+            cert=$(keytool -exportcert -keystore "$keys/keystore" -alias "$(cat "$keys/alias")" -storepass:file "$keys/password" | sha256sum | cut -d' ' -f1)
+            [ "$cert" = "$CERT" ] || no "ANDROID_SIGNING이 지금까지 쓰던 서명 키와 달라요."
+          fi
+          exit $bad
+
+  windows:
+    needs: version
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm ci
+        working-directory: desktop
+      - name: 설치 파일 만들기
+        run: npm run dist
+        working-directory: desktop
+      - name: 설치하기
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem desktop/dist/photojam-setup-*.exe | Select-Object -First 1
+          $p = Start-Process $setup.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "설치 실패: $($p.ExitCode)" }
+          "PHOTOJAM_EXE=$env:LOCALAPPDATA\Programs\photojam-desktop\photojam.exe" >> $env:GITHUB_ENV
+      - name: 열기와 저장 확인
+        run: npm test
+        working-directory: desktop
+        timeout-minutes: 5
+      - name: 업데이트 확인
+        run: |
+          npx electron-builder --win --x64 --publish never -c.extraMetadata.version=99.0.0 -c.directories.output=dist-next -c.compression=store
+          node test/update.test.js dist-next 99.0.0
+        working-directory: desktop
+        timeout-minutes: 10
+      - uses: actions/upload-artifact@v7
+        if: needs.version.outputs.release != 'true'
+        with:
+          path: desktop/dist/photojam-setup-*.exe
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        if: needs.version.outputs.release == 'true'
+        with:
+          name: release-windows
+          path: |
+            desktop/dist/photojam-setup-*.exe
+            desktop/dist/photojam-setup-*.exe.blockmap
+            desktop/dist/latest.yml
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 3
+
+  android:
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - name: APK 만들기
+        run: |
+          npm run build
+          npx cap sync android
+          cd android
+          ./gradlew --console=plain assembleDebug -PappVersion=99.0.0 && cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/next.apk"
+          ./gradlew --console=plain assembleRelease assembleDebug -PupdateUrl=http://10.0.2.2:8099
+      - name: 업데이트 확인
+        timeout-minutes: 15
+        env:
+          SHOTS: ${{ runner.temp }}
+          ANDROID_AVD_HOME: ${{ runner.temp }}/avd
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          image='system-images;android-34;default;x86_64'
+          yes | sdkmanager --install emulator platform-tools "$image" > /dev/null
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n test -k "$image" -d pixel_5
+          # 가상 기기에 7GB 넘게 필요해서, 쓰지 않는 러너의 도구를 지운다
+          sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL; df -h "$RUNNER_TEMP" | tail -1
+          (cd android && ./gradlew --stop)
+          nohup "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          sleep 15; pgrep -f qemu-system > /dev/null || { tail -20 "$RUNNER_TEMP/emulator.log"; exit 1; }
+          timeout 300 adb wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 2; done' || { tail -50 "$RUNNER_TEMP/emulator.log"; pgrep -af qemu; adb devices; exit 1; }
+          android/test-update.sh android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/next.apk" 99.0.0
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: android-fail
+          path: ${{ runner.temp }}/fail.png
+          if-no-files-found: ignore
+          retention-days: 3
+      - uses: actions/upload-artifact@v7
+        if: needs.version.outputs.release == 'true'
+        with:
+          name: release-android
+          path: |
+            android/app/build/outputs/apk/release/app-release-unsigned.apk
+            android/release-info.sh
+          if-no-files-found: error
+          retention-days: 3
+
+  # 비밀 값은 ready와 이 작업에서만 쓴다. 여기서는 받아 온 코드나 패키지를 실행하지 않는다.
+  release:
+    needs: [version, ready, windows, android]
+    if: needs.version.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: in
+      - name: 안드로이드 앱 서명
+        env:
+          ANDROID_SIGNING: ${{ secrets.ANDROID_SIGNING }}
+        run: |
+          [ -n "$ANDROID_SIGNING" ] || { echo "::error::Actions secret ANDROID_SIGNING이 없어요. README의 '새 버전 내기'를 봐 주세요."; exit 1; }
+          keys=$(mktemp -d); trap 'rm -rf "$keys"' EXIT; mkdir out
+          printf %s "$ANDROID_SIGNING" | base64 -di | tar xz -C "$keys"
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          apk="out/photojam-$VERSION.apk"
+          "$tools/apksigner" sign --ks "$keys/keystore" --ks-key-alias "$(cat "$keys/alias")" --ks-pass "file:$keys/password" --out "$apk" "$(find in -name app-release-unsigned.apk)"
+          "$tools/apksigner" verify --print-certs "$apk" | grep -q "SHA-256 digest: $CERT" || { echo "::error::서명 키가 지금까지 쓰던 키와 달라요."; exit 1; }
+          sh "$(find in -name release-info.sh)" "$apk" "$VERSION" > out/android.json
+      - name: 공개 저장소에 올리기
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: |
+          [ -n "$GH_TOKEN" ] || { echo "::error::Actions secret RELEASE_TOKEN이 없어요. README의 '새 버전 내기'를 봐 주세요."; exit 1; }
+          find in \( -name 'photojam-setup-*' -o -name latest.yml \) -exec mv {} out/ \;
+          ls -l out; cat out/latest.yml out/android.json
+          grep -qx "version: $VERSION" out/latest.yml
+          rm -f out/*.idsig
+          printf '윈도우는 `photojam-setup-%s.exe`, 안드로이드는 `photojam-%s.apk`를 받아 설치하세요. 이미 설치한 앱은 스스로 새 버전을 알려 줍니다.\n' "$VERSION" "$VERSION" > notes.md
+          gh release create "v$VERSION" out/* --repo "$RELEASES" --title "포토잼 $VERSION" --notes-file notes.md --latest
