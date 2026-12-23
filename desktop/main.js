@@ -1,7 +1,7 @@
 // 포토잼 PC 앱: web/ 화면을 창에 띄우고 파일 열기와 폴더 저장을 맡는다
-const { app, BrowserWindow, Menu, dialog, ipcMain, nativeTheme, net, protocol, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, nativeTheme, net, protocol, safeStorage, session, shell } = require('electron');
 const fs = require('node:fs'), path = require('node:path'), { pathToFileURL } = require('node:url');
-const { saveNew } = require('./files.js');
+const { saveNew } = require('./files.js'), { Nas, NasError, parseAddress } = require('./synology.js');
 
 const WWW = path.join(__dirname, 'www'), ORIGIN = 'app://photojam';
 const RAW = ['arw', 'rw2', 'dng', 'cr2', 'cr3', 'crw', 'nef', 'nrw', 'sr2', 'srf', 'raf', 'orf', 'pef', 'srw', 'x3f', '3fr', 'iiq', 'rwl', 'erf', 'mrw'];
@@ -39,6 +39,57 @@ handle('choose-folder', async () => {
 });
 handle('save', async (name, data) => { saved = await saveNew(folder(), name, Buffer.from(data)); return path.basename(saved); });
 handle('reveal', () => { if (saved) shell.showItemInFolder(saved); });
+
+/* 시놀로지. 비밀번호와 세션은 화면에 넘기지 않고, 저장할 때는 윈도우 계정으로 암호화한다 */
+let nas = null;
+const canKeep = () => { try { return safeStorage.isEncryptionAvailable() && (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend() !== 'basic_text'); } catch { return false; } };
+const seal = v => safeStorage.encryptString(JSON.stringify(v)).toString('base64');
+const unseal = v => { try { return JSON.parse(safeStorage.decryptString(Buffer.from(v, 'base64'))); } catch { return null; } };
+const nasInfo = () => { const n = cfg.nas || {}; return { address: n.address || '', account: n.account || '', dir: n.dir || '', target: n.target || 'pc', ready: !!(nas || n.secret), canKeep: canKeep() }; };
+const setNas = o => setCfg({ nas: { ...cfg.nas, ...o } });
+function keepNas(n) { if (canKeep()) setNas({ secret: seal({ password: n.auth.password, deviceId: n.auth.deviceId }) }); }
+function getNas() {
+  if (nas) return nas;
+  const n = cfg.nas || {}, s = n.secret && canKeep() && unseal(n.secret); if (!s?.password) throw new NasError('signed-out');
+  const c = new Nas({ address: n.address, account: n.account, pin: n.pin, ...s }, () => keepNas(c));
+  return nas = c;
+}
+// 오류의 종류가 화면까지 전해지도록 던지지 않고 값으로 돌려준다
+function nasHandle(name, fn) {
+  handle('nas-' + name, async (...a) => {
+    try { return { ok: await fn(...a) }; }
+    catch (e) {
+      if (!(e instanceof NasError)) { console.error(e); return { error: { code: 'unknown' } }; }
+      // 저장된 비밀번호가 더는 맞지 않으면 계속 시도하다 계정이 잠기지 않게 잊는다
+      if (e.code === 'auth' && name !== 'login') { nas?.close(); nas = null; setNas({ secret: undefined }); }
+      return { error: { code: e.code, auth: e.auth, status: e.status, fingerprint: e.fingerprint, changed: e.changed } };
+    }
+  });
+}
+nasHandle('info', nasInfo);
+nasHandle('login', async o => {
+  const address = parseAddress(o.address), old = cfg.nas || {}, same = old.address === address && old.account === o.account;
+  const saved = same && old.secret && canKeep() ? unseal(old.secret) : null;
+  const c = new Nas({ address, account: String(o.account), password: String(o.password), deviceId: saved?.deviceId, pin: o.trust || (old.address === address ? old.pin : undefined) });
+  try { await c.login(o.otp ? String(o.otp) : ''); } catch (e) { c.close(); throw e; }
+  const prev = nas; nas = c; prev?.logout();
+  setNas({ address, account: c.auth.account, pin: c.auth.pin, secret: undefined, ...(!same && { dir: '', target: 'pc' }) });
+  if (o.keep) { keepNas(c); c.onDevice = () => keepNas(c); }
+  return nasInfo();
+});
+nasHandle('logout', async () => { const c = nas; nas = null; setCfg({ nas: { address: cfg.nas?.address, account: cfg.nas?.account, pin: cfg.nas?.pin } }); await c?.logout(); return nasInfo(); });
+nasHandle('spaces', () => getNas().spaces());
+nasHandle('browse', (space, id, offset) => getNas().browse(space, id, offset));
+nasHandle('thumb', ref => getNas().thumb(ref));
+nasHandle('open', async (ref, name) => {
+  let last = 0; const data = await getNas().download(ref, (got, total) => { const t = Date.now(); if (t - last > 150) { last = t; win?.webContents.send('nas-progress', got, total); } });
+  return { name: path.basename(String(name)), data };
+});
+nasHandle('folders', dir => getNas().files(dir, 0, 0).then(r => r.folders));
+nasHandle('mkdir', (parent, name) => getNas().mkdir(parent, name));
+nasHandle('target', (target, dir) => { setNas({ target: target === 'nas' ? 'nas' : 'pc', ...(dir && { dir: String(dir) }) }); return nasInfo(); });
+nasHandle('save', (name, data) => { if (!cfg.nas?.dir) throw new NasError('no-dir'); return getNas().save(cfg.nas.dir, name, Buffer.from(data)); });
+
 handle('start-file', () => { const p = photoArg(process.argv); return p ? readPhoto(p) : null; });
 
 function createWindow() {
