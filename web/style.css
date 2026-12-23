@@ -84,6 +84,9 @@ h3{margin:10px 0 6px;font-size:14px;font-weight:500;color:var(--dim)}h2 .auto{ma
 #aiGo,#aiStop{width:100%;margin-top:8px}#aiBar{width:100%;height:6px;margin-top:12px;accent-color:var(--jam)}
 body:not([data-tab=edit],[data-tab=preset]) #licBtn{display:none}
 /* 적목현상 */
+#personBeta{margin:0 auto 0 8px;padding:1px 7px;border:1px solid var(--dim);border-radius:5px;font-size:12px;font-weight:500;color:var(--dim)}#personInfo{margin:10px 0;color:#f0b45a}#personInfo:empty{display:none}
+#personSets,#personSpot{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}#personSpot{margin-top:8px}#personFind{grid-column:1/-1}#personSets .on{background:#f0f0f0;color:#111}#personSliders .s:has(input:disabled){opacity:.4}
+#faceLayer{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:hidden;fill:none;stroke:#fff;stroke-width:1.5}#faceLayer path{filter:drop-shadow(0 0 1.5px #000)}#faceLayer .rim{stroke-dasharray:5 5}#faceLayer g{pointer-events:auto;cursor:grab;touch-action:none;fill:#fff;filter:drop-shadow(0 0 1.5px #000)}#faceLayer .hit{fill:#0000;stroke:none}#faceLayer .turn circle:last-child{fill:var(--jam)}
 #eyeLayer{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;fill:none;stroke:#fff;stroke-width:1.5}#eyeLayer *{filter:drop-shadow(0 0 1.5px #000)}#eyeLayer .cur{stroke:var(--jam);stroke-width:2.5}#eyeLayer .find{stroke-dasharray:5 5}
 .eyes #view{cursor:crosshair}#eyeInfo{margin:10px 0 0}#eyeInfo:empty{display:none}#eyeEdit{margin-top:8px}#eyeDrop{width:100%;margin-top:8px}#eyeEdit output{text-align:right;padding-right:4px;font-variant-numeric:tabular-nums}
 /* 마스크 */
