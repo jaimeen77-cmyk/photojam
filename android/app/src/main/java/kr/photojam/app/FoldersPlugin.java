@@ -9,6 +9,7 @@ import android.graphics.Bitmap;
 import android.graphics.ImageDecoder;
 import android.graphics.Point;
 import android.net.Uri;
+import android.os.ParcelFileDescriptor;
 import android.provider.DocumentsContract;
 import android.provider.DocumentsContract.Document;
 import android.util.Base64;
@@ -28,6 +29,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.ByteBuffer;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -164,6 +166,27 @@ public class FoldersPlugin extends Plugin {
             b.recycle();
             JSObject o = new JSObject();
             o.put("data", Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP));
+            call.resolve(o);
+        });
+    }
+
+    /** 파일의 at부터 n바이트. 촬영 정보를 읽을 때 큰 RAW를 통째로 읽지 않게 한다. */
+    @PluginMethod
+    public void part(PluginCall call) {
+        work(call, () -> {
+            ByteBuffer b = ByteBuffer.allocate(Math.max(1, Math.min(4 << 20, call.getInt("n", 0))));
+            try (ParcelFileDescriptor f = resolver().openFileDescriptor(document(call, "path"), "r")) {
+                if (f == null) throw new FileNotFoundException();
+                try (FileInputStream in = new FileInputStream(f.getFileDescriptor())) {
+                    long at = Math.max(0, call.getInt("at", 0));
+                    while (b.hasRemaining()) {
+                        int n = in.getChannel().read(b, at + b.position());
+                        if (n < 0) break;
+                    }
+                }
+            }
+            JSObject o = new JSObject();
+            o.put("data", Base64.encodeToString(b.array(), 0, b.position(), Base64.NO_WRAP));
             call.resolve(o);
         });
     }

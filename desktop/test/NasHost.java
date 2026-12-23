@@ -22,7 +22,7 @@ public class NasHost {
                 try {
                     Map<String, String> h = new HashMap<>();
                     for (String s : f[4].split("\n")) if (!s.isEmpty()) h.put(s.substring(0, s.indexOf(':')), s.substring(s.indexOf(':') + 1));
-                    NasHttp.Reply x = http.send(f[2], f[3], h, bytes(f[5]), f[6] == null ? null : new File(dir, f[6]), bytes(f[7]), 60000, dir, null);
+                    NasHttp.Reply x = http.send(f[2], f[3], h, bytes(f[5]), f[6] == null ? null : new File(dir, f[6]), bytes(f[7]), 60000, f[8] == null ? 0 : Integer.parseInt(f[8]), dir, null);
                     r = "ok\t" + x.status + "\t" + x.type + "\t" + (x.location == null ? "" : x.location) + "\t" + (x.file == null ? "" : x.file.getName()) + "\t" + (x.bytes == null ? "" : Base64.getEncoder().encodeToString(x.bytes));
                 } catch (NasHttp.Failure e) {
                     r = "fail\t" + e.code + "\t" + (e.fingerprint == null ? "" : e.fingerprint);

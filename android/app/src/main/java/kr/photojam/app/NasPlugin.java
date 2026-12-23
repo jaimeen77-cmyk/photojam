@@ -94,6 +94,7 @@ public class NasPlugin extends Plugin {
                     file == null ? null : temp(file),
                     bytes(call.getString("tail")),
                     call.getInt("idle", 60000),
+                    call.getInt("cut", 0),
                     dir(),
                     progress
                 );

@@ -87,9 +87,10 @@ function fakeNas({ tls, photo, raw, otp = '' }) {
         }
       } else if (body.length) p = { ...p, ...Object.fromEntries(new URLSearchParams(body.toString())) };
       if (/passwd/.test(req.url)) throw new Error('비밀번호가 주소에 들어갔다');
-      s.log.push(p.api + '.' + p.method); send(answer(p.api, p.method, +p.version, p, file));
+      s.log.push(p.api + '.' + p.method); s.sent = 0; send(answer(p.api, p.method, +p.version, p, file), /^bytes=(\d+)-(\d+)$/.exec(req.headers.range || ''));
     });
-    function send(r) { if (Buffer.isBuffer(r)) { res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': r.length }); res.end(r); } else { res.writeHead(200, { 'content-type': 'application/json; charset="UTF-8"' }); res.end(JSON.stringify(r)); } }
+    function send(r, part) { if (Buffer.isBuffer(r) && part && !s.whole) { const b = r.subarray(+part[1], +part[2] + 1); s.sent = b.length; if (!b.length) { res.writeHead(416); return res.end(); } res.writeHead(206, { 'content-type': 'application/octet-stream', 'content-length': b.length, 'content-range': `bytes ${part[1]}-${+part[1] + b.length - 1}/${r.length}` }); return res.end(b); } // s.whole: 나눠 주지 않는 NAS
+      if (Buffer.isBuffer(r)) { res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': r.length }); res.end(r); } else { res.writeHead(200, { 'content-type': 'application/json; charset="UTF-8"' }); res.end(JSON.stringify(r)); } }
   };
   const server = tls ? https.createServer(tls, handler) : http.createServer(handler);
   return new Promise(ok => server.listen(0, '127.0.0.1', () => ok({ state: s, port: server.address().port, url: `${tls ? 'https' : 'http'}://127.0.0.1:${server.address().port}`, close: () => { server.closeAllConnections(); server.close(); } })));
