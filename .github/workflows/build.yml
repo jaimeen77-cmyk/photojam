@@ -15,6 +15,8 @@ concurrency:
   cancel-in-progress: ${{ github.ref_name != github.event.repository.default_branch }}
 env:
   RELEASES: jaimeen77-cmyk/photojam-releases
+  # 이미 설치된 앱의 서명. 다른 키로 서명하면 덮어 설치되지 않는다.
+  CERT: dc010c4df73ea907ba0176ffa5ee82a6e62f0a179898cea4e9a65137cf75d3a6
 jobs:
   version:
     runs-on: ubuntu-latest
@@ -42,6 +44,35 @@ jobs:
             esac
           fi
           echo "version=$v" >> "$GITHUB_OUTPUT"; echo "release=$release" >> "$GITHUB_OUTPUT"
+
+  # 공개 저장소와 비밀 값이 맞게 준비됐는지 합치기 전에 알 수 있게 한다. 받아 온 코드나 패키지를 실행하지 않는다.
+  ready:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+      ANDROID_SIGNING: ${{ secrets.ANDROID_SIGNING }}
+    steps:
+      - name: 릴리스 준비 확인
+        run: |
+          bad=0; no() { echo "::error::$1"; bad=1; }
+          if [ -z "$GH_TOKEN" ]; then no "Actions secret RELEASE_TOKEN이 없어요."
+          elif ! info=$(gh api "repos/$RELEASES"); then no "RELEASE_TOKEN으로 $RELEASES 저장소를 열 수 없어요."
+          else
+            [ "$(jq -r .private <<< "$info")" = false ] || no "$RELEASES 저장소가 공개가 아니에요."
+            [ "$(jq -r .permissions.push <<< "$info")" = true ] || no "이 토큰의 주인에게 $RELEASES 쓰기 권한이 없어요."
+            gh api "repos/$RELEASES/commits?per_page=1" > /dev/null || no "$RELEASES 저장소가 비어 있어요. README를 하나 만들어 주세요."
+            # 릴리스 설명 미리 만들기는 아무것도 남기지 않지만 Contents 쓰기 권한이 있어야 된다
+            gh api -X POST "repos/$RELEASES/releases/generate-notes" -f tag_name=v0.0.0-check > /dev/null || no "RELEASE_TOKEN에 Contents 쓰기 권한이 없어요."
+          fi
+          keys=$(mktemp -d); trap 'rm -rf "$keys"' EXIT
+          if [ -z "$ANDROID_SIGNING" ]; then no "Actions secret ANDROID_SIGNING이 없어요."
+          elif ! printf %s "$ANDROID_SIGNING" | base64 -di | tar xz -C "$keys"; then no "ANDROID_SIGNING 값이 온전하지 않아요."
+          else
+            cert=$(keytool -exportcert -keystore "$keys/keystore" -alias "$(cat "$keys/alias")" -storepass:file "$keys/password" | sha256sum | cut -d' ' -f1)
+            [ "$cert" = "$CERT" ] || no "ANDROID_SIGNING이 지금까지 쓰던 서명 키와 달라요."
+          fi
+          exit $bad
 
   windows:
     needs: version
@@ -135,7 +166,9 @@ jobs:
           yes | sdkmanager --install emulator platform-tools "$image" > /dev/null
           mkdir -p "$ANDROID_AVD_HOME"
           echo no | avdmanager create avd -n test -k "$image" -d pixel_5
-          df -h "$RUNNER_TEMP" | tail -1; free -m | sed -n 2p
+          # 러너의 남은 공간이 기본 크기(약 7GB)보다 작을 수 있다
+          sed -i '/^disk.dataPartition.size/d' "$ANDROID_AVD_HOME/test.avd/config.ini"; echo 'disk.dataPartition.size=3G' >> "$ANDROID_AVD_HOME/test.avd/config.ini"
+          (cd android && ./gradlew --stop)
           nohup "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > "$RUNNER_TEMP/emulator.log" 2>&1 &
           timeout 300 adb wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 2; done' || { tail -50 "$RUNNER_TEMP/emulator.log"; pgrep -af qemu; adb devices; exit 1; }
           android/test-update.sh android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/next.apk" 99.0.0
@@ -156,9 +189,9 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
-  # 비밀 값은 이 작업에서만 쓴다. 여기서는 받아 온 코드나 패키지를 실행하지 않는다.
+  # 비밀 값은 ready와 이 작업에서만 쓴다. 여기서는 받아 온 코드나 패키지를 실행하지 않는다.
   release:
-    needs: [version, windows, android]
+    needs: [version, ready, windows, android]
     if: needs.version.outputs.release == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -173,8 +206,6 @@ jobs:
       - name: 안드로이드 앱 서명
         env:
           ANDROID_SIGNING: ${{ secrets.ANDROID_SIGNING }}
-          # 이미 설치된 앱의 서명. 다른 키로 서명하면 덮어 설치되지 않는다.
-          CERT: dc010c4df73ea907ba0176ffa5ee82a6e62f0a179898cea4e9a65137cf75d3a6
         run: |
           [ -n "$ANDROID_SIGNING" ] || { echo "::error::Actions secret ANDROID_SIGNING이 없어요. README의 '새 버전 내기'를 봐 주세요."; exit 1; }
           keys=$(mktemp -d); trap 'rm -rf "$keys"' EXIT; mkdir out
