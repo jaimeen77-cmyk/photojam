@@ -98,9 +98,10 @@ function photos(host,row){
 const grid=photos($('grid'),false), film=photos($('film'),true), where=()=>list.findIndex(p=>p.key===cur);
 let openT=0;
 function pick(p){ clearTimeout(openT); app.open(p,urls.get(p.key)||''); }
-// 화살표로 빨리 넘길 때는 멈춘 사진만 받는다
-function step(d){ const i=where(), p=list[i+d]; if(i<0||!p) return i>=0; opened(p.key); clearTimeout(openT); openT=setTimeout(()=>pick(p),250); return true; }
-function opened(k){ if(cur===(k||null)) return; cur=k||null; body.classList.toggle('filmOn',where()>=0); film.reveal(where()); grid.draw(); }
+// 화살표로 빨리 넘길 때는 멈춘 사진만 받는다. 미리 열어 둔 사진은 바로 연다
+function step(d){ const i=where(), p=list[i+d]; if(i<0||!p) return i>=0; opened(p.key); clearTimeout(openT); if(app.ready(p)) pick(p); else openT=setTimeout(()=>pick(p),250); return true; }
+let way=1; // 바로 앞 사진으로 갔으면 -1. 미리 열 사진을 그쪽에서 고른다
+function opened(k){ if(cur===(k||null)) return; const was=where(); cur=k||null; way=was>0&&where()===was-1?-1:1; body.classList.toggle('filmOn',where()>=0); film.reveal(where()); grid.draw(); }
 
 /* 화면 바꾸기: 사진 목록과 보정 화면 */
 function show(on){ if(on&&!root) return false; const was=body.classList.contains('gridOn'); if(on===was) return false; body.classList.toggle('gridOn',on); closeTree();
@@ -141,7 +142,7 @@ function use(onPc,dir,at){
 function info(i){ roots.nas=i.ready?i.works:[]; if(!i.ready) for(const k of books.keys()) if(!k.startsWith('pc:')) books.delete(k);
   if(pcOn) return tree(); const dir=!i.ready?'':roots.nas.some(w=>w.dir===root)?root:i.work?.dir||''; if(dir===root&&(!dir||!stale)) return dir?tree():use(false,''); use(false,dir,roots.nas.find(w=>w.dir===dir)?.at); }
 use(false,'');
-return { info, show, step, opened, closeTree, onTarget:f=>{ target=f; },
+return { info, show, step, opened, next(n){ const i=where(); return i<0?[]:Array.from({length:n},(_,k)=>list[i+way*(k+1)]).filter(Boolean); }, closeTree, onTarget:f=>{ target=f; },
   async start(){ try{ const l=await pc?.info(), i=await ns.info(); roots.pc=l?.dirs||[]; if(l?.on&&l.dir) use(true,l.dir,l.at); info(i); }catch(e){ console.error(e); }
     if(!root&&narrow.matches) try{ if(!localStorage.getItem('photojam-tree')){ localStorage.setItem('photojam-tree','1'); body.classList.add('treeOn'); } }catch{} // 휴대폰에서 처음 켜면 폴더창을 한 번 열어 보여 준다
     return show(true); },
