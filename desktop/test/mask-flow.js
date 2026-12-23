@@ -6,7 +6,7 @@ async function engine(page) {
     const W = 400, H = 200, src = document.createElement('canvas'); src.width = W; src.height = H; const x = src.getContext('2d');
     x.fillStyle = '#808080'; x.fillRect(0, 0, W, H); x.fillStyle = '#3060c0'; x.fillRect(300, 0, 100, 100); // 회색 바탕, 오른쪽 위에 파란 칸
     const E = new PhotoEngine(document.createElement('canvas')); E.setImage(src);
-    const Z = { exp: 0, con: 0, hi: 0, sh: 0, wh: 0, bl: 0, temp: 0, tint: 0, vib: 0, sat: 0, cla: 0, shp: 0, vig: 0, grain: 0, rot: 0, flip: 0, angle: 0, crop: { x: 0, y: 0, w: 1, h: 1 } };
+    const Z = { exp: 0, con: 0, hi: 0, sh: 0, wh: 0, bl: 0, temp: 0, tint: 0, vib: 0, sat: 0, cla: 0, shp: 0, vig: 0, grain: 0, srad: 1, sdet: 25, smask: 0, nl: 0, nd: 50, nc: 0, fp: 0, fg: 0, glow: 0, glr: 50, rot: 0, flip: 0, angle: 0, crop: { x: 0, y: 0, w: 1, h: 1 } };
     let n = 0; const part = (kind, o) => ({ id: 'p' + ++n, kind, op: 'add', inv: false, ...o }), mask = (parts, o) => ({ id: 'm' + ++n, inv: false, off: false, amt: 100, adj: { exp: 2 }, parts, ...o });
     const see = (masks, pts, P = {}) => { const p = { ...Z, ...P, masks }, { w, h } = E.outSize(p), px = E.read(p, w, h); return pts.map(([u, v]) => px[(Math.floor(v * h) * w + Math.floor(u * w)) * 4]); };
     const lin = o => part('linear', { x1: .25, y1: .5, x2: .75, y2: .5, ...o }), rad = o => part('radial', { x: .25, y: .5, rx: .1, ry: .1, a: 0, fe: 0, ...o });
@@ -23,7 +23,7 @@ async function engine(page) {
     b.strokes = [...b.strokes, dab([.5, .5], { er: true })]; out.erased = see([m], at); b.strokes = b.strokes.slice(0, 2); out.undone = see([m], at);
     out.auto = see([mask([part('brush', { strokes: [dab([.72, .25], { r: .1, au: true })] })])], [[.72, .25], [.78, .25]]);
     // 돌리고 자르고 기울여도 사진의 같은 자리에 붙어 있다
-    for (const P of [{ rot: 1 }, { rot: 3, flip: 1 }, { angle: 7 }, { flip: 1, angle: -5, crop: { x: .1, y: .2, w: .7, h: .6 } }]) {
+    for (const P of [{ rot: 1 }, { rot: 3, flip: 1 }, { angle: 7 }, { flip: 1, angle: -5, crop: { x: .1, y: .2, w: .7, h: .6 } }, { pv: 30, ph: -20, dist: 40 }]) {
       const p = { ...Z, ...P }, [u, v] = E.fromSrc(p, .25, .5), back = E.toSrc(p, u, v); (out.moved ??= []).push({ px: see([mask([rad({ rx: .03, ry: .03 })])], [[u, v], [.5, .5]], P), back }); }
     const big = see([mask([rad()])], [[.25, .5]]); out.gl = E.gl.getError(); out.big = big; out.blur = see([mask([rad({ x: .75, y: .5, rx: .05, ry: .05 })], { adj: { shp: -100 } })], [[.75, .3]]);
     // RAW처럼 어둡게 기록된 16비트 사진에서도 고른 색과 밝기가 맞는다
@@ -76,4 +76,11 @@ async function phone(page) {
   await page.click('#undo'); assert.notEqual(await page.textContent('#maskHint'), '', '확대는 붓질로 남지 않는다'); await page.click('#redo');
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.getElementById('panel').scrollWidth <= document.getElementById('panel').clientWidth), '옆으로 넘치지 않는다');
 }
-module.exports = { engine, pc, phone };
+// 진짜 모델로 예시 사진에서 피사체를 고르고, 사람과 하늘은 없다고 답하는지 본다
+async function ai(page) {
+  await page.keyboard.press('m'); const wait = (f, a) => page.waitForFunction(f, a, { timeout: 120000 }), n = await page.locator('#maskList .mk').count();
+  await page.click('#maskNew'); await kind(page, '피사체'); await wait(k => document.querySelectorAll('#maskList .mk').length === k, n + 1); assert.equal(await page.textContent('#maskList .mp .nm'), '피사체');
+  await page.click('#maskNew'); await kind(page, '인물'); await wait(() => /찾지 못했어요/.test(document.getElementById('msg').textContent)); assert.equal(await page.locator('#maskList .mk').count(), n + 1);
+  await page.keyboard.press('Escape'); if (await page.isVisible('#maskList')) await page.keyboard.press('Escape');
+}
+module.exports = { engine, pc, phone, ai };

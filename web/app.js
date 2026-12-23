@@ -128,7 +128,7 @@ RATIOS.forEach(([t,r])=>{ const b=document.createElement('button'); b.textConten
 function want(){ return ratio>0?ratio:ratio<0?(P.rot%2?E.h/E.w:E.w/E.h):0; }
 function fitRatio(){ const a=want()/pr(); const c=P.crop, cx=c.x+c.w/2, cy=c.y+c.h/2; let w=1,h=1; if(a>1) h=1/a; else w=a;
   P.crop={w,h,x:Math.max(0,Math.min(1-w,cx-w/2)),y:Math.max(0,Math.min(1-h,cy-h/2))}; }
-const M=PhotojamMasks({E:()=>E,P:()=>P,box:()=>box,dpr:()=>dpr,loaded:()=>loaded,shot:()=>seq,paint,sync,commit,say,leave:()=>leaveMask()});
+const M=PhotojamMasks({E:()=>E,P:()=>P,box:()=>box,dpr:()=>dpr,loaded:()=>loaded,shot:()=>seq,zero:ZERO,paint,sync,commit,say,leave:()=>leaveMask()});
 function setMask(on){ if(on){ setCrop(false); retouch?.erase(false); } M.show(on); }
 function leaveMask(){ if(narrow.matches){ body.dataset.tab='light'; tab(); } else setMask(false); }
 $('maskBtn').onclick=()=>setMask(!M.on);

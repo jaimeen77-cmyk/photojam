@@ -553,6 +553,20 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+ ** RF-DETR-Seg Medium (models/objects.onnx, ONNX로 바꾸고 가중치를 int8로 바꿈) **
+
+Copyright 2025 Roboflow, Inc.
+
+Licensed under the Apache License, Version 2.0. 전문은 이 파일 아래쪽에 있습니다.
+https://github.com/roboflow/rf-detr
+
+ ** DINOv2 ViT-S/14, ADE20K segmentation head (models/sky.onnx, 하늘 부분만 남겨 ONNX로 바꾸고 가중치를 int8로 바꿈) **
+
+Copyright (c) Meta Platforms, Inc. and affiliates.
+
+Licensed under the Apache License, Version 2.0. 전문은 이 파일 아래쪽에 있습니다.
+https://github.com/facebookresearch/dinov2
+
  ** NAFNet, NAFNet-SIDD-width32 (models/denoise.onnx, 가중치를 int8로 바꿈) **
 
 MIT License

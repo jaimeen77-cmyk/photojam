@@ -33,8 +33,9 @@ self.PhotojamMasks=function(app){
     const p=piece(), pt=a=>a.map(v=>v.toFixed(1)).join(','), dot=(h,[x,y],c='')=>`<g data-h="${h}" class="${c}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="22" class="hit"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="7"/></g>`;
     let o='';
     for(const q of mask()?.parts||[]) if(q!==p&&(q.kind==='linear'||q.kind==='radial')) o+=dot('pick:'+q.id,q.kind==='linear'?put((q.x1+q.x2)/2,(q.y1+q.y2)/2):put(q.x,q.y),'other');
-    if(p?.kind==='linear'){ const s=S(), dx=(p.x2-p.x1)*s[0], dy=(p.y2-p.y1)*s[1], l=Math.hypot(dx,dy)||1, nx=-dy/l*3/s[0], ny=dx/l*3/s[1];
-      for(const [k,c] of [[0,''],[.5,'mid'],[1,'']]){ const x=p.x1+(p.x2-p.x1)*k, y=p.y1+(p.y2-p.y1)*k; o+=`<path class="${c}" d="M${pt(put(x-nx,y-ny))}L${pt(put(x+nx,y+ny))}"/>`; }
+    if(p?.kind==='linear'){ const s=S(), dx=(p.x2-p.x1)*s[0], dy=(p.y2-p.y1)*s[1], l=Math.hypot(dx,dy)||1, nx=-dy/l/s[0], ny=dx/l/s[1], far=Math.max(svg.clientWidth,svg.clientHeight)*3;
+      for(const [k,c] of [[0,''],[.5,'mid'],[1,'']]){ const x=p.x1+(p.x2-p.x1)*k, y=p.y1+(p.y2-p.y1)*k; // 렌즈 교정이나 원근이 있으면 휘거나 멀리 달아나므로 여러 점으로 잇는다
+        const line=Array.from({length:31},(_,i)=>(i-15)/10).map(t=>put(x+nx*t,y+ny*t)).filter(a=>Math.hypot(...a)<far); if(line.length) o+=`<path class="${c}" d="M${line.map(pt).join('L')}"/>`; }
       o+=dot('a',put(p.x1,p.y1),'full')+dot('b',put(p.x2,p.y2))+dot('move',put((p.x1+p.x2)/2,(p.y1+p.y2)/2),'move'); }
     if(p?.kind==='radial'){ const ring=k=>'M'+Array.from({length:72},(_,i)=>pt(put(...rim(p,i*Math.PI/36,k)))).join('L')+'Z';
       o+=`<path d="${ring(1)}"/>`+(p.fe>0&&p.fe<100?`<path class="mid" d="${ring(1-p.fe/100)}"/>`:'');
@@ -56,8 +57,8 @@ self.PhotojamMasks=function(app){
     if(!into&&list().length>=MAX) return app.say('마스크는 '+MAX+'개까지 만들 수 있어요.',4000);
     if(kind==='brush'){ tool.er=false; add('brush',{strokes:[]},op,into); app.commit(); }
     else if(kind==='lum'){ add('lum',{lo:60,hi:100,flo:20,fhi:0},op,into); app.commit(); }
-    else if(AI.includes(kind)){ if(busy) return; busy=true; render(); const shot=app.shot();
-      try{ const data=await PhotojamAiMask.find(kind,app.E(),t=>app.shot()===shot&&app.say(t)); if(app.shot()!==shot) return; app.say('');
+    else if(AI.includes(kind)){ if(busy) return; busy=true; render(); const shot=app.shot(); app.say(({subject:'피사체를',back:'배경을',sky:'하늘을',person:'인물을'})[kind]+' 찾고 있어요'); await new Promise(r=>setTimeout(r,60));
+      try{ const data=await PhotojamAiMask.find(kind,app.E(),app.zero()); if(app.shot()!==shot) return; app.say('');
         if(!data) return app.say(({subject:'또렷한 피사체를',back:'또렷한 피사체를',sky:'하늘을',person:'사람을'})[kind]+' 찾지 못했어요. 브러시로 칠해 보세요.',6000);
         add('ai',{what:kind,data,...extra(kind)},op,list().some(m=>m.id===into)?into:null); app.commit(); }
       catch(e){ console.error(e); if(app.shot()===shot) app.say('자동으로 고르지 못했어요. 다시 해 보거나 브러시로 칠해 주세요.',6000); }
@@ -75,8 +76,8 @@ self.PhotojamMasks=function(app){
     if(passed.size||e.button===1||space){ if(e.pointerType!=='mouse') at=null; return pass(e); }
     if(e.button) return;
     const h=e.target.closest?.('[data-h]')?.dataset.h, was=copy(list()), wasSel=[sel,part,pending], undo=()=>{ app.P().masks=was; [sel,part,pending]=wasSel; };
-    const go=move=>{ first={e,undo}; live=move; svg.setPointerCapture(e.pointerId); };
-    const [u,v]=spot(e), s=S();
+    const go=move=>{ first={e,undo}; live=e=>{ if(!isNaN(spot(e)[0])) move(e); }; svg.setPointerCapture(e.pointerId); };
+    const [u,v]=spot(e), s=S(); if(isNaN(u)) return;
     if(h?.startsWith('pick:')&&!pending){ part=h.slice(5); render(); return lay(); }
     if(picking()){ const c=app.E().pick(clamp(0,u,1),clamp(0,v,1)); if(u<0||v<0||u>1||v>1) return;
       if(pending){ add('color',{tol:35,picks:[c]},pending.op,pending.into); } else { const p=piece(); p.picks=[...p.picks,c].slice(-8); } app.commit(); return; }
@@ -90,7 +91,7 @@ self.PhotojamMasks=function(app){
         else { const X=(x-o.x)*s[0], Y=(y-o.y)*s[1]; if(h==='turn'){ p.a=Math.atan2(Y,X)+Math.PI/2; if(e.shiftKey) p.a=Math.round(p.a/(Math.PI/12))*Math.PI/12; p.a=r5(p.a); }
           else { const c=Math.cos(o.a),n=Math.sin(o.a), q=+h[1]%2?Math.abs(-n*X+c*Y):Math.abs(c*X+n*Y); p[+h[1]%2?'ry':'rx']=r5(Math.max(.01,q)); if(e.shiftKey) p.rx=p.ry=r5(Math.max(.01,q)); } } }); }
     if(brushing()){ const w={id:uid(),r:r5(radius()),fe:tool.fe,flow:tool.flow,au:tool.au,er:tool.er||erasing,p:[r5(u),r5(v)]}; p.strokes=[...p.strokes,w]; app.paint();
-      return go(e=>{ for(const q of e.getCoalescedEvents?.().length?e.getCoalescedEvents():[e]){ const [x,y]=spot(q), n=w.p.length; if(Math.hypot((x-w.p[n-2])*s[0],(y-w.p[n-1])*s[1])>=w.r*.12) w.p.push(r5(x),r5(y)); } }); }
+      return go(e=>{ for(const q of e.getCoalescedEvents?.().length?e.getCoalescedEvents():[e]){ const [x,y]=spot(q), n=w.p.length; if(!isNaN(x)&&Math.hypot((x-w.p[n-2])*s[0],(y-w.p[n-1])*s[1])>=w.r*.12) w.p.push(r5(x),r5(y)); } }); }
     pass(e);
   };
   // Shift를 누르면 가로나 세로로 맞춘다

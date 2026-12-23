@@ -19,7 +19,7 @@ const { nasFlow } = require('./nas-flow.js'), { pcLibrary } = require('./library
       const w = BrowserWindow.getAllWindows()[0]; if (w.isVisible()) ok(true); else { w.once('show', () => ok(true)); setTimeout(() => ok(false), 15000); } }));
     assert.ok(shown, '창이 보여야 한다');
     await app.evaluate(({ dialog }, dir) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [dir] }); }, out);
-    await tone.engine(page); await retouch.engine(page); await tone.pc(page); await retouch.pc(page); await masks.engine(page); await masks.pc(page);
+    await tone.engine(page); await retouch.engine(page); await tone.pc(page); await retouch.pc(page); await masks.engine(page); await masks.pc(page); await masks.ai(page);
     await page.fill('#expN', '1'); await page.press('#expN', 'Tab');
     await page.click('#save'); await page.click('#dirPick');
     await page.waitForFunction(d => document.getElementById('dir').textContent === d, out);
