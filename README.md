@@ -114,10 +114,17 @@ GitHub에 올리면 `.github/workflows/build.yml`이 두 앱을 만들고 확인
 - 공유 링크는 비밀번호와 만료일이 정말 걸렸는지 다시 읽어 보고, 아니면 링크를 없앱니다. Synology Photos의 사진은 앨범 하나(`포토잼 공유 날짜 시각`)로 묶어 공유하고, 폴더와 그 밖의 파일은 File Station 링크를 하나씩 만듭니다.
 - 저장은 공식 File Station API를 씁니다. Synology Photos API는 공식 문서가 없어 DSM 업데이트로 바뀔 수 있습니다.
 
+## 사람별로 사진 찾기
+
+- "얼굴 찾기 시작"을 눌러야 시작합니다. 사진 목록이 보이는 동안 최근 사진부터 찾고, 보정하는 동안에는 쉽니다.
+- 얼굴 자리와 점은 MediaPipe로, 같은 사람인지는 AuraFace(`scripts/who-model.py`)로 봅니다. 모두 기기 안에서 계산하며 얼굴 데이터는 밖으로 보내지 않고 기기마다 따로 둡니다(IndexedDB `photojam-faces`).
+- "얼굴 데이터 지우기"는 이 저장소를 통째로 지웁니다. 작업 폴더를 목록에서 빼면 그 폴더의 얼굴 데이터도 지웁니다.
+- 시놀로지에서는 NAS가 만든 큰 미리 보기 그림을 받아 씁니다. 미리 보기가 없는 사진은 건너뜁니다.
+
 ## 설치 경고
 
 코드 서명을 하지 않아 처음 설치할 때 윈도우가 경고를 띄웁니다.
 
 ## 라이선스 고지
 
-RAW 해석에 LibRaw(LGPL 2.1 / CDDL 1.0)와 `@colorhythm/libraw-wasm`(MIT)을, AI 계산에 ONNX Runtime Web(MIT)과 NAFNet 모델(MIT, 일부 코드 Apache-2.0), RF-DETR-Seg와 DINOv2, MediaPipe 모델(Apache-2.0)을 씁니다. 전문은 `web/vendor/LICENSES.txt`에 있고, 앱에서는 보정 탭 맨 아래(휴대폰은 프리셋 탭) "오픈소스 라이선스"에서 볼 수 있습니다. 지우개는 모델 없이 직접 쓴 코드로 채웁니다. 예시 사진은 SciPy에 들어 있던 너구리 사진입니다.
+RAW 해석에 LibRaw(LGPL 2.1 / CDDL 1.0)와 `@colorhythm/libraw-wasm`(MIT)을, AI 계산에 ONNX Runtime Web(MIT)과 NAFNet 모델(MIT, 일부 코드 Apache-2.0), RF-DETR-Seg와 DINOv2, MediaPipe, AuraFace 모델(Apache-2.0)을 씁니다. 전문은 `web/vendor/LICENSES.txt`에 있고, 앱에서는 보정 탭 맨 아래(휴대폰은 프리셋 탭) "오픈소스 라이선스"에서 볼 수 있습니다. 지우개는 모델 없이 직접 쓴 코드로 채웁니다. 예시 사진은 SciPy에 들어 있던 너구리 사진입니다.

@@ -23,7 +23,7 @@ async function scan(dir) {
 }
 
 // RAW 안에 카메라가 넣어 둔 JPEG를 꺼낸다. TIFF 계열(ARW, RW2, DNG, NEF, CR2 등)만 된다
-async function preview(file) {
+async function preview(file, big) {
   const f = await fs.promises.open(file);
   try {
     const { size } = await f.stat(), read = async (at, n) => { if (at < 0 || n < 0 || at + n > size) throw new Error('range'); const b = Buffer.alloc(n); await f.read(b, 0, n, at); return b; };
@@ -40,15 +40,15 @@ async function preview(file) {
         if (start && len) jpegs.push([start, len]); todo.push(u32(b, n * 12));
       } catch (e) { if (e.message !== 'range') throw e; }
     }
-    // 너무 작은 것(160px)보다는 크고, 그중 가장 작은 것
-    jpegs.sort((a, b) => a[1] - b[1]); const pick = jpegs.find(j => j[1] > 30000) || jpegs.at(-1); if (!pick) return null;
+    // 너무 작은 것(160px, big이면 640px)보다는 크고, 그중 가장 작은 것
+    jpegs.sort((a, b) => a[1] - b[1]); const pick = jpegs.find(j => j[1] > (big ? 150000 : 30000)) || jpegs.at(-1); if (!pick) return null;
     const data = await read(...pick); return data[0] === 0xff && data[1] === 0xd8 ? { data, turn } : null;
   } finally { await f.close(); }
 }
 // {data, turn}: turn은 화면이 돌려야 할 방향(TIFF 값), 0이면 그림에 적힌 대로
-async function thumb(file, native) {
-  if (!PLAIN.test(file)) { const p = await preview(file).catch(() => null); if (p) return p; }
-  if (process.platform === 'win32') try { const i = await native.createThumbnailFromPath(file, { width: 320, height: 320 }); if (!i.isEmpty()) return { data: i.toJPEG(85), turn: 0 }; } catch {}
+async function thumb(file, native, big) {
+  if (!PLAIN.test(file)) { const p = await preview(file, big).catch(() => null); if (p) return p; }
+  if (process.platform === 'win32' && !(big && PLAIN.test(file))) try { const i = await native.createThumbnailFromPath(file, big ? { width: 1280, height: 1280 } : { width: 320, height: 320 }); if (!i.isEmpty()) return { data: i.toJPEG(85), turn: 0 }; } catch {}
   return PLAIN.test(file) ? { data: await fs.promises.readFile(file), turn: 0 } : null;
 }
 module.exports = { scan, thumb, preview, within, any, show, real };

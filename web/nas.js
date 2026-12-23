@@ -188,7 +188,7 @@ return {
   open:dir=>{ if(dir) at={space:'files',trail:steps(dir)}; return show('open'); },
   pick:(o={})=>new Promise((ok,no)=>{ want=o; done=ok; show('pick').catch(e=>{ done=null; no(e); }); }),
   info:()=>ask(nas.info()), target:(t,d)=>ask(nas.target(t,d)), read:p=>ask(nas.open(p.ref,p.name)), save:(n,d,to)=>ask(nas.save(n,d,to)),
-  scan:d=>ask(nas.scan(d)), thumb:r=>ask(nas.thumb(r)), work:(d,a)=>ask(nas.work(d,a)), unwork:d=>ask(nas.unwork(d)),
+  scan:d=>ask(nas.scan(d)), thumb:(r,big)=>ask(nas.thumb(r,big)), work:(d,a)=>ask(nas.work(d,a)), unwork:d=>ask(nas.unwork(d)),
   // 휴대폰의 뒤로 가기: 위 폴더로, 맨 위에서는 닫는다
   back(){ if(!box.open) return false; if($('nasAsk').open) $('nasAsk').close(); else if(link.open) link.close(); else if(busy) return true; else if(picking) select(false); else if(mode==='move'&&!trail.length) unstash(); else if(box.dataset.view==='browse'&&trail.length) go(space,trail.slice(0,-1)); else box.close(); return true; },
   onChange:f=>{ onInfo=f; }, onTidy:f=>{ onTidy=f; }

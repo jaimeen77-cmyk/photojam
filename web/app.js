@@ -346,6 +346,12 @@ async function openNas(p,img=''){
   catch(e){ if(!e.nas) console.error(e); if(mine()){ waiting(null); lib.opened(src?.key); say(local?'파일을 읽지 못했어요. 옮겼거나 지워졌으면 새로고침을 눌러 주세요.':'시놀로지에서 사진을 받지 못했어요. '+(e.nas?e.message:''),8000); } } }
 const ns=nasApi?PhotojamNas(nasApi,p=>openNas(p)):null;
 const lib=ns?PhotojamLibrary(ns,folders,{open:openNas,picture:async k=>(await get('edit:'+k))?.img}):null;
+// 사람별로 사진 찾기: 사진 목록이 보이는 동안 얼굴을 찾고, 검색 창에 "사람" 줄을 붙인다
+const facesBox=document.createElement('div'); facesBox.id='people';
+const faces=lib&&PhotojamFaces({box:facesBox,ready:()=>body.classList.contains('gridOn'),changed:()=>lib.filterChanged(),
+  async look(p){ if(!p.ref.pc) return PhotojamFaces.picture(await ns.thumb(p.ref,true),0); const t=await folders.thumb(p.ref.path,true); if(!t) throw new Error('no thumb'); return t instanceof Blob?PhotojamFaces.picture(t,0):PhotojamFaces.picture(t.data,t.turn); }});
+if(faces){ lib.addFilter({id:'people',name:'사람',el:facesBox,on:()=>faces.active,test:faces.test,text:faces.text,clear:faces.clear}); lib.onBook(faces.feed); lib.onDrop(faces.drop);
+  document.addEventListener('photojam-photo',e=>{ const d=faces.who(e.detail); $('infoMore')?.replaceChildren(...(d?[d]:[])); }); }
 if(ns){ $('nasBtn').hidden=false; $('nasBtn').onclick=()=>ns.open().catch(e=>{ console.error(e); say(e.message,6000); });
   nasApi.onProgress((got,total)=>{ if(total&&/ 받는 중/.test($('msg').textContent)) $('msg').textContent=$('msg').textContent.replace(/ 받는 중.*/,' 받는 중 '+Math.floor(got/total*100)+'%'); }); }
 // 받는 동안에는 앞 사진 대신 작은 그림을 보여 주고, 앞 사진을 잘못 보정하거나 저장하지 않게 막는다
@@ -395,7 +401,7 @@ $('saveGo').onclick=async()=>{
 };
 
 // 앱의 뒤로 가기: 열린 창, 자르기 순서로 닫고 마지막에는 앱을 내린다(작업은 남는다)
-cap?.addListener?.('App','backButton',()=>{ if(ns?.back()) return; if($('licBox').open) $('licBox').close(); else if($('partBox').open) $('partBox').close(); else if($('saveBox').open) $('saveBox').close(); else if(lib?.closeTree()) return; else if(TOOLS.includes(body.dataset.tab)&&!body.classList.contains('gridOn')) go('edit'); else if(lib?.show(true)) return; else cap.nativePromise('App','minimizeApp',{}); });
+cap?.addListener?.('App','backButton',()=>{ if(ns?.back()||faces?.back()) return; if($('licBox').open) $('licBox').close(); else if($('partBox').open) $('partBox').close(); else if($('saveBox').open) $('saveBox').close(); else if(lib?.closeTree()) return; else if(TOOLS.includes(body.dataset.tab)&&!body.classList.contains('gridOn')) go('edit'); else if(lib?.show(true)) return; else cap.nativePromise('App','minimizeApp',{}); });
 $('undo').onclick=()=>step(-1); $('redo').onclick=()=>step(1);
 addEventListener('keydown',e=>{ if(document.querySelector('dialog[open]')) return; const m=e.ctrlKey||e.metaKey, k=e.key.toLowerCase();
   if(m&&k==='z'){ e.preventDefault(); step(e.shiftKey?1:-1); } else if(m&&k==='y'){ e.preventDefault(); step(1); }

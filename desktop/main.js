@@ -58,7 +58,7 @@ handle('local-at', (dir, at) => { if (!dirs().some(d => d.dir === dir)) throw ne
 handle('local-drop', dir => { const now = cfg.local?.dir === dir; setCfg({ local: { dirs: dirs().filter(d => d.dir !== dir), dir: now ? '' : cfg.local?.dir || '', on: !now && !!cfg.local?.on } }); });
 handle('local-on', on => { if (cfg.local) setCfg({ local: { ...cfg.local, on: !!on } }); });
 handle('local-scan', dir => local.scan(mine(dir)));
-handle('local-thumb', p => local.thumb(mine(p), nativeImage));
+handle('local-thumb', (p, big) => local.thumb(mine(p), nativeImage, big));
 handle('local-open', p => readPhoto(mine(p)));
 handle('local-save', async (name, data, dir) => { saved = await saveNew(mine(dir), name, Buffer.from(data)); return path.basename(saved); });
 handle('local-show', dir => shell.openPath(mine(dir)));
