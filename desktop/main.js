@@ -1,7 +1,7 @@
 // 포토잼 PC 앱: web/ 화면을 창에 띄우고 파일 열기와 폴더 저장을 맡는다
 const { app, BrowserWindow, Menu, dialog, ipcMain, nativeImage, nativeTheme, net, protocol, safeStorage, session, shell } = require('electron');
 const fs = require('node:fs'), path = require('node:path'), { pathToFileURL } = require('node:url');
-const { saveNew } = require('./files.js'), local = require('./local.js'), { nasService, transport } = require('./synology.js');
+const { saveNew } = require('./files.js'), local = require('./local.js'), profiles = require('./profiles.js'), { nasService, transport } = require('./synology.js');
 
 const WWW = path.join(__dirname, 'www'), ORIGIN = 'app://photojam';
 const RAW = ['arw', 'rw2', 'dng', 'cr2', 'cr3', 'crw', 'nef', 'nrw', 'sr2', 'srf', 'raf', 'orf', 'pef', 'srw', 'x3f', '3fr', 'iiq', 'rwl', 'erf', 'mrw'];
@@ -62,6 +62,8 @@ handle('local-thumb', p => local.thumb(mine(p), nativeImage));
 handle('local-open', p => readPhoto(mine(p)));
 handle('local-save', async (name, data, dir) => { saved = await saveNew(mine(dir), name, Buffer.from(data)); return path.basename(saved); });
 handle('local-show', dir => shell.openPath(mine(dir)));
+
+handle('profiles', model => profiles.find(model));
 
 /* 시놀로지. 비밀번호와 세션은 화면에 넘기지 않고, 저장할 때는 윈도우 계정으로 암호화한다 */
 const canKeep = () => { try { return safeStorage.isEncryptionAvailable() && (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend() !== 'basic_text'); } catch { return false; } };

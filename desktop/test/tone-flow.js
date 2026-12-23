@@ -56,11 +56,11 @@ async function pc(page) {
   const b = await (await page.$('#stage')).boundingBox(), go = (x, y) => page.mouse.move(b.x + b.width * x, b.y + b.height * y, { steps: 5 });
   await go(.4, .25); await page.mouse.down(); await go(.42, .7); await page.mouse.up(); assert.ok(+await value(page, 'angle') > 1, '안내선으로 기울기가 바뀐다'); assert.equal(await page.locator('#guides path').count(), 1);
   await page.click('[data-m=off]'); assert.equal(await value(page, 'angle'), '0'); assert.ok(await page.isVisible('#cropBox')); await page.fill('#pvN', '20'); await page.press('#pvN', 'Tab'); await page.click('#rotR'); assert.deepEqual([await value(page, 'pv'), await value(page, 'ph')], ['0', '20'], '돌리면 원근도 함께 돈다');
-  await page.click('[data-reset=crop]'); await page.click('#cropDone'); await page.click('#resetAll');
+  await page.click('[data-reset=crop]'); await page.click('#cropDone'); assert.equal(await page.isVisible('#cropBox'), false); await page.click('#resetAll');
 }
 async function phone(page) {
-  for (const t of ['detail', 'optics', 'crop']) { await page.tap(`#tabs [data-t=${t}]`); assert.ok(await page.isVisible(`section[data-s=${t}] .sliders`), t); }
-  await page.tap('[data-m=level]'); await page.tap('#tabs [data-t=light]'); await page.tap('#auto'); await page.tap('#undo');
+  for (const t of ['detail', 'optics', 'crop']) { await page.tap(t === 'crop' ? '#tabs [data-t=crop]' : `#secs [data-sec=${t}]`); assert.ok(await page.isVisible(`section[data-s=${t}] .sliders`), t); }
+  await page.tap('[data-m=level]'); await page.tap('#tabs [data-t=edit]'); await page.tap('#secs [data-sec=light]'); await page.tap('#auto'); await page.tap('#undo');
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '옆으로 넘치지 않는다');
 }
 module.exports = { engine, pc, phone };

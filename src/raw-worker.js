@@ -43,18 +43,21 @@ self.onmessage = async ({ data: { wasm, file, half } }) => {
     await new Promise(r => setTimeout(r));
     raw.open(file);
     const flip = raw.getFlip(), aw = raw.getActiveWidth(), ah = raw.getActiveHeight();
-    const id = raw.getIParams(), camera = `${id.normalized_make} ${id.normalized_model}`.trim();
+    const id = raw.getIParams(), camera = `${id.normalized_make || id.make} ${id.normalized_model || id.model}`.trim();
     raw.unpack();
-    raw.setUseCameraWb(1); raw.setOutputColor(1); raw.setOutputBps(16);
+    // 카메라의 색 그대로 받고, sRGB로 바꾸는 일은 엔진이 한다. 그래야 카메라 프로필이 진한 색까지 쓸 수 있다
+    const rgb=raw.getColors()===3; raw.setUseCameraWb(1); raw.setOutputColor(rgb?0:1); raw.setOutputBps(16);
     raw.setGamma(0, 1 / 2.4); raw.setGamma(1, 12.92); raw.setNoAutoBright(1); raw.setHalfSize(half ? 1 : 0);
     raw.dcrawProcess();
     const m = raw.dcrawMakeMemImage();
     if (m.bits !== 16 || (m.colors !== 3 && m.colors !== 1)) throw new Error("format");
+    const cam = rgb ? { m: [0, 1, 2].flatMap(i => [0, 1, 2].map(j => raw.getRgbCam(i, j))), mul: [0, 1, 2].map(i => raw.getCamMul(i)) } : null;
+    if (cam && !cam.mul.every(v => v > 0)) cam.mul = [1, 1, 1];
     const bytes = m.data; let px = new Uint16Array(bytes.buffer, bytes.byteOffset, bytes.byteLength >> 1);
     if (m.colors === 1) { const g = px; px = new Uint16Array(g.length * 3); for (let i = 0; i < g.length; i++) px[i * 3] = px[i * 3 + 1] = px[i * 3 + 2] = g[i]; }
     const area = /^sony/i.test(camera) ? defaultCrop(file) : null;
     const r = area ? cropTo(px, m.width, m.height, area, flip, aw, ah) : { px, w: m.width, h: m.height };
-    self.postMessage({ ...r, camera, lens: readLens(file), halved: Math.max(m.width, m.height) < Math.max(aw, ah) * 0.75 }, [r.px.buffer]);
+    self.postMessage({ ...r, camera, cam, lens: readLens(file), halved: Math.max(m.width, m.height) < Math.max(aw, ah) * 0.75 }, [r.px.buffer]);
   } catch (e) { self.postMessage({ error: String(e?.message || e) }); }
   finally { try { raw?.dispose(); } catch {} }
 };

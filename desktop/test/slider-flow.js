@@ -15,20 +15,20 @@ async function phone(page) {
   const cdp = await page.context().newCDPSession(page), send = (type, p) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: p ? [{ x: p[0], y: p[1] }] : [] });
   const swipe = async (a, b, n = 10) => { await send('touchStart', a); for (let i = 1; i <= n; i++) { await send('touchMove', [a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n]); await page.waitForTimeout(16); } await send('touchEnd'); await page.waitForTimeout(300); };
   const touch = async p => { await send('touchStart', p); await send('touchEnd'); }, all = () => page.evaluate(() => [...document.querySelectorAll('.s input[type=range]')].map(i => i.id + i.value).join());
-  await page.tap('#tabs [data-t=light]'); const before = await all();
+  await page.tap('#secs [data-sec=light]'); const before = await all();
   // 선 누르기, 선과 손잡이에서 시작해 위로 넘기기, 선에서 옆으로 끌기
   await touch(await spot(page, 'con', .9)); await page.waitForTimeout(400); assert.equal(await all(), before, '선을 눌러도 그대로');
-  for (const f of [.9, .5]) { await page.evaluate(() => { document.getElementById('panel').scrollTop = 0; }); const p = await spot(page, 'hi', f); await swipe(p, [p[0] + 12, p[1] - 110]); assert.equal(await all(), before, '넘겨도 그대로'); assert.ok(await top(page) > 40, '넘어간다 ' + await top(page)); }
+  for (const f of [.9, .5]) { await page.evaluate(() => { document.getElementById('panel').scrollTop = 0; }); const p = await spot(page, 'con', f); await swipe(p, [p[0] + 12, p[1] - 110]); assert.equal(await all(), before, '넘겨도 그대로'); assert.ok(await top(page) > 40, '넘어간다 ' + await top(page)); }
   await page.evaluate(() => { document.getElementById('panel').scrollTop = 0; }); { const p = await spot(page, 'con', .9); await swipe(p, [p[0] - 100, p[1]]); assert.equal(await all(), before, '선에서 옆으로 끌어도 그대로'); }
   // 손잡이 끌기와 되돌리기, 두 번 누르기
   { const p = await spot(page, 'con'); await swipe(p, [p[0] + 70, p[1] + 3]); const v = +await value(page, 'con'); assert.ok(v > 30 && v < 70, '손잡이 끌기 ' + v); await page.tap('#undo'); assert.equal(await value(page, 'con'), '0'); await page.tap('#redo'); assert.equal(+await value(page, 'con'), v); }
   { const p = await spot(page, 'con'); await touch(p); await page.waitForTimeout(600); assert.notEqual(await value(page, 'con'), '0', '한 번은 그대로'); await touch(p); await page.waitForTimeout(90); await touch(p); await page.waitForTimeout(100); assert.equal(await value(page, 'con'), '0', '두 번 누르면 초기화'); }
-  await page.tap('#tabs [data-t=detail]'); await set(page, 'sdet', 70); await page.locator('#sdet').scrollIntoViewIfNeeded(); { const p = await spot(page, 'sdet'); await touch(p); await page.waitForTimeout(90); await touch(p); await page.waitForTimeout(100); assert.equal(await value(page, 'sdet'), '25', '항목의 기본값으로'); }
+  await page.tap('#secs [data-sec=detail]'); await set(page, 'sdet', 70); await page.locator('#sdet').scrollIntoViewIfNeeded(); { const p = await spot(page, 'sdet'); await touch(p); await page.waitForTimeout(90); await touch(p); await page.waitForTimeout(100); assert.equal(await value(page, 'sdet'), '25', '항목의 기본값으로'); }
   // 넘기기 단추
-  const [up, down] = await page.locator('#pager button').all(); await page.tap('#tabs [data-t=detail]'); await page.waitForTimeout(100); assert.ok(await up.isDisabled() && await down.isEnabled());
+  const [up, down] = await page.locator('#pager button').all(); await page.tap('#secs [data-sec=detail]'); await page.waitForTimeout(100); assert.ok(await up.isDisabled() && await down.isEnabled());
   await down.tap(); await page.waitForTimeout(700); const one = await top(page); assert.ok(one > 60, '아래로 ' + one); if (process.env.PHOTOJAM_SHOTS) await page.screenshot({ path: path.join(process.env.PHOTOJAM_SHOTS, '막대.png') });
   for (let i = 0; i < 12 && await down.isEnabled(); i++) { await down.tap(); await page.waitForTimeout(500); } assert.ok(await down.isDisabled(), '끝까지 내려간다'); assert.ok(await page.evaluate(() => { const a = document.getElementById('aiInfo').getBoundingClientRect(), b = document.getElementById('panel').getBoundingClientRect(); return a.bottom <= b.bottom + 1; }));
-  await up.tap(); await page.waitForTimeout(600); assert.ok(await down.isEnabled()); await page.tap('#tabs [data-t=preset]'); await page.waitForTimeout(150); assert.equal(await page.isVisible('#pager'), false, '넘길 것이 없으면 숨는다');
-  await page.tap('#tabs [data-t=light]'); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '옆으로 넘치지 않는다'); await cdp.detach();
+  await up.tap(); await page.waitForTimeout(600); assert.ok(await down.isEnabled()); await page.tap('#tabs [data-t=erase]'); await page.waitForTimeout(150); assert.equal(await page.isVisible('#pager'), false, '넘길 것이 없으면 숨는다');
+  await page.tap('#tabs [data-t=edit]'); await page.tap('#secs [data-sec=light]'); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '옆으로 넘치지 않는다'); await cdp.detach();
 }
 module.exports = { pc, phone };

@@ -4,13 +4,18 @@
 
 ## 되는 것
 
-- 사진과 RAW 불러오기, 빛·색·효과 조절, 프리셋, 자르기와 회전, 원본 비교, 실행 취소
+- 사진과 RAW 불러오기, 빛·색·효과 조절, 톤 커브, 색상 혼합, 컬러 그레이딩, 자르기와 회전, 원본 비교, 실행 취소
 - 자동 보정(빛과 색), 자동 색온도, 글로우, 선명하게(반경, 세부, 경계만), 노이즈 줄이기(밝기, 색상)
+- 카메라 프로필: RAW에 라이트룸의 카메라 프로필(.dcp, 예: 카메라 SH, PT, ST)을 골라 씁니다. 윈도우 앱은 그 PC에 깔린 라이트룸에서 저절로 찾고, 그 밖의 기기에서는 .dcp 파일을 추가합니다. 프로필 파일은 어도비 것이라 앱과 저장소에 넣지 않습니다
+- 사전 설정: 라이트룸 사전 설정(.xmp)을 여러 개 한꺼번에 불러와 쓰고, 지금 보정을 새 사전 설정으로 저장합니다. 파일에 든 값만 바꾸고, 포토잼에 없거나 다르게 보일 수 있는 것은 고를 때 알려 줍니다. AI 마스크는 사진마다 다시 찾습니다. 같은 숫자라도 라이트룸과 색이 똑같지는 않습니다
+- 보정 복사: 옮길 항목을 골라 복사하고 다른 사진에 붙여넣습니다(Ctrl+Shift+C, Ctrl+Shift+V)
 - 조절 막대: 손잡이를 두 번 누르면 그 항목만 초기화. 휴대폰에서는 손잡이를 옆으로 끌 때만 값이 바뀌고, 위아래 단추로 기능을 넘깁니다
 - 광학: 색수차 제거(소니 RAW는 파일에 든 값, 나머지는 사진에서 재서), 언저리 색 제거, 렌즈 교정. 렌즈 교정은 RAW에 카메라가 적어 둔 값을 씁니다(소니 ARW: 왜곡과 주변부 밝기, 루믹스 RW2: 왜곡). 외부 렌즈 데이터는 쓰지 않습니다
 - 수평 맞추기: 자동, 수평, 수직, 전체, 안내선과 세로·가로 원근
 - 마스크: 브러시, 선형·방사형 그라디언트, 색상 범위, 밝기 범위로 사진의 일부만 보정. 마스크마다 보정값을 따로 주고, 여러 조각을 더하기·빼기·교차·반전할 수 있습니다
 - AI 마스크: 피사체, 하늘, 배경, 인물을 눌러서 골라 줍니다. 사진을 밖으로 보내지 않고 기기 안에서 계산합니다. 피사체는 사람, 동물, 차처럼 흔한 물체 80종류를 찾습니다
+- 오른쪽 탭: 프리셋, 프로필, 보정, 자르기, 지우기, 적목현상, 마스크, 인물수정. 내용이 아직 없는 탭은 숨깁니다
+- 적목현상: 플래시 때문에 빨갛게 나온 눈동자를 누르면 자연스러운 색으로 바꿉니다
 - 지우개: 칠한 물체나 잡티를 지우고 주변에 맞게 채웁니다. AI 노이즈 제거: 노이즈를 AI로 지우고 세기를 막대로 조절합니다. 둘 다 기기 안에서 계산하며 사진을 밖으로 보내지 않습니다
 - JPEG, PNG 저장 (안드로이드 앱은 갤러리의 "포토잼" 앨범에, 윈도우 앱은 지정한 폴더에 저장)
 - 시놀로지 연결 (윈도우, 안드로이드 앱): Synology Photos의 개인 공간, 공유 공간, 앨범과 NAS 폴더에서 사진과 RAW를 열고, 지정한 NAS 폴더에 저장. 시놀로지 창에서 여러 장을 골라 이동, 이름 변경, 삭제하고 공유 링크를 만들거나 끊기
@@ -26,6 +31,8 @@
 | --- | --- |
 | `web/` | 화면(`app.js`, `style.css`)과 보정 엔진(`engine.js`, WebGL 2) |
 | `web/masks.js` | 마스크 화면(목록, 붓질, 손잡이). 마스크를 그리는 일은 `engine.js`의 `MaskEngine` |
+| `web/redeye.js` | 적목현상: 눈동자 찾기와 화면 (색 바꾸기는 `web/engine.js`) |
+| `web/xmp.js`, `web/presets.js`, `web/curve.js` | 라이트룸 사전 설정 읽기, 사전 설정과 보정 복사 화면, 톤 커브 화면 |
 | `web/erase.js`, `web/fill-worker.js`, `web/denoise.js`, `web/retouch.js` | 지우개, AI 노이즈 제거, 두 기능의 화면 |
 | `web/ai.js`, `web/ai-worker.js` | AI 모델을 돌리는 공용 작업자 (ONNX Runtime Web. WebGPU가 되면 그래픽 카드, 아니면 CPU) |
 | `web/ai-masks.js` | AI 마스크. 모델에 사진을 넣고 나온 결과를 마스크로 바꿈 |
@@ -33,6 +40,7 @@
 | `web/nas.js`, `web/synology-core.js` | 시놀로지 화면과 통신 규칙 (두 앱 공용). 안드로이드의 실제 통신은 `web/nas-android.js`와 `NasPlugin.java`, `NasHttp.java` |
 | `web/library.js` | 작업 폴더 화면. PC 폴더는 `desktop/local.js`, 휴대폰 폴더는 `web/folders-android.js`와 `FoldersPlugin.java` |
 | `web/auto.js`, `web/upright.js` | 자동 보정과 색수차 재기, 수평 맞추기 |
+| `web/profile.js` | 카메라 프로필(.dcp) 읽기와 색 계산. PC에서 찾는 일은 `desktop/profiles.js`. 기본 곡선이 들어 있지 않은 Adobe 표준은 직접 잰 곡선을 써서 라이트룸과 밝기가 조금 다를 수 있습니다 |
 | `src/lens.js` | RAW에 든 렌즈 교정 값 읽기 |
 | `web/raw-cache.js` | 최근에 현상한 RAW를 메모리에 두는 곳 |
 | `src/raw-worker.js` | RAW 현상 작업자 (LibRaw WebAssembly) |
@@ -110,4 +118,4 @@ GitHub에 올리면 `.github/workflows/build.yml`이 두 앱을 만들고 확인
 
 ## 라이선스 고지
 
-RAW 해석에 LibRaw(LGPL 2.1 / CDDL 1.0)와 `@colorhythm/libraw-wasm`(MIT)을, AI 계산에 ONNX Runtime Web(MIT)과 NAFNet 모델(MIT, 일부 코드 Apache-2.0), RF-DETR-Seg와 DINOv2 모델(Apache-2.0)을 씁니다. 전문은 `web/vendor/LICENSES.txt`에 있고, 앱에서는 보정 창 맨 아래(휴대폰은 프리셋 탭) "오픈소스 라이선스"에서 볼 수 있습니다. 지우개는 모델 없이 직접 쓴 코드로 채웁니다. 예시 사진은 SciPy에 들어 있던 너구리 사진입니다.
+RAW 해석에 LibRaw(LGPL 2.1 / CDDL 1.0)와 `@colorhythm/libraw-wasm`(MIT)을, AI 계산에 ONNX Runtime Web(MIT)과 NAFNet 모델(MIT, 일부 코드 Apache-2.0), RF-DETR-Seg와 DINOv2 모델(Apache-2.0)을 씁니다. 전문은 `web/vendor/LICENSES.txt`에 있고, 앱에서는 보정 탭 맨 아래(휴대폰은 프리셋 탭) "오픈소스 라이선스"에서 볼 수 있습니다. 지우개는 모델 없이 직접 쓴 코드로 채웁니다. 예시 사진은 SciPy에 들어 있던 너구리 사진입니다.

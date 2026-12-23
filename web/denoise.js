@@ -12,7 +12,7 @@ self.PhotoDenoise = {
     E.startRes(S/k); let done=0;
     for(const y of ys) for(const x of xs){
       const px=read(x,y,w,h), n=w*h, inp=new Float32Array(n*3);
-      for(let i=0;i<n;i++) for(let c=0;c<3;c++) inp[c*n+i]=Math.min(1,px[i*4+c]*k);
+      for(let i=0;i<n;i++) for(let c=0;c<3;c++) inp[c*n+i]=Math.max(0,Math.min(1,px[i*4+c]*k));
       const keep=inp.slice(), out=Object.values(await photoAI.run('denoise',{inp:{data:inp,dims:[1,3,h,w]}},{signal}))[0].data;
       signal?.throwIfAborted();
       const old=x||y?E.readRes(x,y,w,h):null, d=new Uint8Array(n*4);
