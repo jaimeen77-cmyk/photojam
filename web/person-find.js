@@ -28,8 +28,8 @@ async function detect(pyr,x,y,s,out){ const {box,score}=await run('face',crop(py
     out.push({p,x:at(0,0),y:at(1,1),s:Math.max(b[j+2],b[j+3])/128*s,a:Math.atan2(at(7,1)-at(5,1),at(6,0)-at(4,0))}); } }
 const same=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)<Math.max(a.s,b.s)*.45;
 // 점 478개를 두 번 찾는다. 두 번째는 첫 결과로 네모를 다시 맞춰서 더 정확하다
-async function landmarks(pyr,f){ let {x,y,s,a}=f; s*=1.5; let q=null;
-  for(let t=0;t<2;t++){ const {points,score}=await run('landmarks',crop(pyr,x,y,s,a,256),256); if(score.data[0]<0) return null;
+async function landmarks(pyr,f,least=0){ let {x,y,s,a}=f; s*=1.5; let q=null;
+  for(let t=0;t<2;t++){ const {points,score}=await run('landmarks',crop(pyr,x,y,s,a,256),256); if(score.data[0]<least) return null;
     const c=Math.cos(a), n=Math.sin(a), d=points.data; q=new Float32Array(956); for(let i=0;i<478;i++){ const u=(d[i*3]/256-.5)*s, v=(d[i*3+1]/256-.5)*s; q[i*2]=x+c*u-n*v; q[i*2+1]=y+n*u+c*v; }
     a=Math.atan2(q[263*2+1]-q[33*2+1],q[263*2]-q[33*2]); const C=Math.cos(a), S=Math.sin(a); let lo=[1e9,1e9], hi=[-1e9,-1e9];
     for(let i=0;i<468;i++){ const u=[C*q[i*2]+S*q[i*2+1],-S*q[i*2]+C*q[i*2+1]]; for(const k of [0,1]){ lo[k]=Math.min(lo[k],u[k]); hi[k]=Math.max(hi[k],u[k]); } }
@@ -83,6 +83,14 @@ self.PhotojamPerson={
     const out=faces.map(f=>{ const p=new Float32Array(956); for(let i=0;i<478;i++){ const [u,v]=E.toSrc(P,f.q[i*2]/w,f.q[i*2+1]/h,FULL); p[i*2]=u; p[i*2+1]=v; } return p; });
     const r={faces:out,segs,map,rot,hue,w:E.w,h:E.h}; r.body=this.plane(r).body; return r;
   },
+  run, crop,
+  // 얼굴 자리와 점만 찾는다(사람별로 사진 찾기). px: RGBA, small: 이보다 작은 얼굴은 뺀다
+  async look(px,w,h,small){ const pyr=pyramid(px,w,h), L=Math.max(w,h), found=[], pick=[], faces=[];
+    for(const n of [1,2,4]){ const s=L/n, nx=Math.max(1,Math.ceil((w-s)/(s*.75)-.01)+1), ny=Math.max(1,Math.ceil((h-s)/(s*.75)-.01)+1); if(s*.7<small) break;
+      for(let j=0;j<ny;j++) for(let i=0;i<nx;i++) await detect(pyr,nx>1?s/2+(w-s)*i/(nx-1):w/2,ny>1?s/2+(h-s)*j/(ny-1):h/2,s,found); }
+    for(const f of found.sort((a,b)=>b.p-a.p)) if(f.s>=small&&!pick.some(g=>same(f,g))) pick.push(f);
+    for(const f of pick.slice(0,40)){ const g=await landmarks(pyr,f,.5); if(g&&g.s>=small&&!faces.some(e=>same(e,g))) faces.push(g); }
+    return {pyr,faces}; },
   // 세기 그림을 만든다: at(w×h, 얼굴 피부·몸 피부·눈 밑·미간), size(얼굴 너비). fix: 얼굴마다 손으로 맞춘 자리
   plane(r,fix={}){
     const k=Math.min(1,1536/Math.max(r.w,r.h)), W=Math.max(1,Math.round(r.w*k)), H=Math.max(1,Math.round(r.h*k)), at=new Uint8Array(W*H*4), [A,B,C,D,G,I]=r.map;

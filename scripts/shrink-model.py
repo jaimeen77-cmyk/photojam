@@ -24,12 +24,13 @@ for n in g.node:
     for i, name in enumerate(n.input):
         uses.setdefault(name, []).append((n, i))
 
+big = lambda n: n.op_type.startswith("Conv") or n.op_type == "Gemm" and any(a.name == "transB" and a.i for a in n.attribute)
 first = {n.input[1] for n in [n for n in g.node if n.op_type.startswith("Conv")][:6]}
 keep, head, seen, same = [], [], {}, {}
 for t in g.initializer:
     a = numpy_helper.to_array(t)
-    # 합성곱의 가중치만 줄인다. FFT 행렬 같은 나머지는 정확해야 하므로 그대로 두고, 똑같은 것은 하나만 남긴다
-    if a.dtype != np.float32 or a.size < 1024 or not all(n.op_type.startswith("Conv") and i == 1 for n, i in uses.get(t.name, [])):
+    # 합성곱과 Gemm(transB=1)의 가중치만 줄인다. FFT 행렬 같은 나머지는 정확해야 하므로 그대로 두고, 똑같은 것은 하나만 남긴다
+    if a.dtype != np.float32 or a.size < 1024 or not all(big(n) and i == 1 for n, i in uses.get(t.name, [])):
         key = (a.dtype.str, a.shape, a.tobytes())
         if key in seen:
             same[t.name] = seen[key]

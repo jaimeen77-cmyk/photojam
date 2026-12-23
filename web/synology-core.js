@@ -156,9 +156,9 @@ class Nas {
     return { folders: l.filter(f => f.isdir && !/^[@#]/.test(f.name)).map(f => ({ id: f.path, name: f.name })),
       items: l.filter(f => !f.isdir && PHOTO.test(f.name)).map(f => ({ name: f.name, size: f.additional?.size, time: f.additional?.time?.mtime, ref: { path: f.path, sm: true } })) };
   }
-  async thumb(ref) {
-    const r = ref.path ? await this.binary('SYNO.FileStation.Thumb', 2, 'get', { path: String(ref.path), size: 'small' })
-      : await this.binary(space(ref) + '.Thumbnail', 1, 'get', { id: +ref.id, cache_key: String(ref.key), type: 'unit', size: 'sm' });
+  async thumb(ref, big) { // big: 얼굴을 찾을 만큼 큰 그림(긴 변 1280쯤)
+    const r = ref.path ? await this.binary('SYNO.FileStation.Thumb', 2, 'get', { path: String(ref.path), size: big ? 'large' : 'small' })
+      : await this.binary(space(ref) + '.Thumbnail', 1, 'get', { id: +ref.id, cache_key: String(ref.key), type: 'unit', size: big ? 'xl' : 'sm' });
     return r.data;
   }
   async download(ref, onProgress) {
@@ -371,7 +371,7 @@ function nasService(env) {
     spaces: async () => (await get()).spaces(),
     browse: async (space, id, offset) => (await get()).browse(space, id, offset),
     scan: async dir => (await get()).scan(dir),
-    thumb: async ref => (await get()).thumb(ref),
+    thumb: async (ref, big) => (await get()).thumb(ref, big),
     part: async (path, at, n) => (await get()).part(path, at, n),
     async open(ref, name) {
       let last = 0; const data = await (await get()).download(ref, (got, total) => { const t = Date.now(); if (t - last > 150) { last = t; env.onProgress(got, total); } });

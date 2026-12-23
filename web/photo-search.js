@@ -34,7 +34,7 @@ function draw(list){
   $('findKinds').replaceChildren(...all().map(f=>{ const b=button('f:'+f.id,label(f),()=>{ now=now===f?null:f; $('findOpts').scrollTop=0; draw(); }); b.classList.toggle('on',on(f)); b.setAttribute('aria-expanded',now===f); return b; }));
   for(const b of $('findStars').children){ const v=+b.dataset.v; b.classList.toggle('on',v<=star); b.setAttribute('aria-pressed',v===star); }
   $('findOpts').hidden=!now; if(!now||focus?.matches('#findOpts input')){} // 값을 적는 동안에는 그대로 둔다
-  else if(now.el) $('findOpts').replaceChildren(now.el);
+  else if(now.el){ if(now.el.parentNode!==$('findOpts')) $('findOpts').replaceChildren(now.el); }
   else { const f=now, l=options(f), pills=l.map(([v,n])=>{ const b=button('o:'+v,v,()=>{ picked[f.id].has(v)?picked[f.id].delete(v):picked[f.id].add(v); delete range[f.id]; changed(); }), c=document.createElement('small'); c.textContent=n.toLocaleString(); b.append(c); const me=picked[f.id].has(v); b.classList.toggle('on',me); b.setAttribute('aria-pressed',me); return b; });
     const out=[]; if(f.raw){ const r=document.createElement('div'); r.className='range'; r.append(field(f,0),'~',field(f,1),f.unit||''); out.push(r); } if(!l.length){ const e=document.createElement('p'); e.className='hint'; e.textContent=info.left()?'촬영 정보를 읽는 중이에요. 읽는 대로 여기에 나와요.':'고를 것이 없어요.'; out.push(e); }
     $('findOpts').replaceChildren(...out,...pills); }

@@ -54,7 +54,7 @@ function fakeNas({ tls, photo, raw, otp = '' }) {
       case 'Thumbnail.get': return v.cache_key === v.id + '_1700' && v.type === 'unit' ? photo : E(120);
       case 'Download.download': {
         const q = name.includes('Foto') ? photos.find(x => x.id === v.unit_id?.[0] && team && v.cache_key === x.id + '_1700')?.data : s.files.get(v.path?.[0]); return q || E(120); }
-      case 'Thumb.get': return s.files.has(v.path) ? photo : E(408);
+      case 'Thumb.get': return !s.files.has(v.path) ? E(408) : v.path.includes('/얼굴/') && v.size === 'large' ? s.files.get(v.path) : photo; // 얼굴 시험에서만 진짜 그림을 준다
       case 'List.list_share': return O({ offset: 0, total: 2, shares: [{ isdir: true, name: 'photo', path: '/photo' }, { isdir: true, name: 'home', path: '/home' }] });
       case 'List.list': {
         if (!s.dirs.has(v.folder_path)) return E(408);
