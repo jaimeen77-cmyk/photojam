@@ -1,4 +1,4 @@
-// 조절 막대 확인. phone: 손가락으로 선을 누르거나 넘겨도 값이 그대로이고, 손잡이만 움직이며, 두 번 누르면 초기화되고, 위아래 단추로 넘어간다. pc: 마우스로 두 번 누르기.
+// 조절 막대 확인. phone: 손가락으로 선을 누르거나 넘겨도 값이 그대로이고, 손잡이만 움직이며, 두 번 누르면 초기화되고, 오른쪽 손잡이를 끌면 넘어간다. pc: 마우스로 두 번 누르기.
 const assert = require('node:assert/strict'), path = require('node:path');
 const value = (page, k) => page.inputValue(`#${k}N`), top = page => page.evaluate(() => document.getElementById('panel').scrollTop);
 // 막대 위의 자리. f를 주지 않으면 손잡이의 가운데
@@ -6,7 +6,7 @@ const spot = (page, k, f) => page.evaluate(([k, f]) => { const r = document.getE
 const set = async (page, k, v) => { await page.fill(`#${k}N`, String(v)); await page.press(`#${k}N`, 'Tab'); };
 
 async function pc(page) {
-  assert.equal(await page.isVisible('#pager'), false, '마우스로 쓰는 화면에는 넘기기 단추가 없다');
+  assert.equal(await page.isVisible('#pager'), false, '마우스로 쓰는 화면에는 넘기기 손잡이가 없다');
   for (const [k, v, def] of [['exp', 2, '0'], ['sdet', 80, '25']]) { await set(page, k, v); await page.locator('#' + k).scrollIntoViewIfNeeded(); await page.mouse.dblclick(...await spot(page, k)); assert.equal(await value(page, k), def, k + ' 두 번 누르기'); }
   await page.locator('#con').scrollIntoViewIfNeeded(); const [x, y] = await spot(page, 'con'); await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + 60, y, { steps: 4 }); await page.mouse.up(); assert.ok(+await value(page, 'con') > 20, '마우스로 끌기'); await page.click('#resetAll');
 }
@@ -24,11 +24,14 @@ async function phone(page) {
   { const p = await spot(page, 'con'); await swipe(p, [p[0] + 70, p[1] + 3]); const v = +await value(page, 'con'); assert.ok(v > 30 && v < 70, '손잡이 끌기 ' + v); await page.tap('#undo'); assert.equal(await value(page, 'con'), '0'); await page.tap('#redo'); assert.equal(+await value(page, 'con'), v); }
   { const p = await spot(page, 'con'); await touch(p); await page.waitForTimeout(600); assert.notEqual(await value(page, 'con'), '0', '한 번은 그대로'); await touch(p); await page.waitForTimeout(90); await touch(p); await page.waitForTimeout(100); assert.equal(await value(page, 'con'), '0', '두 번 누르면 초기화'); }
   await page.tap('#secs [data-sec=detail]'); await set(page, 'sdet', 70); await page.locator('#sdet').scrollIntoViewIfNeeded(); { const p = await spot(page, 'sdet'); await touch(p); await page.waitForTimeout(90); await touch(p); await page.waitForTimeout(100); assert.equal(await value(page, 'sdet'), '25', '항목의 기본값으로'); }
-  // 넘기기 단추
-  const [up, down] = await page.locator('#pager button').all(); await page.tap('#secs [data-sec=detail]'); await page.waitForTimeout(100); assert.ok(await up.isDisabled() && await down.isEnabled());
-  await down.tap(); await page.waitForTimeout(700); const one = await top(page); assert.ok(one > 60, '아래로 ' + one); if (process.env.PHOTOJAM_SHOTS) await page.screenshot({ path: path.join(process.env.PHOTOJAM_SHOTS, '막대.png') });
-  for (let i = 0; i < 12 && await down.isEnabled(); i++) { await down.tap(); await page.waitForTimeout(500); } assert.ok(await down.isDisabled(), '끝까지 내려간다'); assert.ok(await page.evaluate(() => { const a = document.getElementById('aiInfo').getBoundingClientRect(), b = document.getElementById('panel').getBoundingClientRect(); return a.bottom <= b.bottom + 1; }));
-  await up.tap(); await page.waitForTimeout(600); assert.ok(await down.isEnabled()); await page.tap('#tabs [data-t=erase]'); await page.waitForTimeout(150); assert.equal(await page.isVisible('#pager'), false, '넘길 것이 없으면 숨는다');
+  // 넘기기 손잡이: 잡기만 하면 그대로, 끌면 손가락만큼 움직이고 끝까지 간다
+  const knob = () => page.evaluate(() => { const b = document.querySelector('#pager div').getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; }), end = () => page.evaluate(() => { const p = document.getElementById('panel'); return p.scrollHeight - p.clientHeight; });
+  await page.tap('#secs [data-sec=detail]'); await page.waitForTimeout(100); assert.equal(await top(page), 0); const still = await all(); let k = await knob(); await touch(k); await page.waitForTimeout(100); assert.equal(await top(page), 0, '누르기만 하면 그대로');
+  await swipe(k, [k[0] - 30, k[1] + 40]); const one = await top(page), k2 = await knob(); assert.ok(one > 60 && one < await end(), '아래로 ' + one); assert.ok(Math.abs(k2[1] - k[1] - 40) < 3, '손잡이가 손가락을 따라온다 ' + (k2[1] - k[1])); if (process.env.PHOTOJAM_SHOTS) await page.screenshot({ path: path.join(process.env.PHOTOJAM_SHOTS, '막대.png') });
+  await swipe(k2, [k2[0] - 100, k2[1] + 400]); assert.ok(await top(page) >= await end() - 1, '끝까지 내려간다'); assert.ok(await page.evaluate(() => { const a = document.getElementById('aiInfo').getBoundingClientRect(), b = document.getElementById('panel').getBoundingClientRect(); return a.bottom <= b.bottom + 1; }));
+  k = await knob(); await swipe(k, [k[0], k[1] - 400]); assert.equal(await top(page), 0, '처음으로 올라간다'); assert.equal(await all(), still, '끄는 동안 막대는 그대로');
+  { const p = await spot(page, 'srad', .9); await swipe(p, [p[0], p[1] - 80]); assert.ok(await top(page) > 30); assert.notDeepEqual(await knob(), k, '목록을 직접 넘기면 손잡이도 따라간다'); assert.equal(await all(), still); }
+  await page.tap('#tabs [data-t=erase]'); await page.waitForTimeout(150); assert.equal(await page.isVisible('#pager'), false, '넘길 것이 없으면 숨는다');
   await page.tap('#tabs [data-t=edit]'); await page.tap('#secs [data-sec=light]'); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '옆으로 넘치지 않는다'); await cdp.detach();
 }
 module.exports = { pc, phone };
