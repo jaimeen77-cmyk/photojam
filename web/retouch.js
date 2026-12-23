@@ -75,8 +75,8 @@ self.PhotoRetouch = ({E,get,edit,place,changed,say,store,phone,active,marked}) =
     for(const i of all) if(!live.includes(i)) store.del('ai:'+i.k); await store.put('ai:'+k,{sig:s,blob}); store.put('aiList',live);
   }
   function stopAi(user){ if(!job) return; job.user=user; const j=job; j.c.abort(); photoAI.stop(); if(!user){ job=null; ai='none'; } }
-  function note(){ const on=ai==='run'; $('aiGo').hidden=on||get().ai>0&&ai==='ready'; $('aiStop').hidden=!on; if(!on) show(ai==='ready'&&get().ai>0?'위의 AI 노이즈 제거 막대로 세기를 바꿀 수 있어요.':NOTE); }
-  $('aiGo').onclick=()=>{ if(active(true)) edit(P=>{ P.ai=70; }); };
+  function note(){ const on=ai==='run'; $('aiGo').checked=on||get().ai>0; $('aiStop').hidden=!on; if(!on) show(ai==='ready'&&get().ai>0?'막대로 세기를 바꿀 수 있어요.':NOTE); }
+  $('aiGo').onchange=()=>{ if(!active()) $('aiGo').checked=false; else if(!$('aiGo').checked&&job) stopAi(true); else edit(P=>{ P.ai=$('aiGo').checked?50:0; }); };
   $('aiStop').onclick=()=>stopAi(true);
 
   // 다른 사진을 열면 엔진이 텍스처를 버리면서 부른다

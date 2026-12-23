@@ -1,5 +1,5 @@
 // 작업 폴더 화면: 폴더 나무, 하위 폴더까지 모은 사진 목록, 골라서 보정하고 원본이 있는 폴더에 저장하기
-const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path');
+const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), fold = require('./fold.js');
 const text = (page, id, t) => page.waitForFunction(([id, t]) => document.getElementById(id).textContent.includes(t), [id, t], { timeout: 60000 }).catch(async e => { throw new Error(`#${id}: "${t}" 대신 "${await page.textContent('#' + id)}"\n` + e.message); });
 const tile = (page, p) => page.locator(`#grid button[title^="${p}"]`), node = (page, n) => page.locator('#tree .nm', { has: page.locator('span', { hasText: new RegExp('^' + n + '$') }) });
 const opened = (page, n) => page.waitForFunction(n => document.getElementById('fileName').textContent === n && !document.body.matches('.wait,.gridOn'), n, { timeout: 60000 });
@@ -8,7 +8,7 @@ const narrow = page => page.evaluate(() => matchMedia('(max-width:699px)').match
 const slid = page => page.evaluate(() => Promise.all(document.getElementById('lib').getAnimations().map(a => a.finished)));
 const folder = async (page, n) => { if (await narrow(page)) await page.click('#treeBtn'); await node(page, n).click(); await text(page, 'gridTitle', n); };
 const toGrid = async page => { await page.click('#libBtn'); await page.waitForSelector('#grid', { state: 'visible' }); };
-const exp = async (page, v) => { await page.fill('#expN', v); await page.press('#expN', 'Tab'); };
+const exp = async (page, v) => { await fold.only(page, 'basic'); await page.fill('#expN', v); await page.press('#expN', 'Tab'); };
 
 async function nasLibrary(page, s, shot, kept) {
   const photo = s.files.get('/photo/여행 2026/IMG_0010.jpg'), deep = '/photo/여행 2026/첫째 날/바다';
