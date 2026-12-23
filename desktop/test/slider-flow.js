@@ -14,6 +14,8 @@ async function pc(page) {
 async function phone(page) {
   const cdp = await page.context().newCDPSession(page), send = (type, p) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: p ? [{ x: p[0], y: p[1] }] : [] });
   const swipe = async (a, b, n = 10) => { await send('touchStart', a); for (let i = 1; i <= n; i++) { await send('touchMove', [a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n]); await page.waitForTimeout(16); } await send('touchEnd'); await page.waitForTimeout(300); };
+  // 두 번 누르기. 화면이 그림을 그리느라 바쁘면 신호가 늦게 닿으므로, 실제 화면처럼 손가락이 닿은 시각을 함께 보낸다
+  const twice = async p => { const t = Date.now() / 1000, at = (type, s) => cdp.send('Input.dispatchTouchEvent', { type, timestamp: t + s, touchPoints: type === 'touchStart' ? [{ x: p[0], y: p[1] }] : [] }); await at('touchStart', 0); await at('touchEnd', .04); await at('touchStart', .13); await at('touchEnd', .17); await page.waitForTimeout(100); };
   const touch = async p => { await send('touchStart', p); await send('touchEnd'); }, all = () => page.evaluate(() => [...document.querySelectorAll('.s input[type=range]')].map(i => i.id + i.value).join());
   await page.tap('#secs [data-sec=light]'); const before = await all();
   // 선 누르기, 선과 손잡이에서 시작해 위로 넘기기, 선에서 옆으로 끌기
@@ -22,8 +24,8 @@ async function phone(page) {
   await page.evaluate(() => { document.getElementById('panel').scrollTop = 0; }); { const p = await spot(page, 'con', .9); await swipe(p, [p[0] - 100, p[1]]); assert.equal(await all(), before, '선에서 옆으로 끌어도 그대로'); }
   // 손잡이 끌기와 되돌리기, 두 번 누르기
   { const p = await spot(page, 'con'); await swipe(p, [p[0] + 70, p[1] + 3]); const v = +await value(page, 'con'); assert.ok(v > 30 && v < 70, '손잡이 끌기 ' + v); await page.tap('#undo'); assert.equal(await value(page, 'con'), '0'); await page.tap('#redo'); assert.equal(+await value(page, 'con'), v); }
-  { const p = await spot(page, 'con'); await touch(p); await page.waitForTimeout(600); assert.notEqual(await value(page, 'con'), '0', '한 번은 그대로'); await touch(p); await page.waitForTimeout(90); await touch(p); await page.waitForTimeout(100); assert.equal(await value(page, 'con'), '0', '두 번 누르면 초기화'); }
-  await page.tap('#secs [data-sec=detail]'); await set(page, 'sdet', 70); await page.locator('#sdet').scrollIntoViewIfNeeded(); { const p = await spot(page, 'sdet'); await touch(p); await page.waitForTimeout(90); await touch(p); await page.waitForTimeout(100); assert.equal(await value(page, 'sdet'), '25', '항목의 기본값으로'); }
+  { const p = await spot(page, 'con'); await touch(p); await page.waitForTimeout(600); assert.notEqual(await value(page, 'con'), '0', '한 번은 그대로'); await twice(p); assert.equal(await value(page, 'con'), '0', '두 번 누르면 초기화'); }
+  await page.tap('#secs [data-sec=detail]'); await set(page, 'sdet', 70); await page.locator('#sdet').scrollIntoViewIfNeeded(); { const p = await spot(page, 'sdet'); await twice(p); assert.equal(await value(page, 'sdet'), '25', '항목의 기본값으로'); }
   // 넘기기 단추
   const [up, down] = await page.locator('#pager button').all(); await page.tap('#secs [data-sec=detail]'); await page.waitForTimeout(100); assert.ok(await up.isDisabled() && await down.isEnabled());
   await down.tap(); await page.waitForTimeout(700); const one = await top(page); assert.ok(one > 60, '아래로 ' + one); if (process.env.PHOTOJAM_SHOTS) await page.screenshot({ path: path.join(process.env.PHOTOJAM_SHOTS, '막대.png') });
