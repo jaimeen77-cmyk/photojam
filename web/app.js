@@ -205,13 +205,13 @@ let dl=null, out=null, url=null;
 self.claude?.use?.('downloads').then(d=>dl=d,()=>{});
 const clear=()=>{ out=null; if(url) URL.revokeObjectURL(url); url=null; $('saveImg').hidden=true; $('saveImg').removeAttribute('src'); $('saveInfo').textContent=''; $('saveGo').disabled=false; $('saveGo').textContent='저장'; $('reveal').hidden=true; };
 let toNas=false;
-if(pc||ns){ let pcDir='', nasDir=''; const show=()=>{ const d=toNas?nasDir||'폴더를 골라 주세요':pcDir; $('dir').textContent=d; $('dir').title=d; $('dirRow').hidden=!pc&&!toNas; $('target').value=toNas?'nas':'pc'; };
-  const took=i=>{ nasDir=i.dir; toNas=i.target==='nas'&&!!i.dir; show(); }, oops=e=>{ console.error(e); $('saveInfo').textContent=e.nas?e.message:'저장할 곳을 바꾸지 못했어요.'; show(); };
+if(pc||ns){ let pcDir='', nasDir='', ready=false; const show=()=>{ const d=toNas?nasDir||'폴더를 골라 주세요':pcDir; $('dir').textContent=d; $('dir').title=d; $('dirRow').hidden=!pc&&!toNas; $('target').value=toNas?'nas':'pc'; };
+  const took=i=>{ nasDir=i.dir; ready=i.ready; toNas=i.target==='nas'&&!!i.dir; show(); }, oops=e=>{ console.error(e); $('saveInfo').textContent=e.nas?e.message:'저장할 곳을 바꾸지 못했어요.'; show(); };
   const pickNas=async()=>{ const d=await ns.pick(); if(d){ clear(); took(await ns.target('nas',d)); } else took(await ns.info()); }; // 고르지 않고 닫으면 그대로 둔다
   if(cap) $('here').textContent='휴대폰 갤러리'; show(); pc?.folder().then(d=>{ pcDir=d; show(); });
   $('dirPick').onclick=()=>toNas?pickNas().catch(oops):pc.chooseFolder().then(d=>{ if(d!==pcDir) clear(); pcDir=d; show(); });
   if(ns){ $('targetRow').hidden=false; ns.info().then(took).catch(oops); ns.onChange(took);
-    $('target').onchange=()=>{ clear(); const t=$('target').value; (t==='nas'&&!nasDir?pickNas():ns.target(t).then(took)).catch(oops); }; }
+    $('target').onchange=()=>{ clear(); const t=$('target').value; (t==='nas'&&!(nasDir&&ready)?pickNas():ns.target(t).then(took)).catch(oops); }; }
   if(pc) $('reveal').onclick=()=>pc.reveal(); }
 $('save').onclick=()=>{ if(!loaded) return; clear(); $('saveBox').showModal(); };
 $('fmt').onchange=$('size').onchange=clear;

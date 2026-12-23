@@ -11,7 +11,7 @@ const TEXT={address:'주소를 확인해 주세요. 예: 192.168.0.10',quickconn
 const message=e=>e.code==='auth'?AUTH[e.auth]||'로그인하지 못했어요 (오류 '+e.auth+')':TEXT[e.code]||'시놀로지에서 처리하지 못했어요 (오류 '+(e.status||e.code)+')';
 class Failed extends Error{ constructor(e){ super(message(e)); this.nas=e; } }
 const ask=async p=>{ const r=await p; if(r.error) throw new Failed(r.error); return r.ok; };
-let info={}, mode='open', done=null, spaces=null, space='', trail=[], next=null, turn=0, trust='', urls=[], loading=false;
+let info={}, mode='open', done=null, spaces=null, space='', trail=[], next=null, turn=0, trust='', at=null, back=false, urls=[], loading=false;
 
 /* 연결 설정 */
 const lock=on=>{ $('nasGo').disabled=on; $('nasGo').textContent=on?'연결하는 중':!$('nasCert').hidden?'믿고 연결':'연결'; };
@@ -26,7 +26,7 @@ $('nasLogin').onsubmit=async e=>{
   e.preventDefault(); if($('nasGo').disabled) return; const me=turn; lock(true); $('nasLoginMsg').textContent='';
   try{
     info=await ask(nas.login({address:$('nasAddr').value,account:$('nasId').value.trim(),password:$('nasPw').value,otp:$('nasOtp').value.replace(/\s/g,''),keep:$('nasKeep').checked&&info.canKeep,trust}));
-    $('nasPw').value=$('nasOtp').value=''; if(me===turn&&box.open) await start();
+    at=null; $('nasPw').value=$('nasOtp').value=''; if(me===turn&&box.open) await start();
   }catch(x){ if(me!==turn) return; const c=x.nas||{}; if(!x.nas) console.error(x);
     if(c.code==='cert'){ trust=c.fingerprint; $('nasCert').hidden=false; $('nasFp').textContent=c.fingerprint;
       $('nasCertText').textContent=c.changed?'전에 연결했던 시놀로지와 인증서가 달라졌어요. 인증서를 새로 바꾼 적이 없다면 연결하지 마세요.':'이 시놀로지는 공인 인증서가 아니라 직접 만든 인증서를 쓰고 있어요. 집 안의 내 시놀로지가 맞으면 계속 연결해도 돼요.'; }
@@ -34,7 +34,7 @@ $('nasLogin').onsubmit=async e=>{
   }
   lock(false);
 };
-$('nasOut').onclick=async()=>{ spaces=null; try{ info=await ask(nas.logout()); }catch(e){ console.error(e); } onInfo?.(info); showLogin(); };
+$('nasOut').onclick=async()=>{ spaces=null; at=null; try{ info=await ask(nas.logout()); }catch(e){ console.error(e); } onInfo?.(info); showLogin(); };
 document.querySelectorAll('.nasClose').forEach(b=>b.onclick=()=>box.close());
 box.onclose=()=>{ turn++; clear(); const d=done; done=null; d?.(null); };
 
@@ -45,16 +45,17 @@ const more=new IntersectionObserver(l=>{ if(l.some(e=>e.isIntersecting)) load();
 async function thumb(b){ const me=turn; try{ const d=await ask(nas.thumb(b.ref)); if(me!==turn) return; const u=URL.createObjectURL(new Blob([d])); urls.push(u); const i=new Image(); i.alt=''; i.src=u; await i.decode(); b.querySelector('span').replaceChildren(i); }catch{} }
 async function start(){
   box.dataset.view='browse'; box.dataset.mode=mode; $('nasWho').textContent=info.account+' · '+info.address.replace(/^https?:\/\//,'');
-  if(mode==='pick'){ $('nasTabs').replaceChildren(); return go('files',[]); }
+  // 저장 폴더는 지난번에 고른 곳에서, 사진 고르기는 지난번에 불러온 곳에서 시작한다
+  if(mode==='pick'){ $('nasTabs').replaceChildren(); const p=(info.dir||'').split('/').filter(Boolean); return go('files',p.map((name,i)=>({id:'/'+p.slice(0,i+1).join('/'),name})),true); }
   clear(); const me=++turn; $('nasPath').replaceChildren(); $('nasMsg').textContent='시놀로지에 연결하는 중이에요'; $('nasTabs').replaceChildren();
   try{ spaces??=await ask(nas.spaces()); }catch(e){ if(me===turn) fail(e); return; }
   if(me!==turn) return; if(!spaces.length){ $('nasMsg').textContent='이 계정으로 볼 수 있는 곳이 없어요. DSM에서 Synology Photos와 File Station 권한을 확인해 주세요.'; return; }
   for(const s of spaces){ const b=document.createElement('button'); b.type='button'; b.textContent=SPACES[s]; b.dataset.space=s; b.onclick=()=>go(s,[]); $('nasTabs').append(b); }
-  go(spaces.includes(space)?space:spaces[0],spaces.includes(space)?trail:[]);
+  const p=at||info.place; p&&spaces.includes(p.space)?go(p.space,p.trail,true):go(spaces[0],[]);
 }
 function fail(e){ if(!e.nas) console.error(e); if(['auth','signed-out','cert'].includes(e.nas?.code)){ spaces=null; return showLogin(e.nas.code==='cert'?'시놀로지의 인증서가 바뀌었어요. 비밀번호를 넣고 다시 연결해 주세요.':e.message); } $('nasMsg').textContent=e.nas?e.message:'목록을 불러오지 못했어요.'; }
-function go(s,t){
-  clear(); turn++; space=s; trail=t; next=0; loading=false;
+function go(s,t,remembered=false){
+  clear(); turn++; space=s; trail=t; back=remembered&&t.length>0; if(mode==='open') at={space:s,trail:t}; next=0; loading=false;
   document.querySelectorAll('#nasTabs button').forEach(b=>{ b.classList.toggle('on',b.dataset.space===s); b.setAttribute('aria-pressed',b.dataset.space===s); });
   const p=$('nasPath'); p.replaceChildren(); [{name:SPACES[s]},...t].forEach((f,i)=>{ const b=document.createElement('button'); b.type='button'; b.textContent=f.name; b.disabled=i===t.length; b.onclick=()=>go(s,t.slice(0,i)); p.append(b); });
   $('nasPick').disabled=!t.length; $('nasNew').hidden=!t.length; $('nasNewName').value=''; load();
@@ -66,10 +67,11 @@ async function load(){
     next=r.next; more.disconnect();
     for(const f of r.folders){ const b=document.createElement('button'); b.type='button'; b.className='f'; b.title=f.name; b.innerHTML='<svg viewBox="0 0 24 24"><path d="M3 6.500A1.500 1.500 0 0 1 4.500 5H9l2 2.500h8.500A1.500 1.500 0 0 1 21 9v8.500a1.500 1.500 0 0 1-1.500 1.500h-15A1.500 1.500 0 0 1 3 17.500z"/></svg>'; const n=document.createElement('b'); n.textContent=f.name; b.append(n); if(f.count!=null) b.append(f.count+'장'); b.onclick=()=>go(space,[...trail,f]); g.append(b); }
     for(const p of r.items){ const b=document.createElement('button'); b.type='button'; b.className='p'; b.ref=p.ref; b.title=p.name+(p.size?' ('+(p.size/1048576).toFixed(1)+'MB)':''); const s=document.createElement('span'), n=document.createElement('b'); n.textContent=p.name; b.append(s,n); if(RAW.test(p.name)){ const r=document.createElement('i'); r.textContent='RAW'; b.append(r); }
-      b.onclick=()=>{ box.close(); openPhoto(p); }; g.append(b); if(p.ref.sm) seen.observe(b); }
+      b.onclick=()=>{ nas.place(space,trail).catch(console.error); box.close(); openPhoto(p); }; g.append(b); if(p.ref.sm) seen.observe(b); }
     $('nasMsg').textContent=g.childElementCount||next!==null?'':mode==='pick'?'안에 다른 폴더가 없어요. 이 폴더에 저장할 수 있어요.':'여기에는 사진이 없어요.';
-    loading=false; if(next!==null){ if(r.items.length) more.observe(g.lastElementChild); else load(); }
-  }catch(e){ if(me===turn){ loading=false; if(off&&!['auth','signed-out'].includes(e.nas?.code)){ next=null; $('nasMsg').textContent='나머지 사진을 불러오지 못했어요. '+e.message; } else fail(e); } }
+    back=false; loading=false; if(next!==null){ if(r.items.length) more.observe(g.lastElementChild); else load(); }
+  }catch(e){ if(me===turn){ loading=false; if(back&&e.nas&&typeof e.nas.code==='number'){ go(space,[]); return; } // 기억한 폴더가 없어졌으면 맨 위에서 시작
+     if(off&&!['auth','signed-out'].includes(e.nas?.code)){ next=null; $('nasMsg').textContent='나머지 사진을 불러오지 못했어요. '+e.message; } else fail(e); } }
 }
 $('nasPick').onclick=()=>{ const d=done, f=trail.at(-1).id; done=null; box.close(); d?.(f); };
 $('nasMake').onclick=async()=>{ const n=$('nasNewName').value.trim(), at=trail; if(!n) return $('nasNewName').focus(); $('nasMake').disabled=true;
