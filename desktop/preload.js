@@ -17,7 +17,7 @@ contextBridge.exposeInMainWorld('photojamPC', {
   },
   // 시놀로지. 모두 {ok} 또는 {error:{code}}를 돌려준다
   nas: {
-    ...Object.fromEntries(['info', 'login', 'logout', 'spaces', 'browse', 'thumb', 'open', 'folders', 'mkdir', 'target', 'place', 'save'].map(k => [k, (...a) => ipcRenderer.invoke('nas-' + k, ...a)])),
+    ...Object.fromEntries(['info', 'login', 'logout', 'spaces', 'browse', 'thumb', 'open', 'folders', 'mkdir', 'target', 'place', 'save', 'folderOf', 'rename', 'move', 'remove', 'recycle'].map(k => [k, (...a) => ipcRenderer.invoke('nas-' + k, ...a)])),
     onProgress: cb => { ipcRenderer.on('nas-progress', (_, got, total) => cb(got, total)); },
   },
 });

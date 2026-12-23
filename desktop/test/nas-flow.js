@@ -34,9 +34,38 @@ async function nasFlow(page, tmp, { host = '127.0.0.1', stored }) {
       await page.reload(); await page.waitForFunction(n => document.getElementById('fileName').textContent === n, name); await places();
       s.dirs.delete('/photo/보정'); await page.click('#save'); await page.click('#dirPick'); await at('모든 폴더'); await page.waitForSelector('#nasGrid .f[title=photo]'); s.dirs.add('/photo/보정'); await page.click('#nasMain .nasClose'); await page.click('#saveCancel'); // 기억한 폴더가 지워졌으면 맨 위에서
     }
+    await tidy(page, s, shot);
     await page.click('#nasBtn'); await page.click('#nasOut'); await page.waitForSelector('#nasAddr'); assert.equal(s.sid, ''); await page.click('#nasLogin .nasClose');
     await page.click('#save'); assert.equal(await page.inputValue('#target'), 'pc'); await page.click('#saveCancel');
     console.log('시놀로지 확인 완료:', want, secret ? '(로그인 저장됨)' : '(로그인 저장 안 함)');
   } finally { nas.close(); }
+}
+// 여러 장 골라 이동, 이름 변경, 삭제
+async function tidy(page, s, shot) {
+  const dir = '/photo/여행 2026/', to = '/photo/보정/', tile = n => page.locator(`#nasGrid .p[title^="${n}"]`), asks = () => page.evaluate(() => document.getElementById('nasAsk').open);
+  const note = t => page.waitForFunction(t => document.getElementById('nasNote').textContent.includes(t), t).catch(async e => { throw new Error(t + ' 대신 ' + await page.textContent('#nasNote') + '\n' + e.message); });
+  const count = n => page.waitForFunction(n => document.getElementById('nasCount').textContent === n, n), names = () => page.evaluate(() => [...document.querySelectorAll('#nasPath button')].map(b => b.textContent).join('/'));
+  await page.click('#nasBtn'); await tile('IMG_0001.jpg').waitFor(); assert.ok(!await page.isVisible('#nasTools'));
+  await page.click('#nasSel'); assert.ok(await page.isDisabled('#nasDelete')); for (const n of ['IMG_0001.jpg', 'IMG_0002.jpg', 'IMG_0003.jpg']) await tile(n).click(); await count('3장 선택'); assert.ok(await page.isDisabled('#nasRename')); await page.waitForTimeout(200); await shot('7-선택');
+  // 이동. 한 장은 같은 이름이 있어 그대로 남는다
+  s.files.set(to + 'IMG_0002.jpg', Buffer.from('원래 있던 파일')); await page.click('#nasMove'); await page.waitForFunction(() => document.querySelectorAll('#nasPath button').length === 3 && !document.getElementById('nasMsg').textContent.startsWith('불러오는')); assert.equal(await names(), '모든 폴더/photo/여행 2026');
+  await page.click('#nasStay'); await count('3장 선택'); assert.equal(await names(), '공유 공간/여행 2026'); // 취소하면 고른 그대로
+  await page.click('#nasMove'); await page.click('#nasPath button:nth-child(2)'); await page.waitForSelector('#nasGrid .f[title=보정]'); await shot('8-옮길 폴더'); await page.click('#nasGrid .f[title=보정]'); await page.waitForFunction(() => document.querySelectorAll('#nasPath button').length === 3); await page.click('#nasPick');
+  await note('3장 중 2장을 /photo/보정 폴더로 옮겼어요'); await note('IMG_0002.jpg: 같은 이름이 이미 있어요'); await shot('9-옮김'); await count('1장 선택'); assert.equal(await tile('IMG_0001.jpg').count(), 0);
+  assert.ok(s.files.has(to + 'IMG_0001.jpg') && !s.files.has(dir + 'IMG_0001.jpg') && s.files.has(dir + 'IMG_0002.jpg')); assert.equal(s.files.get(to + 'IMG_0002.jpg').toString(), '원래 있던 파일');
+  // 이름 변경. 남은 한 장이 골라져 있다
+  await page.click('#nasRename'); assert.equal(await page.inputValue('#askName'), 'IMG_0002'); assert.equal(await page.textContent('#askExt'), '.jpg'); await page.fill('#askName', 'a/b'); await page.click('#askGo'); assert.ok(await asks()); await page.fill('#askName', '바다'); await shot('10-이름'); await page.click('#askGo');
+  await note('이름을 바꿨어요'); await tile('바다.jpg').waitFor(); assert.ok(s.files.has(dir + '바다.jpg') && !s.files.has(dir + 'IMG_0002.jpg'));
+  // 삭제는 두 번 묻고, 어느 쪽에서 취소해도 지우지 않는다
+  await page.click('#nasSel'); await tile('바다.jpg').click(); await tile('IMG_0004.jpg').click(); const before = s.files.size, again = () => page.waitForFunction(() => document.getElementById('askTitle').textContent.startsWith('정말') && document.getElementById('nasAsk').open);
+  await page.click('#nasDelete'); await shot('11-삭제'); await page.click('#askNo'); await page.click('#nasDelete'); await page.click('#askGo'); await again(); assert.ok(await page.isDisabled('#askGo'), '연달아 눌러도 지워지지 않는다'); assert.match(await page.textContent('#askText'), /휴지통이 있어요/); await page.click('#askNo'); await page.waitForTimeout(200);
+  assert.equal(s.files.size, before); assert.ok(!s.log.some(l => l.includes('Delete'))); await count('2장 선택');
+  await page.click('#nasDelete'); await page.click('#askGo'); await again(); await page.waitForTimeout(900); await shot('12-정말 삭제'); await page.click('#askGo'); await note('2장을 삭제했어요'); assert.equal(s.files.size, before - 2); assert.ok(!s.files.has(dir + '바다.jpg') && !s.files.has(dir + 'IMG_0004.jpg'));
+  // 사진 목록이 늦게 따라와도 지운 사진은 다시 보이지 않는다. 모두 선택은 아직 안 보이던 사진까지 고른다
+  await page.click('#nasPath button:first-child'); await page.click('#nasGrid .f[title="여행 2026"]'); await tile('IMG_0005.jpg').waitFor(); assert.equal(await tile('IMG_0004.jpg').count(), 0);
+  await page.click('#nasSel'); await page.click('#nasAll'); const left = [...s.files.keys()].filter(f => f.startsWith(dir)).length; await count(left + '장 선택'); await page.click('#nasAll'); await count('사진을 골라 주세요'); await page.click('#nasSel');
+  // 모든 폴더에서도 같다
+  await page.click('#nasTabs [data-space=files]'); await page.click('#nasGrid .f[title=photo]'); await page.click('#nasGrid .f[title=보정]'); await tile('IMG_0001.jpg').waitFor(); await page.click('#nasSel'); await tile('IMG_0001.jpg').click(); await page.click('#nasRename'); await page.fill('#askName', 'IMG_0003'); await page.click('#askGo'); await note('같은 이름이 이미 있어요');
+  await page.click('#nasRename'); await page.fill('#askName', '산'); await page.press('#askName', 'Enter'); await tile('산.jpg').waitFor(); assert.ok(s.files.has(to + '산.jpg')); await page.click('#nasMain .nasClose');
 }
 module.exports = { nasFlow };

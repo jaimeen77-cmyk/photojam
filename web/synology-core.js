@@ -139,7 +139,7 @@ class Nas {
     }
     const l = (await this.call(ns + '.Browse.Item', 1, 'list', { ...where, offset, limit, additional: ['thumbnail'] })).list || [];
     const items = l.filter(i => i.type !== 'video').map(i => { const t = i.additional?.thumbnail || {}, shared = team || i.owner_user_id === 0;
-      return { name: i.filename, size: i.filesize, time: i.time, ref: { ns: shared ? 'SYNO.FotoTeam' : 'SYNO.Foto', id: t.unit_id ?? i.id, key: t.cache_key || '', sm: t.sm !== 'broken' && !!t.cache_key } }; });
+      return { name: i.filename, size: i.filesize, time: i.time, ref: { ns: shared ? 'SYNO.FotoTeam' : 'SYNO.Foto', id: t.unit_id ?? i.id, key: t.cache_key || '', sm: t.sm !== 'broken' && !!t.cache_key, dir: i.folder_id } }; });
     return { folders, items, next: l.length === limit ? offset + limit : null };
   }
   async files(dir, offset, limit) {
@@ -186,8 +186,72 @@ class Nas {
       return Nas.json(await this.send('POST', path + '?' + route, { headers: { 'Content-Type': 'multipart/form-data; boundary=' + b }, body: [utf8(head), data, utf8(`\r\n--${b}--\r\n`)], idle: 180000 }));
     });
   }
+
+  /* 정리: 이동, 이름 변경, 삭제. 원본을 건드리므로 공식 File Station API로만 하고, 고른 사진과 같은 파일인지 확인한 뒤에 한다 */
+  async stat(path) {
+    let f; try { f = (await this.call('SYNO.FileStation.List', 2, 'getinfo', { path: [path], additional: ['size'] })).files?.[0]; } catch (e) { if (e.api && e.code === 408) return null; throw e; }
+    if (f?.code && f.code !== 408) throw new NasError(f.code, { api: true });
+    return !f || f.code || !(f.isdir || typeof f.additional?.size === 'number') ? null : { dir: !!f.isdir, size: f.additional?.size };
+  }
+  // Synology Photos의 사진은 공유 공간이면 /photo, 개인 공간이면 /home/Photos 아래에 있다
+  async folderOf(item) {
+    const r = item.ref; if (r.path) return parent(r.path);
+    const ns = space(r), f = r.dir == null ? null : (await this.call(ns + '.Browse.Folder', 1, 'get', { id: +r.dir })).folder?.name;
+    if (typeof f !== 'string' || f[0] !== '/') throw new NasError('no-path');
+    return ROOT[ns] + f.replace(/\/+$/, '');
+  }
+  async locate(item) {
+    const path = item.ref.path ? String(item.ref.path) : await this.folderOf(item) + '/' + item.name, f = await this.stat(path);
+    if (!f && item.ref.path) throw new NasError(408);
+    if (!f || f.dir || !(item.size >= 0) || f.size !== item.size) throw new NasError(item.ref.path ? 'changed' : 'no-path');
+    return path;
+  }
+  async rename(item, name) {
+    name = String(name); const old = item.name, dot = old.lastIndexOf('.');
+    if (!goodName(name) || (dot > 0 && !(name.endsWith(old.slice(dot)) && name.length > old.length - dot))) throw new NasError('bad-name');
+    const path = await this.locate(item), to = parent(path) + '/' + name, done = { name, ref: item.ref.path ? { ...item.ref, path: to } : item.ref };
+    if (to === path) return done;
+    if (await this.stat(to)) throw new NasError(414);
+    await this.call('SYNO.FileStation.Rename', 2, 'rename', { path: [path], name: [name] }).catch(inner);
+    if ((await this.stat(to))?.size !== item.size) throw new NasError(1200);
+    return done;
+  }
+  // overwrite를 보내지 않으므로 확인한 뒤에 같은 이름이 생겨도 NAS가 거절한다
+  async move(item, dir) {
+    dir = String(dir); const path = await this.locate(item), to = dir + '/' + path.split('/').pop();
+    if (to === path) throw new NasError('same-dir');
+    if (await this.stat(to)) throw new NasError(414);
+    await this.task('SYNO.FileStation.CopyMove', 3, { path: [path], dest_folder_path: dir, remove_src: true });
+    if ((await this.stat(to))?.size !== item.size || await this.stat(path)) throw new NasError(1001);
+    return { dir };
+  }
+  async remove(item) {
+    const path = await this.locate(item);
+    await this.task('SYNO.FileStation.Delete', 2, { path: [path], recursive: false });
+    if (await this.stat(path)) throw new NasError(900);
+    return true;
+  }
+  // NAS가 뒤에서 하는 일을 끝날 때까지 기다린다. 됐는지는 부른 쪽에서 파일을 보고 확인한다
+  async task(api, max, params) {
+    const { taskid } = await this.call(api, max, 'start', params).catch(inner), end = Date.now() + 600000;
+    for (let wait = 100; ; wait = Math.min(wait * 1.5, 1500)) {
+      let s; try { s = await this.call(api, max, 'status', { taskid }); } catch (e) { if (e.api && e.code === 599) return; inner(e); } // 599: 이미 끝나 목록에서 빠진 작업
+      if (s.finished) return; if (Date.now() > end) throw new NasError('timeout');
+      await new Promise(ok => setTimeout(ok, wait));
+    }
+  }
+  // 고른 사진이 있는 공유 폴더마다 휴지통이 보이는지. 휴지통을 관리자만 볼 수 있게 해 두면 있어도 안 보인다
+  async recycle(items) {
+    const shares = new Set(items.map(i => i.ref.path ? '/' + String(i.ref.path).split('/')[1] : i.ref.ns === 'SYNO.FotoTeam' ? '/photo' : '/home'));
+    for (const s of shares) { let ok = false; for (const p of s === '/home' ? ['/home', '/homes'] : [s]) try { ok ||= !!(await this.stat(p + '/#recycle'))?.dir; } catch (e) { if (!e.api) throw e; } if (!ok) return false; }
+    return true;
+  }
 }
 const space = ref => { if (ref.ns !== 'SYNO.Foto' && ref.ns !== 'SYNO.FotoTeam') throw new NasError('denied'); return ref.ns; };
+const ROOT = { 'SYNO.Foto': '/home/Photos', 'SYNO.FotoTeam': '/photo' }, parent = p => String(p).slice(0, String(p).lastIndexOf('/'));
+const goodName = n => !!n.trim() && !/[<>:"/\\|?*\u0000-\u001f]|^[.\s]|[.\s]$/.test(n) && utf8(n).length <= 255;
+// 1200, 1000번대는 안에 든 번호가 진짜 이유다. 1003은 같은 이름이 있다는 뜻이다
+const inner = e => { const c = e.api && (e.sub?.[0]?.code || e.code); throw c ? new NasError(c === 1003 ? 414 : c, { api: true }) : e; };
 const PHOTO = /\.(jpe?g|png|webp|avif|bmp|gif|arw|rw2|dng|cr2|cr3|crw|nef|nrw|sr2|srf|raf|orf|pef|srw|x3f|3fr|iiq|rwl|erf|mrw)$/i;
 
 // 화면이 부르는 기능 전부. 오류의 종류가 화면까지 전해지도록 던지지 않고 {ok} 또는 {error:{code}}로 돌려준다.
@@ -229,6 +293,11 @@ function nasService(env) {
     },
     folders: async dir => (await (await get()).files(dir, 0, 0)).folders,
     mkdir: async (parent, name) => (await get()).mkdir(parent, name),
+    folderOf: async item => (await get()).folderOf(item),
+    rename: async (item, name) => (await get()).rename(item, name),
+    move: async (item, dir) => (await get()).move(item, dir),
+    remove: async item => (await get()).remove(item),
+    recycle: async items => (await get()).recycle(items),
     target(target, dir) { set({ target: target === 'nas' ? 'nas' : 'pc', ...(dir && { dir: String(dir) }) }); return info(); },
     // 마지막으로 사진을 불러온 곳. 저장하는 폴더(dir)와 따로 기억한다
     place(space, trail) { set({ place: { space: String(space), trail: trail.map(f => ({ id: f.id, name: String(f.name) })) } }); return info(); },
