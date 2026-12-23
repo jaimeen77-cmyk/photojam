@@ -1,5 +1,5 @@
 // 지우개와 AI 노이즈 제거 확인. engine: 지우고 되돌린 픽셀과 실제 모델의 노이즈 제거. pc, phone: 화면에서 칠하고, 취소하고, 다시 연다.
-const assert = require('node:assert/strict');
+const assert = require('node:assert/strict'), fold = require('./fold.js');
 
 async function engine(page) {
   const r = await page.evaluate(async () => {
@@ -35,12 +35,12 @@ async function pc(page) {
   await page.keyboard.press('e'); assert.equal(await page.getAttribute('#eraseBtn', 'aria-pressed'), 'true'); await stroke(page); assert.equal(await page.isEnabled('#eraseUndo'), true); await calm(page);
   await page.click('#eraseUndo'); assert.equal(await page.isEnabled('#eraseUndo'), false); await page.click('#undo'); assert.equal(await page.isEnabled('#eraseUndo'), true); await calm(page);
   await page.keyboard.press('r'); assert.equal(await page.getAttribute('#eraseBtn', 'aria-pressed'), 'false', '자르기를 켜면 지우개가 꺼진다'); await page.keyboard.press('r'); assert.equal(await page.getAttribute('#tabs [data-t=edit]', 'aria-pressed'), 'true', '다시 누르면 보정 탭으로');
-  await page.click('#aiGo'); assert.ok(await page.isVisible('#aiStop')); await page.waitForTimeout(500); await page.click('#aiStop'); await page.waitForFunction(() => document.getElementById('aiN').value === '0' && !document.getElementById('aiGo').hidden, null, { timeout: 20000 });
+  await page.click('#aiGo'); assert.ok(await page.isVisible('#aiStop')); await page.waitForTimeout(500); await page.click('#aiStop'); await page.waitForFunction(() => document.getElementById('aiN').value === '0' && !document.getElementById('aiGo').checked, null, { timeout: 20000 });
   await page.click('#resetAll'); await page.keyboard.press('e'); assert.equal(await page.isEnabled('#eraseUndo'), false); await page.keyboard.press('Escape');
   await page.click('#licBtn'); await page.waitForFunction(() => /NAFNet/.test(document.getElementById('licText').textContent)); await page.click('#licBox .main');
 }
 async function phone(page) {
   await page.tap('#tabs [data-t=erase]'); assert.ok(await page.isVisible('#eraseSize')); await stroke(page); assert.equal(await page.isEnabled('#eraseUndo'), true); await calm(page); await page.tap('#eraseClear');
-  await page.tap('#tabs [data-t=edit]'); await page.tap('#secs [data-sec=detail]'); assert.ok(await page.isVisible('#aiGo')); await page.tap('#secs [data-sec=light]'); assert.equal(await page.evaluate(() => document.body.classList.contains('erasing')), false);
+  await fold.only(page, 'detail'); assert.ok(await page.isVisible('#aiGo')); await fold.only(page, 'basic'); assert.equal(await page.evaluate(() => document.body.classList.contains('erasing')), false);
 }
 module.exports = { engine, pc, phone };

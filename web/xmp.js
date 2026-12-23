@@ -11,7 +11,7 @@ const SAME=[['Exposure2012','exp'],['Contrast2012','con'],['Highlights2012','hi'
   ['SplitToningShadowHue','g0h'],['SplitToningShadowSaturation','g0s'],['ColorGradeShadowLum','g0l'],['ColorGradeMidtoneHue','g1h'],['ColorGradeMidtoneSat','g1s'],['ColorGradeMidtoneLum','g1l'],['SplitToningHighlightHue','g2h'],['SplitToningHighlightSaturation','g2s'],['ColorGradeHighlightLum','g2l'],
   ['ColorGradeGlobalHue','g3h'],['ColorGradeGlobalSat','g3s'],['ColorGradeGlobalLum','g3l'],['SplitToningBalance','gbal'],['ColorGradeBlending','gbl'],
   ['ShadowTint','cst'],['RedHue','c0h'],['RedSaturation','c0s'],['GreenHue','c1h'],['GreenSaturation','c1s'],['BlueHue','c2h'],['BlueSaturation','c2s'],
-  ['GrainAmount','grain'],['GrainSize','gsz'],['GrainFrequency','gfr'],['PostCropVignetteAmount','vig'],['PostCropVignetteMidpoint','vmid'],['PostCropVignetteFeather','vfe'],['PostCropVignetteRoundness','vrnd'],
+  ['GrainAmount','grain'],['GrainSize','gsz'],['GrainFrequency','gfr'],['PostCropVignetteAmount','vig'],['PostCropVignetteMidpoint','vmid'],['PostCropVignetteFeather','vfe'],['PostCropVignetteRoundness','vrnd'],['PostCropVignetteHighlightContrast','vhl'],['CurveRefineSaturation','crs'],
   ['LensProfileEnable','lens'],['AutoLateralCA','ca'],['LensManualDistortionAmount','dist'],['VignetteAmount','lvig']];
 // 마스크 안의 보정. 라이트룸은 -1~1로 적고 노출만 4로 나눠 적는다
 const LOCAL=[['LocalExposure2012','exp',4],['LocalContrast2012','con'],['LocalHighlights2012','hi'],['LocalShadows2012','sh'],['LocalWhites2012','wh'],['LocalBlacks2012','bl'],['LocalTemperature','temp'],['LocalTint','tint'],['LocalHue','hue'],['LocalSaturation','sat'],['LocalClarity2012','cla'],['LocalSharpness','shp'],['LocalTexture','tex'],['LocalDehaze','dhz']];
@@ -74,7 +74,7 @@ self.PhotoXmp=async(text,file='')=>{
   const flat=p=>!p||p.length<2||p.length===2&&p[0][0]===0&&p[0][1]===0&&p[1][0]===255&&p[1][1]===255, T=kid(d,'ToneCurvePV2012')?'ToneCurvePV2012':'ToneCurve', C={m:curve(T),r:curve(T+'Red'),g:curve(T+'Green'),b:curve(T+'Blue')};
   if(Object.values(C).some(Boolean)){ const c=Object.fromEntries(Object.entries(C).filter(([,p])=>!flat(p))); v.curve=Object.keys(c).length?c:null; }
   // 흑백
-  if(yes('ConvertToGrayscale')){ v.sat=-100; if(COLORS.some(c=>num(d,'GrayMixer'+c))) note.add('흑백 색상 혼합'); }
+  if(yes('ConvertToGrayscale')){ v.bw=1; COLORS.forEach((c,i)=>{ const n=num(d,'GrayMixer'+c); if(n!==null) v['lu'+i]=n; }); if(COLORS.some(c=>num(d,'GrayMixer'+c))) note.add('흑백 색상 혼합(비슷하게 바꿨어요)'); } else if(get(d,'ConvertToGrayscale')) v.bw=0;
   // 프로필
   const look=kid(d,'Look'), L=look&&(kid(look,'Description',RDF)||look), profile=L?get(L,'Name')||'':'', cam=get(d,'CameraProfile');
   if(!BASIC.test(profile)) note.add('‘'+profile+'’ 프로필의 색(라이트룸 안에만 있어요)'); if(cam) v.cam=/^Adobe (?!Standard)|^Embedded$/.test(cam)?'':cam; // 이 카메라에 없는 프로필이면 프로필 칸에서 알려 준다

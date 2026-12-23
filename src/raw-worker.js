@@ -33,7 +33,7 @@ function cropTo(px, w, h, c, flip, aw, ah) {
   for (let r = 0; r < ch; r++) { const s = ((y + r) * w + x) * 3; out.set(px.subarray(s, s + cw * 3), r * cw * 3); }
   return { px: out, w: cw, h: ch };
 }
-self.onmessage = async ({ data: { wasm, file, half } }) => {
+self.onmessage = async ({ data: { wasm, file, half, fine } }) => {
   let raw;
   try {
     ready ??= LibRaw.initialize(wasm);
@@ -48,6 +48,7 @@ self.onmessage = async ({ data: { wasm, file, half } }) => {
     // 카메라의 색 그대로 받고, sRGB로 바꾸는 일은 엔진이 한다. 그래야 카메라 프로필이 진한 색까지 쓸 수 있다
     const rgb=raw.getColors()===3; raw.setUseCameraWb(1); raw.setOutputColor(rgb?0:1); raw.setOutputBps(16);
     raw.setGamma(0, 1 / 2.4); raw.setGamma(1, 12.92); raw.setNoAutoBright(1); raw.setHalfSize(half ? 1 : 0);
+    if (fine && !half) raw.setDemosaic(11); // DHT: 기본(AHD)보다 가는 선과 무늬를 잘 살린다
     raw.dcrawProcess();
     const m = raw.dcrawMakeMemImage();
     if (m.bits !== 16 || (m.colors !== 3 && m.colors !== 1)) throw new Error("format");

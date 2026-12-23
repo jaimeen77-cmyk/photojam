@@ -1,7 +1,7 @@
 // 사진을 재서 정하는 값들: 자동 보정, 자동 색온도, 색수차
 {
 const lin=v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4, clamp=(a,b,v)=>Math.max(a,Math.min(b,v));
-const TONE={exp:0,con:0,hi:0,sh:0,wh:0,bl:0,vib:0,sat:0,cla:0,vig:0,grain:0,glow:0,shp:0,nl:0,nc:0,masks:[]};
+const TONE={...PhotoEngine.FXOFF,exp:0,con:0,hi:0,sh:0,wh:0,bl:0,vib:0,sat:0,cla:0,vig:0,grain:0,glow:0,shp:0,nl:0,nc:0,masks:[]};
 function small(E,P,edge){ const o=E.outSize(P), f=edge/Math.max(o.w,o.h), w=Math.max(1,Math.round(o.w*f)), h=Math.max(1,Math.round(o.h*f)); return {d:E.read(P,w,h),w,h}; }
 // 밝기 분포와 채도. 가운데를 조금 더 중요하게 본다
 function measure(E,P){
