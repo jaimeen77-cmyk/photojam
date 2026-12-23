@@ -72,7 +72,7 @@ async function run(){ if(running||!on||stopped) return; running=true; const me=e
       while(ahead.length<3&&queue.length){ const p=queue.shift(); ahead.push([p,look(p).then(img=>({img}),e=>({e}))]); } // 다음 사진을 미리 받아 둔다
       if(!ahead.length) break; const [p,j]=ahead.shift(), {img,e}=await j; if(!live()){ img?.close?.(); break; }
       if(e){ if(fatal(e)){ note='연결이 끊겨 멈췄어요.'; stopped=true; break; } bad++; }
-      else { const f=await study(p,img); img.close?.(); if(!live()) break; await keep(f); if(++since%300===0) await tidy(); }
+      else { const f=await study(p,img); img.close?.(); if(!live()) break; await keep(f); if(++since>=Math.max(300,recs.size/5)){ since=0; await tidy(); } }
       todo=todo.filter(x=>x!==p); later(); }
     if(live()) await tidy(); }
   catch(e){ console.error(e); if(me===era){ note='얼굴을 찾다가 멈췄어요.'; stopped=true; } }
@@ -84,11 +84,13 @@ const make=(tag,cls,text)=>{ const e=document.createElement(tag); if(cls) e.clas
 const btn=(text,go,cls)=>{ const b=make('button',cls,text); b.onclick=go; return b; }, count=n=>n.toLocaleString()+'장';
 const urls=new Map(); async function crop(i,k,n){ const id=k+'|'+n; let u=urls.get(id); if(!u){ const b=await ask((await open()).transaction('crop').objectStore('crop').get(id)); if(!b) return; u=urls.get(id)||URL.createObjectURL(b); urls.set(id,u); } i.src=u; }
 const label=p=>p.name||'이름 없음', shown=()=>[...people.values()].filter(p=>p.n&&!p.hide&&(all||p.name||p.photos.size>1||picked.has(p.id))).sort((a,b)=>b.photos.size-a.photos.size||a.id-b.id);
-let drawT=0; const later=()=>{ drawT||=setTimeout(draw,1000); };
+let drawT=0, held=false, line=null; const later=()=>{ drawT||=setTimeout(()=>{ drawT=0; held?later():draw(); },1000); }; // 누르는 동안에는 단추를 갈아 끼우지 않는다
+box?.addEventListener('pointerdown',()=>{ held=true; }); for(const e of ['pointerup','pointercancel']) addEventListener(e,()=>{ held=false; },true);
 function face(p,go){ const b=btn('',go,'who'), i=new Image(), n=make('span','',label(p)); i.alt=''; if(p.best) crop(i,p.best.k,p.best.i).catch(console.error); b.title=label(p)+' '+count(p.photos.size); b.setAttribute('aria-label',b.title); b.dataset.id=p.id; b.append(i,n); return b; }
 function draw(){ clearTimeout(drawT); drawT=0; if(!box) return; const f=box.contains(document.activeElement)?document.activeElement.dataset.id:null, top=box.querySelector('.whos')?.scrollLeft||0, out=[make('h3','','사람')];
   if(!on&&!recs.size){ out.push(make('p','','사진에서 얼굴을 찾아 같은 사람끼리 묶어요. 이 기기 안에서만 계산하고, 사진과 얼굴 데이터는 밖으로 보내지 않아요.'),btn('얼굴 찾기 시작',start,'go')); if(note) out.push(make('p','',note)); return box.replaceChildren(...out); }
-  const l=shown(), row=make('div','whos'+(all?' all':'')); for(const p of l){ const b=face(p,()=>{ picked.has(p.id)?picked.delete(p.id):picked.add(p.id); draw(); changed(); }); b.setAttribute('aria-pressed',picked.has(p.id)); row.append(b); }
+  const l=shown(), sign=JSON.stringify([era,all,l.map(p=>[p.id,p.name,p.best?.k,p.best?.i,picked.has(p.id)])]), old=line?.sign===sign?line.row:null, row=old||make('div','whos'+(all?' all':'')); line={sign,row}; // 바뀐 것이 없으면 그림을 다시 불러오지 않는다
+  if(old) l.forEach((p,i)=>{ const b=row.children[i]; b.title=label(p)+' '+count(p.photos.size); b.setAttribute('aria-label',b.title); }); else for(const p of l){ const b=face(p,()=>{ picked.has(p.id)?picked.delete(p.id):picked.add(p.id); draw(); changed(); }); b.setAttribute('aria-pressed',picked.has(p.id)); row.append(b); }
   if(l.length) out.push(row); else if(!todo.length) out.push(make('p','','아직 찾은 사람이 없어요.'));
   const bar=make('div','whobar'); if(picked.size===1) bar.append(btn('이름, 얼굴 고치기',()=>edit([...picked][0])));
   if(picked.size>1) bar.append(btn('같은 사람으로 합치기',joinPicked)); if(picked.size) bar.append(btn('선택 풀기',()=>{ picked.clear(); draw(); changed(); }));

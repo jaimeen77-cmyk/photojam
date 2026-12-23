@@ -41,7 +41,7 @@ async function preview(file, big) {
       } catch (e) { if (e.message !== 'range') throw e; }
     }
     // 너무 작은 것(160px, big이면 640px)보다는 크고, 그중 가장 작은 것
-    jpegs.sort((a, b) => a[1] - b[1]); const pick = jpegs.find(j => j[1] > (big ? 150000 : 30000)) || jpegs.at(-1); if (!pick) return null;
+    jpegs.sort((a, b) => a[1] - b[1]); const pick = jpegs.find(j => j[1] > (big ? 60000 : 30000)) || jpegs.at(-1); if (!pick) return null;
     const data = await read(...pick); return data[0] === 0xff && data[1] === 0xd8 ? { data, turn } : null;
   } finally { await f.close(); }
 }
