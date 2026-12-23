@@ -657,6 +657,7 @@ self.PhotoEngine = class {
   // 그리기 전에 한 번: 색수차를 재고, 효과에 쓸 흐린 그림들을 만든다
   prepare(P) {
     if(P.ca&&!this.fringe) this.fringe=this.lens?.r?{r:this.lens.r,b:this.lens.b}:self.PhotoFringe?.(this,P)||{r:ONE,b:ONE};
+    if(P.ml>0||P.sra>0) this.lights(); // 그릴 곳을 정한 뒤에 원본을 읽으면 그릴 곳이 풀린다
     this.masks.build(P.masks); if(!PhotoEngine.needsSoft(P)) return;
     const gl=this.gl, S=320, f=this.frame(P), k=S/Math.max(f.w,f.h), w=Math.max(8,Math.round(f.w*k)), h=Math.max(8,Math.round(f.h*k)), F=this.half;
     if(!this.blur){ const p=this.blur=this.program(VERT,BLUR); gl.useProgram(p); gl.uniform1i(gl.getUniformLocation(p,'uT'),6); this.bl=Object.fromEntries(['uD','uS','uMode','uPick'].map(n=>[n,gl.getUniformLocation(p,n)])); this.gfb=gl.createFramebuffer(); }

@@ -15,6 +15,7 @@ async function engine(page) {
     const FX = { glow0: { glow: 60, gls: 0 }, glow1: { glow: 60, gls: 1 }, glow2: { glow: 60, gls: 2 }, glow3: { glow: 60, gls: 3 }, glow4: { glow: 60, gls: 4 }, ss: { ss: 60 }, sra: { sra: 60 }, tw: { tw: 60 }, fog: { atm: 60, att: 0 }, layer: { atm: 60, att: 1 }, mist: { atm: 60, att: 2 }, haze: { atm: 60, att: 3 }, ml: { ml: 60 }, my: { my: 60 }, soft: { lga: 60, lgt: 0 }, lum: { lga: 60, lgt: 1 }, orton: { lga: 60, lgt: 2 }, sorton: { lga: 60, lgt: 3 } };
     out.fx = {}; out.save = {};
     for (const k in FX) { const P = Z(FX[k]); out.fx[k] = diff(base, read(P)); const T = { ...P, angle: 4, crop: { x: .05, y: .1, w: .8, h: .8 } }, s = await E.render(T), w = s.canvas.width, h = s.canvas.height; out.save[k] = diff(s.canvas.getContext('2d').getImageData(0, 0, w, h).data, E.read(T, w, h)); }
+    E.setImage(c); const first = read(Z({ ml: 60 })); out.first = diff(first, read(Z({ ml: 60 })));
     const L = E.lights(); out.stars = L.stars.length; out.sun = L.sun;
     const bw = at(read(Z({ bw: 1 })), 220, 40); out.bw = Math.max(...bw) - Math.min(...bw); out.crs = 0;
     // 포인트 색상은 고른 색만 바꾼다
@@ -27,7 +28,7 @@ async function engine(page) {
   });
   console.log('효과:', JSON.stringify(r));
   for (const k in r.fx) { assert.ok(r.fx[k] > .15, k + ' 효과가 보인다 ' + r.fx[k]); assert.ok(r.save[k] < .3, k + ' 저장한 사진이 화면과 같다 ' + r.save[k]); }
-  assert.ok(r.stars >= 5, '불빛 ' + r.stars); assert.ok(Math.abs(r.sun[0] - .7) < .06 && Math.abs(r.sun[1] - .15) < .08, '해 ' + r.sun); assert.ok(r.bw <= 1, '흑백');
+  assert.equal(r.first, 0, '불빛을 찾는 첫 그림도 같다'); assert.ok(r.stars >= 5, '불빛 ' + r.stars); assert.ok(Math.abs(r.sun[0] - .7) < .06 && Math.abs(r.sun[1] - .15) < .08, '해 ' + r.sun); assert.ok(r.bw <= 1, '흑백');
   const d = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i]))); assert.ok(d(r.point[0], r.point[1]) > 20 && d(r.point[2], r.point[3]) <= 1, '포인트 색상 ' + JSON.stringify(r.point));
   assert.ok(r.ai[1] > r.ai[0] * 1.15 && r.ai[2] === 0, 'AI 선명 ' + r.ai); assert.ok(r.big[0] === 320 && r.big[1] === 240 && r.big[2] < 4, '슈퍼 해상도 ' + r.big); assert.equal(r.gl, 0, 'WebGL 오류가 없다');
 }
