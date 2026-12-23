@@ -180,9 +180,10 @@ function select(p,keep){ sel=p.key; if(!keep){ picks.clear(); picks.add(sel); fr
   panel.show(p); grid.draw(); if(narrow.matches) requestAnimationFrame(()=>grid.reveal(where(sel))); }
 function unselect(){ body.classList.add('infoOff'); body.classList.remove('picked'); grid.draw(); }
 $('infoClose').onclick=unselect;
-// 화살표로 빨리 넘길 때는 멈춘 사진만 받는다
-function step(d){ const i=where(), p=list[i+d]; if(i<0||!p) return i>=0; opened(p.key); clearTimeout(openT); openT=setTimeout(()=>start(p),250); return true; }
-function opened(k){ if(cur===(k||null)) return; cur=k||null; if(cur){ sel=cur; many=false; picks.clear(); picks.add(sel); from=sel; count(); } body.classList.toggle('filmOn',where()>=0); film.reveal(where()); grid.draw(); panel.show(chosen()); }
+// 화살표로 빨리 넘길 때는 멈춘 사진만 받는다. 미리 열어 둔 사진은 바로 연다
+function step(d){ const i=where(), p=list[i+d]; if(i<0||!p) return i>=0; opened(p.key); clearTimeout(openT); if(app.ready(p)) start(p); else openT=setTimeout(()=>start(p),250); return true; }
+let way=1; // 바로 앞 사진으로 갔으면 -1. 미리 열 사진을 그쪽에서 고른다
+function opened(k){ if(cur===(k||null)) return; const was=where(); cur=k||null; way=was>0&&where()===was-1?-1:1; if(cur){ sel=cur; many=false; picks.clear(); picks.add(sel); from=sel; count(); } body.classList.toggle('filmOn',where()>=0); film.reveal(where()); grid.draw(); panel.show(chosen()); }
 // 목록에서 화살표로 옮기고(Shift와 함께면 범위를 넓히고), Ctrl+A로 모두 고르고, Esc로 하나만 남기고, Enter로 보정하고, 0~5로 별을 매긴다
 addEventListener('keydown',e=>{ if(!body.classList.contains('gridOn')||document.querySelector('dialog[open]')||e.altKey||/^(INPUT|SELECT)$/.test(e.target.tagName)) return;
   if(e.ctrlKey||e.metaKey){ if(e.key.toLowerCase()==='a'&&!e.shiftKey){ e.preventDefault(); everything(); } return; }
@@ -226,7 +227,7 @@ function wake(w){ if(!works().length) return empty(); setup(); if(!used().length
 // 시놀로지에 연결했거나 끊었을 때
 function linked(i){ roots.nas=i.ready?i.works:[]; if(!i.ready){ for(const b of [...books.values()]) if(!b.onPc){ b.turn++; books.delete(b.key); } if(!pcOn) root=here=''; } wake(i.ready&&i.work?{onPc:false,...i.work}:null); }
 $('info').hidden=false; setSide(side); empty();
-return { info:linked, show, step, opened, closeTree:()=>closeTree()||body.classList.contains('gridOn')&&onlyOne(), picked, // closeTree: 휴대폰의 뒤로 가기
+return { info:linked, show, step, opened, next(n){ const i=where(); return i<0?[]:Array.from({length:n},(_,k)=>list[i+way*(k+1)]).filter(Boolean); }, closeTree:()=>closeTree()||body.classList.contains('gridOn')&&onlyOne(), picked, // closeTree: 휴대폰의 뒤로 가기
   onTarget:f=>{ target=f; },
   // 다른 파일이 검색 조건을 더하는 곳 (photo-search.js의 FACETS 참고). f: {id,name,el,on(),test(사진),text(),clear()}
   addFilter:f=>search.add(f), filterChanged:()=>refresh(), photos:()=>[...all], thumb:thumbOf,

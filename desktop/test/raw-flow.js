@@ -87,4 +87,22 @@ async function phone(page) {
   await page.setInputFiles('#camFile', a1.map((b, i) => file(i + '.dcp', b))); await page.waitForFunction(() => /프로필 4개를 넣었어요/.test(document.getElementById('msg').textContent)); const shot = process.env.PHOTOJAM_SHOTS; await jpeg(page, 'Standard', shot && path.join(shot, 'jpg-프로필-폰.png'));
   n.stop(); console.log('휴대폰에서 RAW 오가기 확인 완료');
 }
-module.exports = { dng, pc, phone };
+// 다음 사진 미리 열기: 원본을 치워도 다음 두 장이 열리면 메모리에 있던 것이다
+async function ahead(page, app, tmp) {
+  const dir = path.join(tmp, '미리 열기'), jpg = fs.readFileSync(path.join(__dirname, '../../web/sample.jpg')), names = ['1.jpg', '2.jpg', '3.dng', '4.dng', '5.jpg', '6.jpg']; fs.mkdirSync(dir);
+  for (const f of names) fs.writeFileSync(path.join(dir, f), f.endsWith('dng') ? dng(640, 426, +f[0]) : jpg);
+  const hide = (...l) => l.forEach(f => fs.renameSync(path.join(dir, f), path.join(dir, f + '.bak'))), back = (...l) => l.forEach(f => fs.renameSync(path.join(dir, f + '.bak'), path.join(dir, f)));
+  await page.evaluate(() => { const f = self.createImageBitmap; self.made = 0; self.createImageBitmap = async (...a) => { const b = await f(...a); if (a.length === 1) self.made++; return b; }; self.plain = f; }); // 작은 그림은 크기를 함께 넘기므로 세지 않는다
+  const made = async v => { await page.waitForFunction(v => self.made >= v, v, { timeout: 60000 }); await page.waitForTimeout(100); assert.equal(await page.evaluate(() => self.made), v, 'JPEG를 푼 횟수'); };
+  await app.evaluate(({ dialog }, d) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [d] }); }, dir);
+  if (!await page.isVisible('#addPc')) await page.click('#libBtn'); await page.click('#addPc'); await page.waitForFunction(() => document.getElementById('gridInfo').textContent.includes('6장')); const sort = await page.inputValue('#gridSort'); await page.selectOption('#gridSort', 'name');
+  const n = counter(page), key = async (k, f) => { await page.keyboard.press(k); await shown(page, f); }, until = async v => { for (let i = 0; n.n < v && i < 300; i++) await page.waitForTimeout(100); await page.waitForTimeout(1500); assert.equal(n.n, v, '현상한 횟수'); };
+  await page.dblclick(`#grid button[title*="/1.jpg"]`); await shown(page, '1.jpg'); await page.click('#fileName'); await until(1); await made(2); // 2.jpg와 3.dng를 열어 둔다
+  hide('2.jpg', '3.dng'); await key('ArrowRight', '2.jpg'); await until(2); await made(2); await key('ArrowRight', '3.dng'); assert.equal(n.n, 2, '미리 현상한 것을 쓴다'); await made(3); back('2.jpg', '3.dng');
+  await key('ArrowRight', '4.dng'); await made(4); // 5.jpg, 6.jpg
+  // 앞으로 돌아가면 앞쪽 사진을 연다. 멀리 있는 사진을 골라도 그 사진이 열린다
+  await key('ArrowLeft', '3.dng'); await made(6); hide('1.jpg', '2.jpg'); await key('ArrowLeft', '2.jpg'); await key('ArrowLeft', '1.jpg'); await made(6); back('1.jpg', '2.jpg');
+  await page.click('#film button[title*="/6.jpg"]'); await shown(page, '6.jpg'); await made(7); assert.equal(n.n, 2);
+  await page.evaluate(() => { self.createImageBitmap = self.plain; }); await page.click('#libBtn'); await page.selectOption('#gridSort', sort); n.stop(); console.log('다음 사진 미리 열기 확인 완료');
+}
+module.exports = { dng, pc, phone, ahead };

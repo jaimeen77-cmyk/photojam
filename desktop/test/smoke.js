@@ -36,7 +36,7 @@ const { nasFlow } = require('./nas-flow.js'), { pcLibrary } = require('./library
     await page.click('#saveCancel');
     await nasFlow(page, tmp, { library: () => pcLibrary(page, app, tmp), stored: async () => { // 설정 파일에 비밀번호가 그대로 있으면 안 된다
       const text = fs.readFileSync(path.join(await app.evaluate(({ app }) => app.getPath('userData')), 'settings.json'), 'utf8'); return { text, must: process.platform === 'win32', secret: JSON.parse(text).nas.secret }; } });
-    await raw.pc(page, app, tmp);
+    await raw.pc(page, app, tmp); await raw.ahead(page, app, tmp);
     console.log('확인 완료:', files.join(', '));
   } finally { await app.close(); }
 })().catch(e => { console.error(e); process.exit(1); });
