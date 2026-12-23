@@ -43,7 +43,7 @@ const tidy=p=>({angle:Math.round(p.angle*10)/10||0,pv:Math.round(p.pv*2)/2||0,ph
 self.PhotoUpright={
   // mode: level 수평, vertical 수직, auto 자동, full 전체. 기준으로 삼을 선이 없으면 null
   find(E,P,mode){
-    const Q={...plain(P),shp:0,nl:0,nc:0,vig:0,grain:0,glow:0,cla:0,con:0,masks:[]}, o=E.outSize(Q), f=Math.min(1,1000/Math.max(o.w,o.h)), w=Math.round(o.w*f), h=Math.round(o.h*f), d=E.read(Q,w,h), L=new Float32Array(w*h);
+    const Q={...plain(P),...PhotoEngine.EXTRA,shp:0,nl:0,nc:0,vig:0,grain:0,glow:0,cla:0,con:0,masks:[]}, o=E.outSize(Q), f=Math.min(1,1000/Math.max(o.w,o.h)), w=Math.round(o.w*f), h=Math.round(o.h*f), d=E.read(Q,w,h), L=new Float32Array(w*h);
     for(let i=0;i<L.length;i++) L[i]=d[i*4]*.3+d[i*4+1]*.59+d[i*4+2]*.11;
     const raw=segments(L,w,h).map(s=>[(s[0]+.5)/w,(s[1]+.5)/h,(s[2]+.5)/w,(s[3]+.5)/h,s[4]]), all=pack(E,P,raw).sort((a,b)=>b.w-a.w).slice(0,260);
     if(mode==='level'){ const ls=sorted(all,20); if(!ls.length) return null; const p=search(ls,['angle'],.5); if(sure(ls,p)) return tidy(p);

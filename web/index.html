@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>포토잼</title>
-<meta name="claude:search" content="포토잼은 라이트룸과 비슷한 사진 보정 도구입니다. 사진이나 RAW 파일을 열어 노출, 색온도, 채도, 선명도 등을 슬라이더로 조절하고, 자르고, 프리셋을 적용해 JPEG나 PNG로 저장합니다. 어두운 회색 화면에 사진이 크게 보이고 옆이나 아래에 조절 패널이 있습니다. Photo editor, RAW developer, Lightroom alternative.">
+<meta name="claude:search" content="포토잼은 라이트룸과 비슷한 사진 보정 도구입니다. 사진이나 RAW 파일을 열어 노출, 색온도, 채도, 선명도 등을 슬라이더로 조절하고, 자르고, 사전 설정을 적용해 JPEG나 PNG로 저장합니다. 어두운 회색 화면에 사진이 크게 보이고 옆이나 아래에 조절 패널이 있습니다. Photo editor, RAW developer, Lightroom alternative.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600&family=Jua&display=swap">
 <link rel="stylesheet" href="style.css">
@@ -56,14 +56,27 @@
   </div>
   <aside>
     <nav id="tabs">
-      <button data-t="preset">프리셋</button><button data-t="light">빛</button><button data-t="color">색</button><button data-t="effect">효과</button><button data-t="detail">세부정보</button><button data-t="optics">광학</button><button data-t="erase">지우개</button><button data-t="crop">자르기</button><button data-t="mask">마스크</button>
+      <button data-t="preset">사전 설정</button><button data-t="light">빛</button><button data-t="color">색</button><button data-t="effect">효과</button><button data-t="detail">세부정보</button><button data-t="optics">광학</button><button data-t="erase">지우개</button><button data-t="crop">자르기</button><button data-t="mask">마스크</button>
     </nav>
     <div id="panelBox">
     <div id="panel">
       <canvas id="hist" width="512" height="120" role="img" aria-label="히스토그램"></canvas>
-      <section data-s="preset"><h2>프리셋</h2><div id="presets"></div></section>
+      <section data-s="preset"><h2>사전 설정</h2>
+        <div class="row"><button id="copyBtn" type="button" title="보정 복사 (Ctrl+Shift+C)">보정 복사</button><button id="pasteBtn" type="button" title="보정 붙여넣기 (Ctrl+Shift+V)" disabled>붙여넣기</button></div>
+        <div class="row"><button id="presetSave" type="button">지금 보정 저장</button><button id="presetLoad" type="button" title="라이트룸 사전 설정(.xmp) 불러오기">불러오기</button></div>
+        <input id="xmpFile" type="file" accept=".xmp" multiple hidden>
+        <div id="presetInfo" hidden><b id="presetName"></b><p id="presetNote" class="hint"></p><div class="row"><button id="presetEdit" type="button">이름 바꾸기</button><button id="presetDel" type="button" class="danger">삭제</button></div></div>
+        <div id="mine"></div>
+        <h3>기본</h3><div id="presets" class="presets"></div></section>
       <section data-s="light"><h2>빛 <button id="auto" class="auto" title="사진에 맞게 빛과 색을 자동으로 보정">자동</button><button data-reset="light">초기화</button></h2><div class="sliders"></div></section>
+      <section data-s="curve"><h2>톤 커브 <button data-reset="curve">초기화</button></h2>
+        <div id="curveCh"><button type="button" data-c="m">전체</button><button type="button" data-c="r">빨강</button><button type="button" data-c="g">녹색</button><button type="button" data-c="b">파랑</button></div>
+        <svg id="curve" role="img" aria-label="톤 커브"></svg><p class="hint">선을 눌러 지점을 만들고, 지점을 두 번 누르면 지워져요.</p>
+        <div class="sliders"></div></section>
       <section data-s="color"><h2>색 <button id="autoWB" class="auto" title="색온도와 색조를 자동으로 맞춤">자동 색온도</button><button data-reset="color">초기화</button></h2><div class="sliders"></div></section>
+      <section data-s="mix"><h2>색상 혼합 <button data-reset="mix">초기화</button></h2><div class="chips"></div><div class="sliders"></div></section>
+      <section data-s="grade"><h2>컬러 그레이딩 <button data-reset="grade">초기화</button></h2><div class="chips"></div><div class="sliders"></div></section>
+      <section data-s="calib"><h2>카메라 보정 <button data-reset="calib">초기화</button></h2><div class="sliders"></div></section>
       <section data-s="effect"><h2>효과 <button data-reset="effect">초기화</button></h2><div class="sliders"></div></section>
       <section data-s="detail"><h2>세부정보 <button data-reset="detail">초기화</button></h2><div class="sliders"></div>
         <button id="aiGo">AI로 노이즈 제거</button><progress id="aiBar" max="1" value="0" aria-label="AI 노이즈 제거 진행" hidden></progress><p id="aiInfo" class="hint" role="status"></p><button id="aiStop" hidden>그만하기</button></section>
@@ -123,6 +136,13 @@
     <img id="saveImg" alt="저장할 사진" hidden>
     <div class="row"><button id="reveal" type="button" hidden>폴더 열기</button><button id="saveCancel" value="cancel">닫기</button><button id="saveGo" class="main" type="button">저장</button></div>
   </form>
+</dialog>
+<dialog id="partBox" aria-labelledby="partTitle">
+  <form id="partForm"><h2 id="partTitle"></h2>
+    <div id="partNames"><label for="newName">이름</label><input id="newName" maxlength="60" autocomplete="off" spellcheck="false"><label for="newGroup">묶음</label><input id="newGroup" maxlength="60" list="groupList" autocomplete="off" spellcheck="false"><datalist id="groupList"></datalist></div>
+    <div id="partWhat"><h3>담을 항목 <button id="partAll" type="button">모두 선택</button></h3><div id="partList"></div></div>
+    <p id="partMsg" role="alert"></p>
+    <div class="row"><button id="partNo" type="button">취소</button><button id="partGo" class="main"></button></div></form>
 </dialog>
 <dialog id="licBox" aria-labelledby="licTitle">
   <form method="dialog"><h2 id="licTitle">오픈소스 라이선스</h2><pre id="licText" tabindex="0"></pre><div class="row"><button class="main">닫기</button></div></form>
@@ -196,6 +216,9 @@
 <script src="library.js"></script>
 <script src="ai-masks.js"></script>
 <script src="masks.js"></script>
+<script src="xmp.js"></script>
+<script src="curve.js"></script>
+<script src="presets.js"></script>
 <script src="app.js"></script>
 <script src="update.js"></script>
 </body>

@@ -31,7 +31,7 @@ self.PhotoAuto=(E,P)=>{
 };
 // 색온도와 색조: 채도가 낮은 곳이 회색에 가까워지게 하되, 분위기가 남도록 일부만 바꾼다
 self.PhotoAutoWB=(E,P)=>{
-  const {d}=small(E,{...P,...TONE,temp:0,tint:0,vig:0},160); let s=[0,0,0], n=0;
+  const {d}=small(E,{...P,...PhotoEngine.EXTRA,...TONE,temp:0,tint:0,vig:0},160); let s=[0,0,0], n=0;
   for(let i=0;i<d.length;i+=4){ const c=[d[i],d[i+1],d[i+2]].map(v=>v/255), mx=Math.max(...c), mn=Math.min(...c); if(mx>.96||mx<.08) continue; const k=Math.exp(-(((mx-mn)/mx)**2)*12); c.forEach((v,j)=>s[j]+=lin(v)*k); n+=k; }
   if(n<20) return {temp:0,tint:0};
   const [r,g,b]=s, t=Math.log2(b/r)/1.1, u=Math.log2(g/Math.sqrt(r*b))/.4;
@@ -39,7 +39,7 @@ self.PhotoAutoWB=(E,P)=>{
 };
 // 색수차: 가장자리의 경계에서 빨강과 파랑이 녹색보다 얼마나 바깥이나 안쪽에 찍혔는지 잰다
 self.PhotoFringe=(E,P0)=>{
-  const P={...P0,...TONE,temp:0,tint:0,ca:0,fp:0,fg:0,lens:0,dist:0,lvig:0,angle:0,pv:0,ph:0,rot:0,flip:0,erase:P0.erase,crop:{x:0,y:0,w:1,h:1}};
+  const P={...P0,...PhotoEngine.EXTRA,...TONE,temp:0,tint:0,ca:0,fp:0,fg:0,lens:0,dist:0,lvig:0,angle:0,pv:0,ph:0,rot:0,flip:0,erase:P0.erase,crop:{x:0,y:0,w:1,h:1}};
   const W=E.w, H=E.h, T=Math.round(Math.max(48,Math.min(80,Math.min(W,H)/12))), S=5, hd=Math.hypot(W,H)/2, spots=[]; if(Math.min(W,H)<T*4) return null;
   // 작은 그림에서 경계가 뚜렷한 자리를 고른다
   const {d,w,h}=small(E,P,480), g=(x,y)=>d[(y*w+x)*4+1], cell=Math.max(4,Math.round(T/W*w)), found=[];

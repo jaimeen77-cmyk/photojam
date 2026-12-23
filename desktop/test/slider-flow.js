@@ -28,7 +28,7 @@ async function phone(page) {
   const [up, down] = await page.locator('#pager button').all(); await page.tap('#tabs [data-t=detail]'); await page.waitForTimeout(100); assert.ok(await up.isDisabled() && await down.isEnabled());
   await down.tap(); await page.waitForTimeout(700); const one = await top(page); assert.ok(one > 60, '아래로 ' + one); if (process.env.PHOTOJAM_SHOTS) await page.screenshot({ path: path.join(process.env.PHOTOJAM_SHOTS, '막대.png') });
   for (let i = 0; i < 12 && await down.isEnabled(); i++) { await down.tap(); await page.waitForTimeout(500); } assert.ok(await down.isDisabled(), '끝까지 내려간다'); assert.ok(await page.evaluate(() => { const a = document.getElementById('aiInfo').getBoundingClientRect(), b = document.getElementById('panel').getBoundingClientRect(); return a.bottom <= b.bottom + 1; }));
-  await up.tap(); await page.waitForTimeout(600); assert.ok(await down.isEnabled()); await page.tap('#tabs [data-t=preset]'); await page.waitForTimeout(150); assert.equal(await page.isVisible('#pager'), false, '넘길 것이 없으면 숨는다');
+  await up.tap(); await page.waitForTimeout(600); assert.ok(await down.isEnabled()); await page.tap('#tabs [data-t=erase]'); await page.waitForTimeout(150); assert.equal(await page.isVisible('#pager'), false, '넘길 것이 없으면 숨는다');
   await page.tap('#tabs [data-t=light]'); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '옆으로 넘치지 않는다'); await cdp.detach();
 }
 module.exports = { pc, phone };
