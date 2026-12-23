@@ -90,7 +90,7 @@ function markPresets(){ const cur=presets.cur, on=!!cur&&Object.entries(cur.v).e
 function sync(){
   for(const [k] of ALL){ $(k).value=P[k]; if($(k+'N')) $(k+'N').value=+P[k].toFixed(2); }
   $('lens').checked=!!P.lens; $('ca').checked=!!P.ca; cams.sync();
-  retouch?.sync(); $('undo').disabled=at<1; $('redo').disabled=at>=hist.length-1;
+  retouch?.sync(); undoable(); $('redo').disabled=at>=hist.length-1;
   document.querySelectorAll('#presets button').forEach((b,i)=>{ const q={...ZERO(),...PRESETS[i][1]}; const on=!P.curve&&!P.pts.length&&!P.bw&&ALL.every(([k])=>KEEP.includes(k)||q[k]===P[k]); b.classList.toggle('on',on); b.setAttribute('aria-pressed',on); });
   document.querySelectorAll('#ratios button').forEach((b,i)=>b.classList.toggle('on',RATIOS[i][1]===ratio));
   for(const c of document.querySelectorAll('.chips button')) c.classList.toggle('dot',c.dataset.g>=0&&DEF[c.dataset.s].some(d=>d[6]===+c.dataset.g&&P[d[0]]!==(d[5]||0)));
@@ -102,8 +102,9 @@ function step(d){ const n=at+d; if(n<0||n>=hist.length) return; const g=shape();
 
 // 지우개와 AI 노이즈 제거 (retouch.js)
 let retouch=null, eyes=null, person=null, sharp=null, panel=null;
+const undoable=()=>{ $('undo').disabled=at<1&&!retouch?.canBack; };
 const startRetouch=()=>{ retouch=PhotoRetouch({E,phone,say,get:()=>P,store:{get,put,del},place:()=>({box,dpr,crop:cropping?{x:0,y:0,w:1,h:1}:P.crop}),
-  active:()=>loaded,edit:f=>{ f(P); commit(); },
+  active:()=>loaded,edit:f=>{ f(P); commit(); },marked:undoable,
   changed:()=>{ paint(); drawPresets(); if(src&&!same(P,ZERO())){ clearTimeout(stampT); stampT=setTimeout(stamp,700); } }});
   eyes=PhotoRedEye({E,say,get:()=>P,place:()=>({box,dpr}),loaded:()=>loaded,paint,commit});
   person=PhotoPerson({E,say,get:()=>P,zero:ZERO,place:()=>({box,dpr}),loaded:()=>loaded,shot:()=>seq,paint,commit,
@@ -267,7 +268,7 @@ $('guides').onpointerdown=e=>{ e.preventDefault(); if(guides.length>3) return sa
   el.onpointerup=el.onpointercancel=v=>{ if(v.pointerId!==e.pointerId) return; el.onpointermove=el.onpointerup=el.onpointercancel=null;
     if(v.type==='pointercancel'||Math.hypot(v.clientX-x,v.clientY-y)<24){ guides=guides.filter(k=>k!==g); return layGuides(); }
     const r=PhotoUpright.guided(E,P,guides); if(r) Object.assign(P,r); commit(); drawPresets(); }; };
-$('cropDone').onclick=()=>go('edit');
+$('cropDone').onclick=$('cropOk').onclick=()=>go('edit');
 
 /* 확대와 이동 */
 const pts=new Map(); let pinch=null;
@@ -296,7 +297,7 @@ const TOOLS=['crop','erase','redeye','mask'], KEYS={KeyD:'edit',KeyR:'crop',KeyE
 const narrow=matchMedia('(max-width:699px)'), tabBtns=[...document.querySelectorAll('#tabs button')], panes=[...document.querySelectorAll('.pane')];
 // 다른 탭으로 옮긴다. 옮긴 뒤 document에 'photojam-tab'(detail: 탭 이름)을 알린다
 function go(t){ body.dataset.tab=t; tab(); }
-function tools(){ const t=body.dataset.tab; panel?.aim.stop(); setCrop(t==='crop'); M.show(t==='mask'); retouch?.erase(t==='erase'); eyes?.show(t==='redeye'); person?.show(t==='person'); }
+function tools(){ const t=body.dataset.tab; panel?.aim.stop(); setCrop(t==='crop'); M.show(t==='mask'); retouch?.enter(t==='erase'); eyes?.show(t==='redeye'); person?.show(t==='person'); }
 function tab(){ const t=body.dataset.tab; for(const p of panes) p.hidden=p.dataset.p!==t;
   for(const b of tabBtns){ const on=b.dataset.t===t; b.classList.toggle('on',on); b.setAttribute('aria-pressed',on); if(on&&narrow.matches) b.scrollIntoView({inline:'center',block:'nearest'}); }
   $('panel').scrollTop=0; tools(); if(t==='preset') drawPresets(); document.dispatchEvent(new CustomEvent('photojam-tab',{detail:t})); }
@@ -404,7 +405,7 @@ if(pc||ns){ let pcDir='', nasDir='', ready=false;
   if(ns){ $('targetRow').hidden=false; ns.info().then(took).catch(oops); ns.onChange(i=>{ took(i); lib.info(i); }); lib.onTarget(took);
     $('target').onchange=()=>{ clear(); const t=$('target').value; (t==='nas'&&!(nasDir&&ready)?pickNas():ns.target(t).then(took)).catch(oops); }; }
   if(pc) $('reveal').onclick=()=>pc.reveal(); }
-$('save').onclick=()=>{ if(!loaded||$('save').disabled) return; clear(); showTarget(); $('saveBox').showModal(); };
+$('save').onclick=()=>{ if(!loaded||$('save').disabled) return; clear(); if(retouch.painted) $('saveInfo').textContent='지우개로 칠해 두고 아직 지우지 않은 곳이 있어요. 그대로 저장하면 지워지지 않아요.'; showTarget(); $('saveBox').showModal(); };
 $('fmt').onchange=$('size').onchange=clear;
 $('saveGo').onclick=async()=>{
   const info=$('saveInfo'), go=$('saveGo'), near=$('target').value==='src'&&!toNas; go.disabled=true; // near: 이 기기에서 원본이 있는 폴더
@@ -430,9 +431,10 @@ $('saveGo').onclick=async()=>{
 
 // 앱의 뒤로 가기: 열린 창, 자르기 순서로 닫고 마지막에는 앱을 내린다(작업은 남는다)
 cap?.addListener?.('App','backButton',()=>{ if(ns?.back()) return; if($('licBox').open) $('licBox').close(); else if($('partBox').open) $('partBox').close(); else if($('saveBox').open) $('saveBox').close(); else if(lib?.closeTree()) return; else if(TOOLS.includes(body.dataset.tab)&&!body.classList.contains('gridOn')) go('edit'); else if(lib?.show(true)) return; else cap.nativePromise('App','minimizeApp',{}); });
-$('undo').onclick=()=>step(-1); $('redo').onclick=()=>step(1);
+const undo=()=>retouch?.back()||step(-1); // 칠해 두고 아직 안 지운 획이 있으면 그것부터 뺀다
+$('undo').onclick=undo; $('redo').onclick=()=>step(1);
 addEventListener('keydown',e=>{ if(document.querySelector('dialog[open]')) return; const m=e.ctrlKey||e.metaKey, k=e.key.toLowerCase();
-  if(m&&k==='z'){ e.preventDefault(); step(e.shiftKey?1:-1); } else if(m&&k==='y'){ e.preventDefault(); step(1); }
+  if(m&&k==='z'){ e.preventDefault(); e.shiftKey?step(1):undo(); } else if(m&&k==='y'){ e.preventDefault(); step(1); }
   else if(m&&e.shiftKey&&e.code==='KeyC'){ e.preventDefault(); if(!body.classList.contains('gridOn')) presets.copy(); } else if(m&&e.shiftKey&&e.code==='KeyV'){ e.preventDefault(); if(!body.classList.contains('gridOn')) presets.paste(); }
   else if(m&&k==='o'){ e.preventDefault(); $('open').click(); } else if(m&&k==='s'){ e.preventDefault(); $('save').click(); }
   else if(e.target.type==='number'||m) return;

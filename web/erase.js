@@ -1,14 +1,16 @@
 // 지우개: 칠한 곳을 사진의 다른 곳에서 옮겨 와 채운다(fill-worker.js). 획은 원본 좌표(0~1)로 P.erase에 두고, 채운 조각을 원본 텍스처에 덧쓴다.
+// 획 하나는 {id,r,p}. 서로 닿는 획들은 한꺼번에 채우도록 첫 획의 more:[{r,p}]에 나머지를 담는다(join).
 // 덧쓰기 전의 픽셀을 간직해 두어서 실행 취소와 원본 비교가 된다. 원본 파일은 바꾸지 않는다.
 {
 const smooth=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
-// 여러 점을 잇는 획에서의 거리(원본 px). 칸의 가운데는 x0+(i+.5)*sx
-function field(E,e,x0,y0,sx,sy,w,h,reach){
-  const f=new Float32Array(w*h).fill(1e9), p=e.p, W=E.w, H=E.h;
-  for(let i=0;i<p.length;i+=2){ const j=i?i-2:0, ax=p[j]*W, ay=p[j+1]*H, bx=p[i]*W, by=p[i+1]*H, dx=bx-ax, dy=by-ay, l=dx*dx+dy*dy;
+const parts=e=>[e,...(e.more||[])], wide=e=>Math.max(...parts(e).map(s=>s.r));
+// 여러 점을 잇는 획에서의 거리(원본 px). 붓 크기가 다른 획이 섞이면 가장 큰 붓에 맞춰 옮긴 값이다. 칸의 가운데는 x0+(i+.5)*sx
+function field(E,e,x0,y0,sx,sy,w,h,most){
+  const f=new Float32Array(w*h).fill(1e9), W=E.w, H=E.h, big=wide(e);
+  for(const {p,r} of parts(e)) for(let i=0,less=(big-r)*Math.max(W,H),reach=most-less;i<p.length;i+=2){ const j=i?i-2:0, ax=p[j]*W, ay=p[j+1]*H, bx=p[i]*W, by=p[i+1]*H, dx=bx-ax, dy=by-ay, l=dx*dx+dy*dy;
     const lo=(a,b,o,s)=>Math.max(0,Math.floor((Math.min(a,b)-reach-o)/s)), hi=(a,b,o,s,n)=>Math.min(n,Math.ceil((Math.max(a,b)+reach-o)/s));
     for(let y=lo(ay,by,y0,sy),ye=hi(ay,by,y0,sy,h);y<ye;y++) for(let x=lo(ax,bx,x0,sx),xe=hi(ax,bx,x0,sx,w);x<xe;x++){
-      const qx=x0+(x+.5)*sx-ax, qy=y0+(y+.5)*sy-ay, t=l?Math.max(0,Math.min(1,(qx*dx+qy*dy)/l)):0, d=Math.hypot(qx-t*dx,qy-t*dy); if(d<f[y*w+x]) f[y*w+x]=d; } }
+      const qx=x0+(x+.5)*sx-ax, qy=y0+(y+.5)*sy-ay, t=l?Math.max(0,Math.min(1,(qx*dx+qy*dy)/l)):0, d=Math.hypot(qx-t*dx,qy-t*dy)+less; if(d<f[y*w+x]) f[y*w+x]=d; } }
   return f;
 }
 // 원본에 원래 있던 노이즈의 세기. 질감에 속지 않게 가장 고른 칸들에서 잰다
@@ -28,8 +30,15 @@ function specks(w,h,rnd){ return [0,1,2,3].map(()=>{
 self.PhotoErase = class {
   constructor(E,{small,done,fail,busy}){ Object.assign(this,{E,small,done,fail,busy,on:[],fills:new Map(),list:[],gen:0,hidden:false}); }
   reset(){ this.gen++; this.quit?.(); this.on=[]; this.fills=new Map(); this.list=[]; this.hidden=false; this.loop=null; }
-  geo(e){ const R=e.r*Math.max(this.E.w,this.E.h), f=Math.max(2,R*.14); return {R,f}; }
-  box(e,pad){ const {w:W,h:H}=this.E; let a=1e9,b=1e9,c=-1e9,d=-1e9; for(let i=0;i<e.p.length;i+=2){ const x=e.p[i]*W, y=e.p[i+1]*H; a=Math.min(a,x); c=Math.max(c,x); b=Math.min(b,y); d=Math.max(d,y); }
+  // 서로 닿거나 겹친 획끼리 한 항목으로 묶는다. 따로 채우면 먼저 채우는 곳에 아직 안 지운 옆부분을 옮겨 올 수 있다
+  join(list){ const {w:W,h:H}=this.E, S=Math.max(W,H), near=(a,b)=>{ const lim=(a.r+b.r)*S*1.14, p=a.p, q=b.p, step=Math.max(1,a.r*S/2);
+      for(let i=0;i<p.length;i+=2){ const j=i?i-2:0, x0=p[j]*W, y0=p[j+1]*H, x1=p[i]*W, y1=p[i+1]*H, n=Math.max(1,Math.ceil(Math.hypot(x1-x0,y1-y0)/step));
+        for(let k=0;k<=n;k++){ const x=x0+(x1-x0)*k/n, y=y0+(y1-y0)*k/n;
+          for(let u=0;u<q.length;u+=2){ const v=u?u-2:0, ax=q[v]*W, ay=q[v+1]*H, dx=q[u]*W-ax, dy=q[u+1]*H-ay, l=dx*dx+dy*dy, t=l?Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/l)):0; if(Math.hypot(ax+t*dx-x,ay+t*dy-y)<=lim) return true; } } } return false; };
+    let g=[]; for(const s of list){ const hit=g.filter(l=>l.some(o=>near(s,o))); g=hit.length?g.filter(l=>l===hit[0]||!hit.includes(l)):g; if(!hit.length) g.push([s]); else for(const o of [...hit.slice(1).flat(),s]) hit[0].push(o); }
+    return g.map(([{id,r,p},...m])=>m.length?{id,r,p,more:m.map(({r,p})=>({r,p}))}:{id,r,p}); }
+  geo(e){ const R=wide(e)*Math.max(this.E.w,this.E.h), f=Math.max(2,R*.14); return {R,f}; }
+  box(e,pad){ const {w:W,h:H}=this.E; let a=1e9,b=1e9,c=-1e9,d=-1e9; for(const {p} of parts(e)) for(let i=0;i<p.length;i+=2){ const x=p[i]*W, y=p[i+1]*H; a=Math.min(a,x); c=Math.max(c,x); b=Math.min(b,y); d=Math.max(d,y); }
     const x=Math.max(0,Math.floor(a-pad)), y=Math.max(0,Math.floor(b-pad)); return {x,y,w:Math.min(W,Math.ceil(c+pad))-x,h:Math.min(H,Math.ceil(d+pad))-y}; }
   // 획 목록에 맞춰 조각을 빼고 더한다. 채우는 데 시간이 걸리므로 끝나면 풀리는 약속을 돌려준다
   want(list){ this.list=list; const g=this.gen; return this.loop??=this.go(g).finally(()=>{ if(g===this.gen){ this.loop=null; this.busy(null); } }); }
@@ -41,18 +50,20 @@ self.PhotoErase = class {
       if(this.on.length>n){ this.pop(); dirty=true; continue; }
       const e=this.list[n]; if(!e){ flush(); return; }
       if(!this.fills.has(e.id)){ flush(); this.busy(e); let r;
-        try{ r=await this.fill(e); }catch(x){ if(g!==this.gen) return; console.error(x); this.list=this.list.filter(i=>i!==e); this.fail(e,x); continue; }
+        try{ r=await this.fill(e,this.list.slice(n+1)); }catch(x){ if(g!==this.gen) return; console.error(x); this.list=this.list.filter(i=>i!==e); this.fail(e,x); continue; }
         if(g!==this.gen) return; this.fills.set(e.id,r); if(this.list[n]!==e&&this.list[n]?.id!==e.id) this.fills.delete(e.id); continue; }
       this.push(e); dirty=true;
     }
   }
   // 둘레를 넉넉히 담아 따로 도는 작업자에게 맡기고, 칠한 자리만 받아 둔다. 아주 넓게 칠했을 때만 줄여서 채운다
-  async fill(e){
+  // later: 뒤이어 지울 획. 곧 지울 물체를 옮겨 오지 않게 그 자리도 비워 두고 채운다
+  async fill(e,later=[]){
     const E=this.E, {R,f}=this.geo(e), b=this.box(e,R+f), big=Math.max(b.w,b.h), side=Math.max(384,Math.ceil(big*3)), w=Math.min(side,E.w), h=Math.min(side,E.h);
     const x0=Math.max(0,Math.min(E.w-w,Math.round(b.x+b.w/2-w/2))), y0=Math.max(0,Math.min(E.h-h,Math.round(b.y+b.h/2-h/2))), z=Math.max(1,Math.max(w,h)/1024), W=Math.round(w/z), H=Math.round(h/z), sx=w/W, sy=h/H, n=W*H, a=new Float32Array(n*3);
     for(let j=0;j<H;j++){ const t0=Math.floor(j*sy), r=Math.max(1,Math.floor((j+1)*sy)-t0), px=E.readSrc(x0,y0+t0,w,r);
       for(let i=0;i<W;i++){ const s=Math.floor(i*sx), t=Math.max(s+1,Math.floor((i+1)*sx)); for(let c=0;c<3;c++){ let v=0; for(let y=0;y<r;y++) for(let x=s;x<t;x++) v+=px[(y*w+x)*4+c]; a[(j*W+i)*3+c]=v/(r*(t-s)); } } }
     const d=field(E,e,x0,y0,sx,sy,W,H,R+f+sx), m=Uint8Array.from(d,v=>v<R+f+sx?1:0);
+    for(const o of later){ const g=this.geo(o), q=g.R+g.f+sx, b=this.box(o,q); if(b.x>x0+w||b.y>y0+h||b.x+b.w<x0||b.y+b.h<y0) continue; const c=field(E,o,x0,y0,sx,sy,W,H,q), t=m.map((v,i)=>v||c[i]<q?1:0); if(t.reduce((s,v)=>s+v,0)<n*.6) m.set(t); }
     // 어두운 RAW는 밝게 해서 견주되, 밝은 곳이 넘치지 않는 만큼만 올린다
     let top=0; for(let i=0;i<n;i++) if(!m[i]) top=Math.max(top,a[i*3],a[i*3+1],a[i*3+2]); const k=Math.max(1,Math.min(2**(E.base/2.4),1/Math.max(top,.01)));
     for(let i=0;i<a.length;i++) a[i]=Math.max(0,Math.min(1,a[i]*k));
