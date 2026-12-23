@@ -16,6 +16,7 @@ async function strokes(page) {
 
 async function pc(page) {
   const wide = await page.evaluate(() => [innerWidth, innerHeight]); await page.click('#tabs [data-t=edit]'); await page.click('#resetAll');
+  const float = await page.isVisible('#appliedBtn'); if (float) { assert.equal(await page.isVisible('#applied'), false); await page.click('#appliedBtn'); } // 좁은 창에서는 단추로 연다
   assert.deepEqual(await names(page), []); assert.ok(await page.isVisible('#appliedNone'), '아무것도 적용하지 않았을 때의 안내');
   if (wide[0] >= 1100 && await page.isVisible('#lib')) { const [a, m, l] = await page.evaluate(() => ['applied', 'lib', 'rail'].map(i => document.getElementById(i).getBoundingClientRect().toJSON())); const h = a.height + m.height; assert.ok(Math.abs(a.height / h - 1 / 3) < .01 && Math.abs(a.bottom - l.bottom) < 2 && Math.abs(a.left - m.left) < 2, '왼쪽 아래 3분의 1 ' + JSON.stringify([a, m])); }
   // 적용한 차례로 위에 쌓이고, 값을 고쳐도 자리는 그대로다
@@ -32,7 +33,7 @@ async function pc(page) {
   const one = await pixels(page), far = (a, b, x0, x1) => { let m = 0; for (let y = 0; y < 120; y++) for (let x = x0; x < x1; x++) for (let c = 0; c < 3; c++) m = Math.max(m, Math.abs(a[(y * 160 + x) * 4 + c] - b[(y * 160 + x) * 4 + c])); return m; };
   assert.ok(far(plain, both, 0, 80) > 3 && far(plain, both, 80, 160) > 3, '두 곳이 지워졌다'); assert.ok(far(plain, one, 0, 80) <= 2, '지우개 1은 원래대로'); assert.ok(far(both, one, 80, 160) <= 2, '지우개 2는 그대로'); await drop(page, '지우개 1'); await calm(page); await page.keyboard.press('Escape');
   // 마스크도 목록에 있다
-  await page.click('#tabs [data-t=mask]'); if (await page.isVisible('#maskNew')) await page.click('#maskNew'); await page.click('#maskKinds button:text-is("밝기 범위")'); assert.deepEqual(await names(page), ['마스크 1']); await drop(page, '마스크 1'); assert.equal(await page.locator('#maskList .mk').count(), 0); await page.click('#tabs [data-t=edit]');
+  await page.click('#tabs [data-t=mask]'); if (await page.isVisible('#maskNew')) await page.click('#maskNew'); await page.click('#maskKinds button:text-is("밝기 범위")'); assert.deepEqual(await names(page), ['마스크 1']); await drop(page, '마스크 1'); assert.equal(await page.locator('#maskList .mk').count(), 0); await page.click('#tabs [data-t=edit]'); if (float) { await page.click('#appliedClose'); assert.equal(await page.isVisible('#applied'), false); }
 }
 
 async function phone(page) {
