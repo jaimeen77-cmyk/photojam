@@ -21,7 +21,13 @@ const picture = n => { try { adb('shell', 'screencap', '-p', '/sdcard/s.png'); c
     // 키보드가 떠 있으면 첫 번째 뒤로 가기는 키보드만 닫는다
     const open = () => page.evaluate(() => document.getElementById('nasBox').open), focus = () => (/mCurrentFocus=.*/.exec(adb('shell', 'dumpsys', 'window').toString()) || [''])[0]; let backs = 0, failed;
     await page.evaluate(() => { self.backs = 0; Capacitor.addListener('App', 'backButton', () => self.backs++); }); await page.waitForTimeout(1000);
-    if (/Not Responding/.test(focus())) { adb('shell', 'am', 'force-stop', 'com.android.systemui'); for (let i = 0; i < 20 && !focus().includes(PKG); i++) await page.waitForTimeout(1000); } // 이미 떠 있던 창
+// 이미 떠 있던 "응답하지 않음" 창은 앱의 창이 아니면 "기다리기"를 눌러 닫는다
+    for (let i = 0; i < 20 && /Not Responding/.test(focus()); i++) {
+      assert.ok(!focus().includes(PKG), '앱이 응답하지 않음');
+      const at = /resource-id="android:id\/aerr_wait"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(adb('exec-out', 'uiautomator', 'dump', '/dev/tty').toString());
+      if (at) { const [x1, y1, x2, y2] = at.slice(1).map(Number); console.log('시스템의 응답 없음 창을 닫음:', focus()); adb('shell', 'input', 'tap', String((x1 + x2) >> 1), String((y1 + y2) >> 1)); }
+      await page.waitForTimeout(2000);
+    }
     while (await open() && backs < 4) { console.log('뒤로 가기 전 초점:', focus()); backs++; adb('shell', 'input', 'keyevent', '4'); await page.waitForTimeout(1500); }
     if (await open()) { failed = '뒤로 가기로 시놀로지 창이 닫히지 않음. 화면에 온 신호 ' + await page.evaluate(() => self.backs) + '번, ' + focus(); console.error(failed); picture('뒤로'); await page.evaluate(() => document.getElementById('nasBox').close()); }
     else { assert.match(focus(), /kr\.photojam\.app/, '앱은 떠 있다'); console.log('뒤로 가기 확인 완료:', backs); }
