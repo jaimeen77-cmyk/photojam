@@ -1,5 +1,5 @@
 // RAW를 오갈 때 다시 현상하지 않는지 확인한다. 사진 작업자(raw-worker.js)가 몇 번 떴는지 센다
-const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), { dcp } = require('./profile.test.js'), fold = require('./fold.js');
+const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), { dcp, sony } = require('./profile.test.js'), fold = require('./fold.js');
 
 // LibRaw가 읽을 수 있는 가장 작은 DNG: 압축하지 않은 16비트 RGGB
 function dng(w, h, seed) {
@@ -31,10 +31,12 @@ async function cache(page) {
 const counter = page => { let n = 0; const f = w => { if (/raw-worker\.js/.test(w.url())) n++; }; page.on('worker', f); return { get n() { return n; }, stop: () => page.off('worker', f) }; };
 const shown = (page, name) => page.waitForFunction(n => document.getElementById('fileName').textContent === n && !document.body.classList.contains('wait') && !/여는 중|현상/.test(document.getElementById('msg').textContent), name, { timeout: 60000 });
 const exp = async (page, v) => { await fold.only(page, 'basic'); await page.fill('#expN', v); await page.press('#expN', 'Tab'); };
+const still = async page => { for (let a = '', n = 0; n < 40; n++) { const b = await colors(page); if (a === b) return b; a = b; await page.waitForTimeout(400); } }; // 다시 그리기가 끝나 막대그래프가 멈출 때까지 기다린다
 const colors = page => page.evaluate(() => { const c = document.createElement('canvas'), x = c.getContext('2d'), h = document.getElementById('hist'); c.width = h.width; c.height = h.height; x.drawImage(h, 0, 0); return c.toDataURL(); });
 
-// 카메라 프로필: 고르면 색이 바뀌고, 없는 이름은 알려 주며, JPEG에는 적용하지 않는다. want: 목록에 있어야 할 이름
-const mean = page => page.evaluate(() => { const c = document.getElementById('hist'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, s = [0, 0, 0]; for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) if (d[i + k] > 100) s[k]++; return s; });
+// 카메라 프로필: 고르면 색이 바뀌고, 없는 이름은 알려 준다. want: 목록에 있어야 할 이름
+// 화면의 캔버스를 직접 읽으면 크롬이 그리는 방식을 바꿔 선이 조금 달라지므로, 옮겨 그려서 읽는다
+const mean = page => page.evaluate(() => { const h = document.getElementById('hist'), c = document.createElement('canvas'); c.width = h.width; c.height = h.height; const x = c.getContext('2d'); x.drawImage(h, 0, 0); const d = x.getImageData(0, 0, c.width, c.height).data, s = [0, 0, 0]; for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) if (d[i + k] > 100) s[k]++; return s; });
 async function profile(page, want) {
   await page.click('#tabs [data-t=profile]'); const names = () => page.$$eval('#cam option', o => o.map(x => x.value)), pick = async v => { await page.selectOption('#cam', v); await page.waitForTimeout(500); };
   assert.deepEqual(await names(), ['', ...want]); const a = await colors(page); await pick('Camera SH v2'); const b = await colors(page); assert.notEqual(a, b, '프로필을 고르면 색이 바뀐다');
@@ -43,9 +45,20 @@ async function profile(page, want) {
 }
 const dcps = model => [dcp({ name: 'Camera SH v2', model, ev: -.2, curve: [0, 0, .2, .4, 1, 1], look: () => [25, 1.2, 1] }), dcp({ name: 'Camera SH', model, look: () => [25, 1.2, 1] }), dcp({ name: 'Camera BW', model, curve: [0, 0, 1, 1], look: () => [0, 0, 1] })];
 
+// JPEG: 소니 카메라가 적은 색 설정을 읽어 그 색을 풀고 고른 프로필을 입힌다
+async function jpeg(page, look, shot) {
+  const js = Buffer.from(await page.evaluate(() => { const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 600; c.height = 400; for (let i = 0; i < 60; i++) { x.fillStyle = `hsl(${i * 6} ${30 + i}% ${20 + i}%)`; x.fillRect(i * 10, 0, 10, 400); } return c.toDataURL('image/jpeg', .95).split(',')[1]; }), 'base64');
+  await page.setInputFiles('#file', { name: 'jpg-' + look + '.jpg', mimeType: 'image/jpeg', buffer: Buffer.concat([js.subarray(0, 2), sony(look), js.subarray(2)]) }); await shown(page, 'jpg-' + look + '.jpg'); await page.click('#tabs [data-t=profile]'); 
+  const pick = async v => { await page.selectOption('#cam', v); await page.waitForTimeout(500); return still(page); }, info = () => page.textContent('#camInfo');
+  assert.deepEqual(await page.$$eval('#cam option', o => o.map(x => x.value)), ['', 'Camera BW', 'Camera SH v2', 'Camera ST']); const a = await still(page), b = await pick('Camera SH v2'); assert.notEqual(a, b, 'JPEG에도 프로필이 적용된다');
+  if (look === 'BW') assert.match(await info(), /흑백으로 찍은/); else assert.match(await info(), /"카메라 ST"로 찍은 사진/); if (shot) await page.screenshot({ path: shot });
+  await pick('Camera BW'); const [r, g, bl] = await mean(page); assert.ok(Math.max(r, g, bl) - Math.min(r, g, bl) < r * .02, '흑백 프로필은 회색이다: ' + [r, g, bl]); assert.equal(await pick(''), a); await page.click('#tabs [data-t=edit]');
+}
+const a1 = [...dcps('Sony ILCE-1M2'), dcp({ name: 'Camera ST', model: 'Sony ILCE-1M2', curve: [0, 0, .2, .4, 1, 1], look: () => [0, 1, 1] })];
+
 // 작업 폴더의 RAW 두 장을 오간다
 async function pc(page, app, tmp) {
-  const cams = path.join(tmp, '프로그램', 'Adobe', 'CameraRaw', 'CameraProfiles', 'Camera', 'Photojam Test 1'); fs.mkdirSync(cams, { recursive: true }); dcps('Photojam Test 1').forEach((b, i) => fs.writeFileSync(path.join(cams, i + '.dcp'), b)); await app.evaluate((_, d) => { process.env.ProgramData = d; }, path.join(tmp, '프로그램'));
+  const cams = path.join(tmp, '프로그램', 'Adobe', 'CameraRaw', 'CameraProfiles', 'Camera', 'Photojam Test 1'); fs.mkdirSync(cams, { recursive: true }); dcps('Photojam Test 1').forEach((b, i) => fs.writeFileSync(path.join(cams, i + '.dcp'), b)); const one = path.join(cams, '..', 'Sony ILCE-1M2'); fs.mkdirSync(one); a1.forEach((b, i) => fs.writeFileSync(path.join(one, i + '.dcp'), b)); await app.evaluate((_, d) => { process.env.ProgramData = d; }, path.join(tmp, '프로그램'));
   await cache(page); const dir = path.join(tmp, 'RAW 폴더'), u = p => p.split(path.sep).join('/'); fs.mkdirSync(dir); fs.writeFileSync(path.join(dir, '하나.dng'), dng(640, 426, 1)); fs.writeFileSync(path.join(dir, '둘.dng'), dng(640, 426, 2));
   await app.evaluate(({ dialog }, d) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [d] }); }, dir);
   await page.setViewportSize({ width: 1400, height: 900 }); if (!await page.isVisible('#addPc')) await page.click('#libBtn'); await page.click('#addPc'); await page.waitForFunction(() => document.getElementById('gridInfo').textContent.includes('2장'));
@@ -59,6 +72,7 @@ async function pc(page, app, tmp) {
   await page.evaluate(() => document.querySelector('[data-s=detail] .fold').click()); await page.click('#rd'); await page.waitForFunction(() => document.getElementById('rd').checked && !document.body.classList.contains('wait') && !document.getElementById('msg').textContent, null, { timeout: 60000 }); await page.waitForTimeout(500);
   assert.equal(n.n, 3, '한 번 다시 현상한다'); assert.equal(await page.inputValue('#expN'), '1'); await page.click('#undo'); await page.waitForTimeout(1000); assert.equal(await page.isChecked('#rd'), false); assert.equal(await page.inputValue('#expN'), '1', '기록이 남는다'); assert.equal(await colors(page), first, '되돌리면 처음과 같다');
   await page.check('#sr'); await page.click('#save'); await page.click('#saveGo'); await page.waitForFunction(() => /저장했어요/.test(document.getElementById('saveInfo').textContent), null, { timeout: 90000 }); assert.match(await page.textContent('#saveInfo'), /1280×852/); await page.click('#saveCancel');
+  const shot = process.env.PHOTOJAM_SHOTS; await jpeg(page, 'Standard', shot && path.join(shot, 'jpg-프로필-pc.png')); await jpeg(page, 'BW');
   n.stop(); console.log('PC에서 RAW 오가기 확인 완료');
 }
 // 파일로 연 RAW를 오간다. 현상하는 중에 다른 사진으로 갔다 와도 한 번만 현상한다
@@ -70,6 +84,7 @@ async function phone(page) {
   await page.setInputFiles('#camFile', [...dcps('Photojam Test 1').map((b, i) => file(i + '.dcp', b)), file('다른 카메라.dcp', dcps('Photojam Test 2')[0]), file('사진.dcp', Buffer.from('아님'))]); await page.waitForFunction(() => /프로필 4개를 넣었어요.*1개는 뺐어요/.test(document.getElementById('msg').textContent)); await page.waitForTimeout(300);
   await profile(page, ['Camera BW', 'Camera SH v2']); await open(f('2')); await shown(page, '2.dng'); assert.deepEqual(await page.$$eval('#cam option', o => o.map(x => x.value)), ['', 'Camera SH v2']); assert.equal(n.n, 2);
   const slow = f('3', 3000); await open(slow); await page.waitForFunction(() => /현상/.test(document.getElementById('msg').textContent)); await open(f('1')); await shown(page, '1.dng'); await open(slow); await shown(page, '3.dng'); assert.equal(n.n, 3);
+  await page.setInputFiles('#camFile', a1.map((b, i) => file(i + '.dcp', b))); await page.waitForFunction(() => /프로필 4개를 넣었어요/.test(document.getElementById('msg').textContent)); const shot = process.env.PHOTOJAM_SHOTS; await jpeg(page, 'Standard', shot && path.join(shot, 'jpg-프로필-폰.png'));
   n.stop(); console.log('휴대폰에서 RAW 오가기 확인 완료');
 }
 // 다음 사진 미리 열기: 원본을 치워도 다음 두 장이 열리면 메모리에 있던 것이다
