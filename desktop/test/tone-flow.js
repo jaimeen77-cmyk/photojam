@@ -60,6 +60,18 @@ async function pc(page) {
 }
 async function phone(page) {
   for (const t of ['detail', 'optics', 'crop']) { await (t === 'crop' ? page.tap('#tabs [data-t=crop]') : fold.only(page, t)); assert.ok(await page.isVisible(`section[data-s=${t}] .s >> nth=0`), t); }
+  // 자르기: 모서리를 손가락으로 끌고 사진 위의 완료를 누른다. 세워도 눕혀도 완료가 가려지지 않는다
+  const seen = () => page.evaluate(() => { const b = document.getElementById('cropOk'), r = b.getBoundingClientRect(); return r.height >= 44 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === b; });
+  const shot = async n => process.env.PHOTOJAM_SHOTS && page.screenshot({ path: require('node:path').join(process.env.PHOTOJAM_SHOTS, n + '.png') });
+  // 느린 기계에서는 틀이 늦게 그려지므로 자리가 잡힐 때까지 기다린다
+  const frame = async () => { let a, b; for (let i = 0; i < 50; i++) { b = await (await page.$('#cropBox')).boundingBox(); if (a && b.width > 100 && JSON.stringify(a) === JSON.stringify(b)) break; a = b; await page.evaluate(() => new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)))); await page.waitForTimeout(100); } return b; };
+  const size = page.viewportSize(), whole = await frame(), touch = await page.context().newCDPSession(page), send = (type, x, y) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  assert.ok(await seen(), '자르기 완료가 보인다'); const x = whole.x + whole.width, y = whole.y + whole.height;
+  await send('touchStart', x, y); for (let i = 1; i <= 5; i++) await send('touchMove', x - 16 * i, y - 8 * i); await send('touchEnd');
+  const cut = await frame(); assert.ok(Math.abs(whole.width - cut.width - 80) < 3 && Math.abs(whole.height - cut.height - 40) < 3, '손가락으로 틀이 줄어든다'); await shot('54-휴대폰 자르기');
+  await page.setViewportSize({ width: size.height, height: size.width }); await page.waitForTimeout(300); assert.ok(await seen(), '눕혀도 자르기 완료가 보인다'); await shot('55-휴대폰 눕혀 자르기'); await page.setViewportSize(size); await page.waitForTimeout(300);
+  await page.tap('#cropOk'); assert.equal(await page.isVisible('#cropBox'), false); assert.equal(await page.isVisible('#cropOk'), false); assert.ok(await page.isVisible('#before')); await shot('56-휴대폰 자른 뒤');
+  assert.ok(await page.locator('#tabs [data-t=crop].has').count(), '자른 것이 남는다'); await page.tap('#tabs [data-t=crop]'); await page.tap('[data-reset=crop]');
   await page.tap('[data-m=level]'); await fold.only(page, 'basic'); await page.tap('#auto'); await page.tap('#undo');
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '옆으로 넘치지 않는다');
 }
