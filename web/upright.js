@@ -53,7 +53,8 @@ self.PhotoUpright={
     const keys=V<few?['angle']:H<few?['angle','pv']:['angle','pv','ph'];
     // 원근을 넣어도 맞는 선이 별로 늘지 않으면 기울기만 맞춘다
     const flat=search(ls,['angle'],.5), base=share(ls,flat).r, worth=p=>share(ls,p).r>base*1.12+.04;
-    if(mode==='full'){ const p=search(ls,keys), q=worth(p)?p:flat; return sure(ls,q)?tidy(q):null; }
+    if(mode==='full'){ let p=search(ls,keys); if(Math.min(Math.abs(p.pv),Math.abs(p.ph))>8) p=search(ls,[...keys,'pf']); // 두 방향이 다 기울어야 초점거리를 알 수 있다
+      const q=worth(p)?p:flat; return sure(ls,q)?tidy(q):null; }
     // 자동: 기울기는 다 맞추고 원근은 덜 맞춰서 자연스럽게 남긴다. 원근을 믿을 수 없으면 수평만 맞춘다
     const p=search(ls,keys,3); if(!worth(p)||!sure(ls,p)) return sure(ls,flat)?tidy(flat):null;
     p.pv*=.8; p.ph*=.6; let best=p, val=-1e9; for(let a=p.angle-4;a<=p.angle+4;a+=.1){ const q={...p,angle:Math.max(-20,Math.min(20,a))}, s=score(ls,q,1,.5); if(s>val){ val=s; best=q; } } return tidy(best);

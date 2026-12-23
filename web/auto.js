@@ -16,7 +16,7 @@ self.PhotoAuto=(E,P)=>{
   const Q={...P,...TONE}, a=measure(E,Q), mid=(a.pct(.5)+a.mean)/2, near=(v,to,a,b)=>clamp(a,b,Math.round(v*to));
   // 밤처럼 거의 다 어두운 사진은 어두운 느낌을 남긴다
   const goal=.3+.17*clamp(0,1,(a.pct(.9)-.15)/.45);
-  Q.exp=clamp(-1.5,1.8,Math.log2(lin(goal)/Math.max(lin(mid),.002))*.62);
+  Q.exp=clamp(-1.5,1.8,Math.log2(lin(goal)/Math.max(lin(mid),.002))*.72);
   let m=measure(E,Q); const cap=Math.max(.02,a.share(.97,1)+.015);
   for(let i=0;i<6&&Q.exp>0&&m.share(.97,1)>cap;i++){ Q.exp*=.7; m=measure(E,Q); }
   Q.exp=Math.round(Q.exp*20)/20; m=measure(E,Q);
@@ -40,7 +40,7 @@ self.PhotoAutoWB=(E,P)=>{
 // 색수차: 가장자리의 경계에서 빨강과 파랑이 녹색보다 얼마나 바깥이나 안쪽에 찍혔는지 잰다
 self.PhotoFringe=(E,P0)=>{
   const P={...P0,...TONE,temp:0,tint:0,ca:0,fp:0,fg:0,lens:0,dist:0,lvig:0,angle:0,pv:0,ph:0,rot:0,flip:0,erase:P0.erase,crop:{x:0,y:0,w:1,h:1}};
-  const W=E.w, H=E.h, T=80, S=5, hd=Math.hypot(W,H)/2, spots=[]; if(Math.min(W,H)<T*4) return null;
+  const W=E.w, H=E.h, T=Math.round(Math.max(48,Math.min(80,Math.min(W,H)/12))), S=5, hd=Math.hypot(W,H)/2, spots=[]; if(Math.min(W,H)<T*4) return null;
   // 작은 그림에서 경계가 뚜렷한 자리를 고른다
   const {d,w,h}=small(E,P,480), g=(x,y)=>d[(y*w+x)*4+1], cell=Math.max(4,Math.round(T/W*w)), found=[];
   for(let y=cell;y<h-2*cell;y+=cell) for(let x=cell;x<w-2*cell;x+=cell){ const cx=(x+cell/2)/w-.5, cy=(y+cell/2)/h-.5, r=Math.hypot(cx*W,cy*H)/hd; if(r<.35) continue;
