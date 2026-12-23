@@ -44,6 +44,7 @@
     <div id="cropBox" hidden><i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i></div>
     <svg id="guides" hidden></svg>
     <svg id="eyeLayer" hidden></svg>
+    <svg id="faceLayer" hidden></svg>
     <p id="msg" role="status">사진을 준비하고 있어요</p>
     <div id="tools">
       <button id="before" title="누르는 동안 원본 보기 (\)">원본 비교</button>
@@ -151,7 +152,17 @@
         <button id="maskDone" type="button" class="main wide">마스크 완료</button>
       </section>
       </div>
-      <div class="pane" data-p="person"></div>
+      <div class="pane" data-p="person">
+      <section data-s="portrait"><h2>인물수정 <b id="personBeta">베타</b></h2>
+        <p class="hint">사진에 따라 얼굴이나 피부를 정확히 찾지 못할 수 있으니 결과를 확인해 주세요. 사진은 이 기기 안에서만 계산해요.</p>
+        <p id="personInfo" role="status"></p>
+        <div id="personSets"></div>
+        <div id="personSpot"><button id="personFind" type="button">얼굴 다시 찾기</button><button id="personFit" type="button" aria-pressed="false">위치 맞추기</button><button id="personFitOff" type="button">위치 초기화</button></div>
+        <p id="personFitHint" class="hint" hidden>얼굴 가운데의 점을 끌면 옮겨지고, 바깥의 점을 끌면 크기와 기울기가 바뀌어요. 선을 눈과 입에 맞춰 주세요.</p>
+        <h3>피부</h3>
+        <label class="check"><input id="personBody" type="checkbox" checked>목, 팔 같은 몸 피부에도 적용</label>
+        <div id="personSliders"></div>
+      </section></div>
       <button id="licBtn" type="button">오픈소스 라이선스</button>
     </div>
     <div id="pager" role="scrollbar" aria-label="기능 넘기기" aria-controls="panel" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden><div></div></div>
@@ -245,6 +256,8 @@
 <script src="slider.js"></script>
 <script src="retouch.js"></script>
 <script src="redeye.js"></script>
+<script src="person-find.js"></script>
+<script src="person.js"></script>
 <script src="synology-core.js"></script>
 <script src="nas-android.js"></script>
 <script src="folders-android.js"></script>
