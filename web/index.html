@@ -49,6 +49,7 @@
       <button id="before" title="누르는 동안 원본 보기 (\)">원본 비교</button>
       <button id="zoom" title="맞춤과 100% 전환">100%</button>
       <button id="cropOk" class="main">자르기 완료</button>
+      <button id="eraseOk" class="main" disabled>지우기</button>
     </div>
   </section>
   <div id="film" class="photos" aria-label="같은 폴더의 사진"></div>
@@ -116,9 +117,10 @@
       </div>
       <div class="pane" data-p="erase">
       <section data-s="erase"><h2>지우기</h2>
-        <p class="hint">지울 물체나 잡티를 조금 넉넉하게 칠하면 주변에 맞게 채워요.</p>
+        <p class="hint">지울 물체나 잡티를 조금 넉넉하게 칠한 다음 지우기를 누르세요. 여러 곳을 칠해 두고 한꺼번에 지울 수 있어요.</p>
         <div class="s"><label for="eraseSize">붓 크기</label><output id="eraseSizeN" for="eraseSize"></output><input id="eraseSize" type="range" min="8" max="200" value="48"></div>
         <button id="eraseBtn" class="wide" aria-pressed="false" title="지우개 (E)">지우개로 칠하기</button>
+        <button id="eraseGo" class="main wide" title="칠한 곳 지우기 (Enter)" disabled>지우기</button>
         <div class="row"><button id="eraseUndo">마지막 되돌리기</button><button id="eraseClear">모두 되돌리기</button></div>
         <p id="eraseInfo" class="hint" role="status"></p></section>
       </div>
