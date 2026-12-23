@@ -65,8 +65,8 @@ select{width:100%;height:44px;border:1px solid #555;border-radius:8px;background
 #dirRow p{margin:10px 0 0;color:var(--dim)}#dirRow div{display:flex;align-items:center;gap:8px}#dir{flex:1;overflow-wrap:anywhere;user-select:text}
 #saveInfo{margin:12px 0 0;min-height:1.4em}#saveImg{width:100%;max-height:36dvh;object-fit:contain;margin-top:10px;-webkit-touch-callout:default}
 #nasBox[data-view=browse]{width:min(1000px,calc(100vw - 48px));height:min(760px,calc(100dvh - 48px));max-height:none;padding:0;overflow:hidden}
-#nasBox[data-view=login] #nasMain,#nasBox[data-view=browse] #nasLogin,#nasBox[data-mode=open] #nasFoot,#nasBox:not([data-mode=open]) #nasTabs,#nasBox:not([data-sel]) #nasTools,#nasBox:not([data-mode=move]) #nasStay,#nasBox[data-mode=move] #nasOut,#nasBox:not([data-mode=open]) #nasSel{display:none}
-#nasLogin input:not([type=checkbox]),#nasNewName,#askName{width:100%;height:44px;border:1px solid #555;border-radius:8px;background:#1f1f20;padding:0 10px;font-size:16px}
+#nasBox[data-view=login] #nasMain,#nasBox[data-view=browse] #nasLogin,#nasBox[data-mode=open] #nasFoot,#nasBox:not([data-mode=open]) #nasTabs,#nasBox:not([data-sel]) #nasTools,#nasBox:not([data-mode=move]) #nasStay,#nasBox[data-mode=move] #nasOut,#nasBox:not([data-mode=open]) #nasShares,#nasBox:not([data-mode=open]) #nasSel{display:none}
+#nasLogin input:not([type=checkbox]),#nasNewName,#askName,#linkPw{width:100%;height:44px;border:1px solid #555;border-radius:8px;background:#1f1f20;padding:0 10px;font-size:16px}
 .hint{margin:4px 0 0;font-size:13px;color:var(--dim)}.warn{color:#f0b45a}
 dialog .check{display:flex;align-items:center;gap:8px;min-height:44px;color:var(--ink);cursor:pointer}.check input{width:18px;height:18px;accent-color:var(--jam)}
 #nasCert{margin-top:8px;padding:10px 12px;border-radius:8px;background:#1f1f20}#nasCert p{margin:0 0 4px}#nasFp{font:12px/1.5 Consolas,monospace;overflow-wrap:anywhere;user-select:text}
@@ -89,10 +89,12 @@ dialog .check{display:flex;align-items:center;gap:8px;min-height:44px;color:var(
 #nasGrid i{position:absolute;left:6px;top:6px;padding:1px 6px;border-radius:4px;background:#111d;color:#fff;font:600 11px/1.5 inherit;font-style:normal;font-size:11px}
 #nasMain footer{display:flex;align-items:center;gap:8px;padding:12px 20px;border-top:1px solid var(--line)}#nasNew{display:flex;gap:8px;width:min(400px,60%)}#nasMake{flex:none}#nasFoot .main{margin-left:auto}#nasFoot #nasStay{margin-left:auto}#nasFoot #nasStay+.main{margin-left:0}
 #nasBox[data-mode=pick] #nasPick{margin-left:auto}#nasCount{margin:0 auto 0 0}.danger{color:#ff9d9d}
-#nasBox[data-sel] #nasGrid .f{opacity:.35}#nasBox[data-sel] #nasGrid .p::after{content:"";position:absolute;right:6px;top:6px;width:24px;height:24px;border-radius:50%;border:2px solid #fff;background:#0007}
-#nasBox[data-sel] #nasGrid .p[aria-pressed=true]::after{content:"✓";background:var(--jam);color:#fff;font:700 15px/20px sans-serif}#nasBox[data-sel] #nasGrid .p[aria-pressed=true] span{outline:3px solid var(--jam);outline-offset:-3px}
+#nasBox[data-sel] #nasGrid .f:not([aria-pressed]){opacity:.35}#nasGrid [aria-pressed]::after{content:"";position:absolute;right:6px;top:6px;width:24px;height:24px;border-radius:50%;border:2px solid #fff;background:#0007}
+#nasGrid [aria-pressed=true]::after{content:"✓";background:var(--jam);color:#fff;font:700 15px/20px sans-serif}#nasGrid [aria-pressed=true] span,#nasGrid [aria-pressed=true] svg{outline:3px solid var(--jam);outline-offset:-3px}
 #nasBox [inert]{opacity:.5}
 #askNames{margin:8px 0;padding:0 0 0 18px;color:var(--dim);max-height:30dvh;overflow-y:auto;overflow-wrap:anywhere}#askNameRow{display:flex;align-items:center;gap:8px}#askMsg{margin:8px 0 0;color:#ff9d9d;min-height:1.4em}
+#nasLink{width:min(480px,calc(100vw - 32px))}#nasLink [hidden]{display:none}#linkMsg{margin:10px 0 0;overflow-wrap:anywhere}#linkMsg:empty{display:none}
+#linkForm label:not(.check){margin-bottom:5px}#linkList{list-style:none;margin:10px 0 0;padding:0}#linkList:empty{display:none}#linkList li{padding:10px 0;border-top:1px solid var(--line)}#linkList b{overflow-wrap:anywhere}#linkList p{margin:2px 0 6px;font-size:13px;color:var(--dim);overflow-wrap:anywhere;user-select:text}#linkList div{display:flex;gap:6px}
 #nasAsk p{overflow-wrap:anywhere}#nasAsk [hidden]{display:none}#nasAsk.swap .row{flex-direction:row-reverse}#nasAsk .main.stop{background:#c62f3b;color:#fff}
 #nasBtn .short{display:none}
 /* 작업 폴더 화면 */
@@ -142,6 +144,6 @@ dialog .check{display:flex;align-items:center;gap:8px;min-height:44px;color:var(
   #nasMain header{padding:8px 12px}#nasMain h2{margin-right:auto}#nasWho{display:none}
   #nasTabs{padding:0 12px 6px;overflow-x:auto}#nasTabs button{flex:1 0 auto;padding:0 10px}
   #nasBar{padding:0 12px 4px 4px}#nasGrid{padding:12px;gap:8px;grid-template-columns:repeat(auto-fill,minmax(100px,1fr))}
-  #nasMain footer{flex-wrap:wrap;padding:10px 12px}#nasNew{width:100%}#nasFoot #nasPick,#nasFoot #nasStay{flex:1;margin:0}#nasCount{flex:1 0 60%;margin:0}#nasAll{flex:none}#nasTools button:nth-of-type(n+2){flex:1;padding:0 8px}
+  #nasMain footer{flex-wrap:wrap;padding:10px 12px}#nasNew{width:100%}#nasFoot #nasPick,#nasFoot #nasStay{flex:1;margin:0}#nasCount{flex:1 0 60%;margin:0}#nasAll{flex:none}#nasTools button:nth-of-type(n+2){flex:1 0 auto;padding:0 8px}#nasMain header button{padding:0 10px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

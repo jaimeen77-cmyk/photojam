@@ -67,6 +67,16 @@ test('작업 폴더: 한 폴더의 하위 폴더와 사진을 한 번에 읽는�
   const r = await c.scan('/photo'); assert.deepEqual(r.folders.map(f => f.id).sort(), ['/photo/보정', '/photo/여행 2026'].sort()); assert.deepEqual(r.items.map(i => [i.name, i.size, i.ref.path]), [['a.ARW', 3, '/photo/a.ARW']]);
   assert.ok((await c.scan('/photo/여행 2026')).items.length >= 150, '사진이 많아도 나누지 않고 모두 준다'); await assert.rejects(c.scan('/없음'), code(408));
 });
+test('공유 링크: 비밀번호와 만료일이 걸리지 않으면 링크를 남기지 않는다', async t => {
+  const [s, c] = await setup(t), o = { until: '2030-01-31', password: '비밀 "1"' }; await c.login();
+  const [a, b] = (await c.browse('team', 5)).items, folder = { name: '여행 2026', folder: true, ref: { ns: 'SYNO.FotoTeam', dir: 5 } }, file = { name: '있던 사진_포토잼.jpg', size: s.files.get('/photo/보정/있던 사진_포토잼.jpg').length, ref: { path: '/photo/보정/있던 사진_포토잼.jpg' } };
+  const r = await c.share([a, folder, b, file], { ...o, download: false }); assert.deepEqual(r.failed, []); assert.deepEqual(r.links.map(l => [l.kind, l.password, l.until]), [['album', true, '2030-01-31'], ['file', true, '2030-01-31'], ['file', true, '2030-01-31']]);
+  const al = s.albums.get(r.links[0].id); assert.deepEqual(al.items, [a.ref.item, b.ref.item]); assert.equal(al.role, 'view'); assert.equal(al.password, o.password); assert.equal(new Date(al.until * 1000).getDate(), 31);
+  assert.deepEqual([...s.links.values()].map(l => [l.path, l.password]), [['/photo/여행 2026', o.password], ['/photo/보정/있던 사진_포토잼.jpg', o.password]]);
+  const l = await c.shares(); assert.equal(l.length, 4); for (const x of l) await c.unshare(x); assert.equal(s.links.size, 0); assert.deepEqual([...s.albums.keys()], [8], '앱이 만든 앨범만 없앤다'); assert.deepEqual(s.albums.get(8).members, ['mom'], '초대한 사람은 그대로'); assert.deepEqual(await c.shares(), []); assert.ok(s.files.has('/photo/여행 2026/' + a.name));
+  s.forget = true; const bad = await c.share([a, folder], o); assert.deepEqual(bad.failed.map(f => f.code), ['share-option', 'share-option']); assert.equal(s.links.size, 0); assert.equal(s.albums.size, 1); s.forget = false;
+  assert.equal((await c.share([{ ...file, size: 1 }], {})).failed[0].code, 'changed'); await assert.rejects(c.share([a], { password: 'x'.repeat(17) }), code('share-option'));
+});
 test('연결을 끊으면 돌던 요청이 다시 로그인하지 않는다', async t => {
   const [s, c] = await setup(t); await c.login();
   const work = Array.from({ length: 12 }, () => c.browse('team', 5).catch(e => e.code)); await new Promise(ok => setTimeout(ok, 3)); await c.logout(); await Promise.all(work);

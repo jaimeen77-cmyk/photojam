@@ -139,7 +139,7 @@ class Nas {
     }
     const l = (await this.call(ns + '.Browse.Item', 1, 'list', { ...where, offset, limit, additional: ['thumbnail'] })).list || [];
     const items = l.filter(i => i.type !== 'video').map(i => { const t = i.additional?.thumbnail || {}, shared = team || i.owner_user_id === 0;
-      return { name: i.filename, size: i.filesize, time: i.time, ref: { ns: shared ? 'SYNO.FotoTeam' : 'SYNO.Foto', id: t.unit_id ?? i.id, key: t.cache_key || '', sm: t.sm !== 'broken' && !!t.cache_key, dir: i.folder_id } }; });
+      return { name: i.filename, size: i.filesize, time: i.time, ref: { ns: shared ? 'SYNO.FotoTeam' : 'SYNO.Foto', id: t.unit_id ?? i.id, key: t.cache_key || '', sm: t.sm !== 'broken' && !!t.cache_key, dir: i.folder_id, item: i.id } }; });
     return { folders, items, next: l.length === limit ? offset + limit : null };
   }
   async files(dir, offset, limit) {
@@ -246,6 +246,74 @@ class Nas {
       await new Promise(ok => setTimeout(ok, wait));
     }
   }
+  /* 공유 링크. 링크를 아는 사람은 누구나 열 수 있으므로, 정한 비밀번호와 만료일이 정말 걸렸는지 다시 읽어 보고 아니면 없앤다.
+     Photos의 사진은 공식 문서가 없는 Photos API로 앨범 하나를 만들어 한 링크로, 폴더와 그 밖의 파일은 공식 File Station API로 하나씩 공유한다 */
+  // items: 사진이나 {name, folder: true, ref: {path} 또는 {ns, dir}}, o: {until: 'YYYY-MM-DD' 또는 '', password, download}
+  async share(items, { until = '', password = '', download = true }) {
+    if (until && !/^\d{4}-\d\d-\d\d$/.test(until) || password.length > 16) throw new NasError('share-option');
+    const photos = items.filter(i => !i.ref.path && !i.folder), links = [], failed = [];
+    // 연결이 끊긴 것이 아니면 나머지는 계속한다. 이미 만든 링크가 있으면 끊겨도 그것은 돌려준다
+    const one = async (names, fn) => {
+      try { links.push(await fn()); return true; } catch (e) {
+        const lost = !(e instanceof NasError) || ['auth', 'signed-out', 'cert', 'network', 'timeout'].includes(e.code); if (lost && !links.length) throw e;
+        failed.push({ names, code: e.code }); return !lost;
+      }
+    };
+    if (photos.length && !await one(photos.map(p => p.name), () => this.shareAlbum(photos, { until, password, download }))) return { links, failed };
+    for (const i of items) if ((i.ref.path || i.folder) && !await one([i.name], () => this.shareFile(i, { until, password }))) break;
+    return { links, failed };
+  }
+  async shareFile(item, { until, password }) {
+    const path = !item.folder ? await this.locate(item) : item.ref.path || await this.folderOf(item);
+    const l = (await this.call('SYNO.FileStation.Sharing', 3, 'create', { path, password: password || undefined, date_expired: until || undefined })).links?.[0];
+    if (!l || l.error || !l.id || !/^https?:/.test(l.url)) throw new NasError(l?.error || 'share-failed', { api: true });
+    try {
+      const got = await this.call('SYNO.FileStation.Sharing', 3, 'getinfo', { id: l.id });
+      if (password && !got.has_password || until && !+String(got.date_expired || 0).slice(0, 4)) throw new NasError('share-option');
+    } catch (e) { await this.unshare({ kind: 'file', id: l.id }).catch(left); throw e; }
+    return { kind: 'file', id: l.id, url: l.url, name: item.name, until, password: !!password };
+  }
+  album(id) { return this.call('SYNO.Foto.Browse.Album', 1, 'get', { id: [+id], additional: ['sharing_info'] }).then(r => r.list?.[0]); }
+  async shareAlbum(photos, { until, password, download }) {
+    const now = new Date(), two = n => String(n).padStart(2, '0'), name = `포토잼 공유 ${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())} ${two(now.getHours())}:${two(now.getMinutes())}`;
+    const made = await this.call('SYNO.Foto.Browse.NormalAlbum', 1, 'create', { name, item: photos.map(p => +p.ref.item) }), id = made.album?.id; if (id == null) throw new NasError('share-failed');
+    try {
+      if (made.error_list?.length || (made.album.item_count ?? photos.length) !== photos.length) throw new NasError('share-items');
+      const s = await this.call('SYNO.Foto.Sharing.Passphrase', 1, 'set_shared', { policy: 'album', album_id: id, enabled: true }), role = download ? 'download' : 'view', end = until ? Math.floor(new Date(until + 'T23:59:59') / 1000) : 0;
+      await this.call('SYNO.Foto.Sharing.Passphrase', 1, 'update', { passphrase: s.passphrase, password, expiration: end, permission: [{ action: 'update', role, member: { type: 'public' } }] });
+      const got = (await this.album(id))?.additional?.sharing_info || {}, url = got.sharing_link || s.sharing_link;
+      if (got.privacy_type !== 'public-' + role || !!got.enable_password !== !!password || (got.expiration || 0) !== end) throw new NasError('share-option');
+      if (!/^https?:/.test(url)) throw new NasError('share-failed');
+      return { kind: 'album', id, url, name, until, password: !!password, count: photos.length };
+    } catch (e) { await this.dropAlbum(id).catch(left); throw e; }
+  }
+  // 앨범만 없어지고 안에 있던 사진은 그대로 남는다
+  async dropAlbum(id) {
+    try { await this.call('SYNO.Foto.Sharing.Passphrase', 1, 'set_shared', { policy: 'album', album_id: +id, enabled: false }); }
+    finally { await this.call('SYNO.Foto.Browse.Album', 1, 'delete', { id: [+id] }); }
+  }
+  // 지금 열려 있는 링크 모두. DSM이나 시놀로지 포토에서 만든 것도 나온다
+  async shares() {
+    await this.ensure(); const day = s => { const d = new Date(s * 1000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }, links = [];
+    if (this.has('SYNO.Foto.Sharing.Passphrase')) for (let n = 0; ;) {
+      const l = (await this.call('SYNO.Foto.Browse.Album', 2, 'list', { offset: n, limit: 500, sort_by: 'create_time', sort_direction: 'desc', additional: ['sharing_info'] })).list || []; n += l.length;
+      for (const a of l) { const s = a.additional?.sharing_info; if (/^public-/.test(s?.privacy_type)) links.push({ kind: 'album', id: a.id, url: s.sharing_link, name: a.name, until: s.expiration ? day(s.expiration) : '', password: !!s.enable_password, count: a.item_count, over: !!s.is_expired }); }
+      if (l.length < 500) break;
+    }
+    if (this.has('SYNO.FileStation.Sharing')) for (const l of (await this.call('SYNO.FileStation.Sharing', 3, 'list', { offset: 0, limit: 0 })).links || [])
+      links.push({ kind: 'file', id: l.id, url: l.url, name: l.name || String(l.path).split('/').pop(), path: l.path, until: /^\d{4}/.test(l.date_expired) ? l.date_expired.slice(0, 10) : '', password: !!l.has_password, over: ['expired', 'broken'].includes(l.status) });
+    return links;
+  }
+  async unshare({ kind, id }) {
+    if (kind === 'file') { await this.call('SYNO.FileStation.Sharing', 3, 'delete', { id: String(id) }); return true; }
+    const a = await this.album(id); if (!a) return true;
+    if (a.type === 'normal' && MINE.test(a.name)) await this.dropAlbum(id); // 공유하려고 앱이 만든 앨범은 함께 없앤다
+    else { // 원래 있던 앨범은 누구나 여는 링크만 끊고, 따로 초대한 사람은 그대로 둔다
+      await this.call('SYNO.Foto.Sharing.Passphrase', 1, 'update', { passphrase: a.additional.sharing_info.passphrase, permission: [{ action: 'delete', member: { type: 'public' } }] });
+      if (/^public-/.test((await this.album(id))?.additional?.sharing_info?.privacy_type)) throw new NasError('unshare-failed');
+    }
+    return true;
+  }
   // 고른 사진이 있는 공유 폴더마다 휴지통이 보이는지. 휴지통을 관리자만 볼 수 있게 해 두면 있어도 안 보인다
   async recycle(items) {
     const shares = new Set(items.map(i => i.ref.path ? '/' + String(i.ref.path).split('/')[1] : i.ref.ns === 'SYNO.FotoTeam' ? '/photo' : '/home'));
@@ -255,6 +323,7 @@ class Nas {
 }
 const space = ref => { if (ref.ns !== 'SYNO.Foto' && ref.ns !== 'SYNO.FotoTeam') throw new NasError('denied'); return ref.ns; };
 const ROOT = { 'SYNO.Foto': '/home/Photos', 'SYNO.FotoTeam': '/photo' }, parent = p => String(p).slice(0, String(p).lastIndexOf('/'));
+const MINE = /^포토잼 공유 \d{4}-\d\d-\d\d \d\d:\d\d$/, left = () => { throw new NasError('share-left'); };
 const goodName = n => !!n.trim() && !/[<>:"/\\|?*\u0000-\u001f]|^[.\s]|[.\s]$/.test(n) && utf8(n).length <= 255;
 // 1200, 1000번대는 안에 든 번호가 진짜 이유다. 1003은 같은 이름이 있다는 뜻이다
 const inner = e => { const c = e.api && (e.sub?.[0]?.code || e.code); throw c ? new NasError(c === 1003 ? 414 : c, { api: true }) : e; };
@@ -304,6 +373,9 @@ function nasService(env) {
     rename: async (item, name) => (await get()).rename(item, name),
     move: async (item, dir) => (await get()).move(item, dir),
     remove: async item => (await get()).remove(item),
+    share: async (items, o) => (await get()).share(items, o),
+    shares: async () => (await get()).shares(),
+    unshare: async link => (await get()).unshare(link),
     recycle: async items => (await get()).recycle(items),
     target(target, dir) { set({ target: ['nas', 'src'].includes(target) ? target : 'pc', ...(dir && { dir: String(dir) }) }); return info(); },
     // 마지막으로 사진을 불러온 곳. 저장하는 폴더(dir)와 따로 기억한다

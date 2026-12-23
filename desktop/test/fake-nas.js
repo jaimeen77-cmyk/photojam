@@ -2,11 +2,11 @@
 const http = require('node:http'), https = require('node:https'), fs = require('node:fs'), path = require('node:path');
 
 function fakeNas({ tls, photo, raw, otp = '' }) {
-  const s = { account: 'jam', password: 'p&w "1+1"=한글', otp, device: 'dev-1', sid: '', n: 0, logins: 0, log: [], tasks: new Map(), files: new Map(), dirs: new Set(['/photo', '/photo/보정', '/photo/여행 2026', '/photo/#recycle', '/home']) };
+  const s = { account: 'jam', password: 'p&w "1+1"=한글', otp, device: 'dev-1', sid: '', n: 0, logins: 0, log: [], tasks: new Map(), links: new Map(), albums: new Map(), files: new Map(), dirs: new Set(['/photo', '/photo/보정', '/photo/여행 2026', '/photo/#recycle', '/home']) };
   s.files.set('/photo/보정/있던 사진_포토잼.jpg', Buffer.from('원래 있던 파일'));
   const api = {}; const add = (n, max, json = true) => { api[n] = { minVersion: 1, maxVersion: max, path: 'entry.cgi', ...(json && { requestFormat: 'JSON' }) }; };
   add('SYNO.API.Auth', 7); for (const t of ['SYNO.Foto', 'SYNO.FotoTeam']) for (const a of ['Browse.Folder', 'Browse.Item', 'Thumbnail', 'Download']) add(t + '.' + a, 2);
-  add('SYNO.Foto.Browse.Album', 4); add('SYNO.FileStation.CopyMove', 3); for (const a of ['List', 'CreateFolder', 'Upload', 'Download', 'Thumb', 'Rename', 'Delete']) add('SYNO.FileStation.' + a, 2);
+  add('SYNO.FileStation.Sharing', 3); add('SYNO.Foto.Browse.Album', 5); add('SYNO.Foto.Browse.NormalAlbum', 4); add('SYNO.Foto.Sharing.Passphrase', 1); add('SYNO.FileStation.CopyMove', 3); for (const a of ['List', 'CreateFolder', 'Upload', 'Download', 'Thumb', 'Rename', 'Delete']) add('SYNO.FileStation.' + a, 2);
   const photos = [{ id: 11, name: '있던 사진.jpg', data: photo }, ...(raw ? [{ id: 12, name: path.basename(raw), data: fs.readFileSync(raw) }] : [])];
   for (let i = 0; i < 150; i++) photos.push({ id: 100 + i, name: `IMG_${String(i).padStart(4, '0')}.jpg`, data: photo });
   // Synology Photos의 사진은 실제로는 /photo 아래의 파일이다. 파일이 바뀌어도 사진 목록은 늦게 따라오는 것까지 흉내 낸다
@@ -14,6 +14,10 @@ function fakeNas({ tls, photo, raw, otp = '' }) {
   const start = fn => { const id = 'FileStation_' + ++s.n; s.tasks.set(id, { left: 2, fn }); return O({ taskid: id }); };
   const status = id => { const t = s.tasks.get(id); if (!t) return E(599); if (t.left--) return O({ finished: false, progress: 0.5 }); s.tasks.delete(id); return t.fn() || O({ finished: true, progress: 1 }); };
   const item = p => ({ id: p.id, filename: p.name, filesize: p.data.length, folder_id: 5, owner_user_id: 0, time: 1700000000, type: 'photo', additional: { thumbnail: { cache_key: p.id + '_1700', sm: 'ready', m: 'ready', xl: 'ready', unit_id: p.id } } });
+  // 처음부터 있던 앨범 하나. 초대한 사람이 있고 누구나 여는 링크도 있다
+  s.albums.set(8, { name: '좋아하는 사진', items: [11, 12], key: 'AlbumKey8', shared: true, role: 'view', password: '', until: 0, members: ['mom'] });
+  const album = (id, a, more) => ({ id, name: a.name, type: 'normal', item_count: id === 8 ? 2 : a.items.length, owner_user_id: 2, passphrase: a.shared ? a.key : '', shared: a.shared, ...(more?.includes('sharing_info') && { additional: { sharing_info: { enable_password: !!a.password, expiration: a.until, is_expired: false, passphrase: a.key, permission: a.members, privacy_type: a.shared && a.role ? 'public-' + a.role : 'private', sharing_link: a.shared ? 'http://nas.example:5000/mo/sharing/' + a.key : '' } } }) });
+  const link = l => ({ id: l.id, url: 'http://nas.example:5000/sharing/' + l.id, link_owner: s.account, path: l.path, name: path.posix.basename(l.path), isFolder: s.dirs.has(l.path), has_password: !!l.password, date_expired: l.until, date_available: '0', status: 'valid' });
   const E = c => ({ error: { code: c }, success: false }), O = data => ({ data, success: true });
 
   function answer(name, method, version, p, file) {
@@ -34,7 +38,18 @@ function fakeNas({ tls, photo, raw, otp = '' }) {
     switch (name.replace(/^SYNO\.(FotoTeam|Foto|FileStation)\./, '') + '.' + method) {
       case 'Browse.Folder.get': return v.id === 0 || v.id === 1 ? O({ folder: { id: 1, name: '/', parent: 1 } }) : v.id === 5 ? O({ folder: { id: 5, name: '/여행 2026', parent: 1 } }) : E(642);
       case 'Browse.Folder.list': return O({ list: v.offset ? [] : v.id === 0 || v.id === 1 ? [{ id: 5, name: '/여행 2026', parent: 1 }, { id: 6, name: '/빈 폴더', parent: 1 }].slice(0, v.limit) : [] });
-      case 'Browse.Album.list': return O({ list: [{ id: 8, name: '좋아하는 사진', item_count: 2, passphrase: '' }] });
+      case 'Browse.Album.list': return O({ list: [...s.albums].map(([id, a]) => album(id, a, v.additional)).slice(v.offset, v.offset + v.limit) });
+      case 'Browse.Album.get': return O({ list: v.id.filter(i => s.albums.has(i)).map(i => album(i, s.albums.get(i), v.additional)) });
+      case 'Browse.Album.delete': v.id.forEach(i => s.albums.delete(i)); return O(undefined);
+      case 'Browse.NormalAlbum.create': { if (typeof v.name !== 'string' || !v.item.every(i => photos.some(p => p.id === i))) return E(120); const id = 20 + ++s.n; s.albums.set(id, { name: v.name, items: v.item, key: 'Key' + id, shared: false, role: '', password: '', until: 0, members: [] }); return O({ album: album(id, s.albums.get(id)), error_list: [] }); }
+      case 'Sharing.Passphrase.set_shared': { const a = s.albums.get(v.album_id); if (v.policy !== 'album' || !a) return E(120); Object.assign(a, { shared: v.enabled, role: '', password: '', until: 0, members: [] }); return O({ passphrase: a.key, sharing_link: 'http://nas.example:5000/mo/sharing/' + a.key }); }
+      case 'Sharing.Passphrase.update': { const a = [...s.albums.values()].find(x => x.key === v.passphrase && x.shared); if (!a) return E(120); for (const p of v.permission || []) { if (p.member.type !== 'public') return E(120); a.role = p.action === 'delete' ? '' : p.role; }
+        if (!a.role) a.password = '', a.until = 0; else { if (v.password !== undefined && !s.forget) a.password = v.password; if (v.expiration !== undefined) a.until = v.expiration; } return O(undefined); }
+      case 'Sharing.create': { if (typeof v.path !== 'string' || (v.password || '').length > 16 || (v.date_expired && !/^\d{4}-\d\d-\d\d$/.test(v.date_expired))) return E(400); if (!s.files.has(v.path) && !s.dirs.has(v.path)) return O({ links: [{ error: 408, path: v.path }] });
+        const l = { id: 'link' + ++s.n, path: v.path, password: s.forget ? '' : v.password || '', until: v.date_expired || '0' }; s.links.set(l.id, l); return O({ links: [{ id: l.id, url: link(l).url, path: l.path, qrcode: '', error: 0 }] }); }
+      case 'Sharing.getinfo': return s.links.has(v.id) ? O(link(s.links.get(v.id))) : E(2000);
+      case 'Sharing.list': return O({ total: s.links.size, offset: 0, links: [...s.links.values()].map(link) });
+      case 'Sharing.delete': return s.links.delete(v.id) ? O(undefined) : E(2000);
       case 'Browse.Item.list': { if (!Array.isArray(v.additional)) return E(120); const l = v.album_id === 8 ? photos.slice(0, 2) : team && v.folder_id === 5 ? photos : []; return O({ list: l.slice(v.offset, v.offset + v.limit).map(item) }); }
       case 'Thumbnail.get': return v.cache_key === v.id + '_1700' && v.type === 'unit' ? photo : E(120);
       case 'Download.download': {
