@@ -62,7 +62,7 @@ async function pc(page) {
   await page.click('#maskNew'); await kind(page, '색상 범위'); await page.mouse.click(...at(.5, .4)); await page.click('#maskNew'); await kind(page, '밝기 범위'); assert.equal((await names(page)).length, 4);
   await page.click('#undo'); await page.click('#undo'); assert.equal((await names(page)).length, 2, '실행 취소'); await page.click('#redo'); assert.equal((await names(page)).length, 3);
   await page.click('#maskList .mk:nth-of-type(1) .nm'); assert.equal(await page.inputValue('#m_expN'), '-1.5', '마스크마다 보정값이 따로다');
-  await page.keyboard.press('Escape'); assert.equal(await page.isVisible('#maskList'), false); assert.equal(await page.textContent('#maskBtn'), '마스크 3');
+  await page.keyboard.press('Escape'); assert.equal(await page.isVisible('#maskList'), false); assert.ok(await page.locator('#tabs [data-t=mask].has').count(), '마스크가 있으면 탭에 점이 찍힌다');
 }
 
 async function phone(page) {

@@ -1,7 +1,7 @@
 // 포토잼 보정 엔진. 화면 표시와 저장이 같은 셰이더를 쓰므로 결과가 같다.
 // 원본 픽셀은 바꾸지 않고, 보정값(params)만으로 매번 다시 그린다.
 {
-const MASKS = 16; // 사진 한 장에 만들 수 있는 마스크 수
+const MASKS = 16, EYES = 16; // 사진 한 장에 만들 수 있는 마스크와 고칠 수 있는 눈의 수
 const COLOR = `const vec3 LW = vec3(.2126,.7152,.0722);
 vec3 toLin(vec3 c){ return mix(c/12.92, pow((c+.055)/1.055, vec3(2.4)), step(.04045,c)); }
 `;
@@ -64,7 +64,12 @@ float poly(vec4 k, float r2){ return k.x+r2*(k.y+r2*(k.z+r2*k.w)); }
 // 원본 픽셀은 모두 이 함수로 읽는다
 uniform sampler2D uSkin,uSkinAt,uSkinF; uniform vec4 uSkA,uSkB,uSkC; uniform float uSkPx,uSkinGain; // 인물수정(SKIN)
 uniform sampler2D uRes; uniform float uAi; // AI 노이즈 제거: 원본에 더할 차이값과 세기
-vec3 srcAt(vec2 uv, float lod){ vec3 c=textureLod(uSrc,uv,lod).rgb; return uAi>0.?max(c+(textureLod(uRes,uv,lod).rgb-128./255.)*uAi,0.):c; }
+// 적목현상: 눈동자 안(uEye: 가운데와 반지름)에서 붉은 픽셀만 회색으로 바꾸고 uEyeK만큼 어둡게 한다. 눈에 비친 흰 빛은 붉지 않아서 남는다
+uniform vec4 uEye[${EYES}]; uniform float uEyeK[${EYES}]; uniform int uEyeN; int eye=-1; // eye: 이 픽셀에서 가장 가까운 눈
+float eyeAt(vec2 uv, int i){ return length((uv-uEye[i].xy)*uSize/max(uSize.x,uSize.y)/uEye[i].zw); }
+vec3 srcAt(vec2 uv, float lod){ vec3 c=textureLod(uSrc,uv,lod).rgb; if(uAi>0.) c=max(c+(textureLod(uRes,uv,lod).rgb-128./255.)*uAi,0.);
+  if(eye>=0){ float k=smoothstep(.1,.28,(c.r-max(c.g,c.b))/max(c.r,.002))*(1.-smoothstep(.84,1.,eyeAt(uv,eye))); c=mix(c,vec3((c.g+c.b)*.5*uEyeK[eye]),k); }
+  return c; }
 vec2 uv, uvR, uvB; // 원본에서의 자리(0~1). 빨강과 파랑은 색수차만큼 다르다
 vec3 at(vec2 d, float lod){ vec3 c=srcAt(uv+d,lod); if(uCa){ c.r=srcAt(uvR+d,lod).r; c.b=srcAt(uvB+d,lod).b; } return c; }
 float lum(vec2 d, float lod){ return dot(at(d,lod),LW); }
@@ -85,6 +90,7 @@ ${SKIN}void main(){
   uv=w2+.5; uvR=w2*poly(uCaR,r2)+.5; uvB=w2*poly(uCaB,r2)+.5;
   float px=max(1.,max(length(dFdx(w2)*uSize),length(dFdy(w2)*uSize))), lod=log2(px);
   vec2 d=px/uSize;
+  { float near=1e9; for(int i=0;i<uEyeN;i++){ float t=eyeAt(uv,i); if(t<near){ near=t; eye=i; } } }
   vec3 c=at(vec2(0),lod);
   // 이 픽셀에 쓸 보정값 = 사진 전체 보정값 + 마스크 세기 × 마스크 보정값
   vec4 m0=vec4(uExp,uCon,uHi,uSh), m1=vec4(uWh,uBl,uTemp,uTint), m2=vec4(0.,uSat,uCla,uShp);
@@ -384,7 +390,7 @@ self.PhotoEngine = class {
     gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
-    this.loc={}; for(const n of ['uSrc','uGF','uCrop','uGl','uH','uFrame','uCen','uSize','uLens','uCaR','uCaB','uVg','uCa','uBase','uFlip','uRes','uAi','uMask','uAdj','uMaskN','uShow','uSkin','uSkinAt','uSkinF','uSkA','uSkB','uSkC','uSkPx','uSkinGain',...Object.keys(U)]) this.loc[n]=gl.getUniformLocation(pr,n);
+    this.loc={}; for(const n of ['uSrc','uGF','uCrop','uGl','uH','uFrame','uCen','uSize','uLens','uCaR','uCaB','uVg','uCa','uBase','uFlip','uRes','uAi','uMask','uAdj','uMaskN','uShow','uEye','uEyeK','uEyeN','uSkin','uSkinAt','uSkinF','uSkA','uSkB','uSkC','uSkPx','uSkinGain',...Object.keys(U)]) this.loc[n]=gl.getUniformLocation(pr,n);
     gl.uniform1i(this.loc.uSrc,0); gl.uniform1i(this.loc.uGF,1); gl.uniform1i(this.loc.uGl,6); gl.uniform1i(this.loc.uMask,3); gl.uniform1i(this.loc.uRes,7); gl.uniform1i(this.loc.uSkin,8); gl.uniform1i(this.loc.uSkinAt,9); gl.uniform1i(this.loc.uSkinF,10);
     this.fbo=gl.createFramebuffer(); this.fw=this.fh=0; this.lens=null;
     this.masks=new MaskEngine(this); this.skin=new SkinEngine(this);
@@ -513,6 +519,8 @@ self.PhotoEngine = class {
     gl.uniform1f(l.uAi,this.resOn?(P.ai||0)/100*this.resScale*255/127:0); gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D,this.resOn?this.res:this.src);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,this.src); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D,this.gf);
     gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D,P.glow>0&&this.gl1||this.src);
+    const y=(P.eyes||[]).slice(0,EYES); gl.uniform1i(l.uEyeN,y.length);
+    if(y.length){ gl.uniform4fv(l.uEye,y.flatMap(e=>{ const k=.65+e.size*.0112; return [e.x,e.y,e.rx*k,e.ry*k]; })); gl.uniform1fv(l.uEyeK,y.map(e=>1-e.dark*.009)); }
     this.masks.bind(P,l,show); this.skin.bind(P,l);
   }
   // 그리기 전에 한 번: 색수차를 재고, 글로우에 쓸 흐린 그림을 만든다
