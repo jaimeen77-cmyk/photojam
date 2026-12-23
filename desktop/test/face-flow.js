@@ -15,7 +15,8 @@ async function engine(page) {
     const list = Object.keys(pics).map((n, i) => ({ key: '/시험/' + n, name: n, size: 100 + i, time: 1000 + i, ref: {} })), hit = f => list.filter(f.test).map(p => p.name).sort().join(), press = t => { const e = [...document.querySelectorAll('button')].find(b => b.textContent === t && (box.contains(b) || b.closest("#whoBox[open]"))); if (!e) throw new Error(t + " 단추가 없다 " + box.innerText + JSON.stringify(out)); e.click(); }, out = {};
     const settle = async f => { await wait(50); while (f.state().running) await wait(50); await wait(100); }, dbs = async () => (await indexedDB.databases()).some(d => d.name === 'photojam-faces');
     let f = make(); await f.feed('/시험/', list); await wait(100); out.before = [asked.length, await dbs()]; // 시작을 누르기 전에는 찾지도 저장하지도 않는다
-    press('얼굴 찾기 시작'); await settle(f); out.found = f.state(); const who = i => box.querySelectorAll('.who')[i];
+    press('얼굴 찾기 시작'); for (let i = 0; i < 400 && !f.state().running && !f.state().people.length; i++) await wait(50); await settle(f); // 느린 기계에서는 저장소에 적은 뒤에야 시작한다
+    out.found = f.state(); const who = i => box.querySelectorAll('.who')[i];
     who(0).click(); out.one = hit(f); who(1).click(); out.two = hit(f); who(0).click(); out.other = hit(f); who(1).click(); out.none = hit(f);
     who(0).click(); press('이름, 얼굴 고치기'); await wait(100); out.crops = document.querySelectorAll('#whoBox[open] .crops img[src]').length; document.querySelector('#whoBox[open] input').value = '엄마'; press('저장'); await wait(200); f.clear();
     // 다시 켜도 남아 있고, 옮긴 사진은 다시 찾지 않는다
@@ -25,7 +26,7 @@ async function engine(page) {
     [...document.querySelectorAll('button')].find(b => b.textContent === '한 장뿐인 사람도 보기' && box.contains(b))?.click(); [...box.querySelectorAll('.who')].find(b => b.getAttribute('aria-pressed') === 'false').click(); press('같은 사람으로 합치기'); await wait(200); out.joined = f.state().people.find(p => p.name === '엄마').n; f.clear();
     // 덜 읽은 목록으로는 지우지 않고, 없어진 사진과 뺀 폴더의 얼굴은 지운다
     await f.feed('/시험/', [], true); out.part = f.state().people.length; await f.feed('/시험/', moved.filter(p => !/^b/.test(p.name))); await settle(f); out.gone = f.state().people.map(p => p.n); await f.drop('/시험/'); out.drop = f.state().people.length;
-    await f.feed('/시험/', list); await settle(f); out.back = f.state().people.length; press('얼굴 데이터 지우기'); await wait(50); press('지우기'); await wait(400); out.wiped = [f.state().on, f.state().people.length, await dbs()]; box.remove(); document.querySelectorAll('#whoBox').forEach(d => d.remove()); return out;
+    await f.feed('/시험/', list); await settle(f); out.back = f.state().people.length; press('얼굴 데이터 지우기'); await wait(50); press('지우기'); await wait(400); for (let i = 0; i < 400 && await dbs(); i++) await wait(50); out.wiped = [f.state().on, f.state().people.length, await dbs()]; box.remove(); document.querySelectorAll('#whoBox').forEach(d => d.remove()); return out;
   }, two);
   console.log('얼굴:', JSON.stringify(r));
   assert.deepEqual(r.before, [0, false]); assert.equal(r.found.left, 0); assert.equal(r.found.bad, 1, '그림이 없는 사진은 건너뛴다'); assert.deepEqual(r.found.people.map(p => p.n), [3, 3]);
@@ -45,7 +46,7 @@ async function nas(page, s, shot, go) {
   // 고른 사진의 사람이 정보 칸에 나온다
   const tile = page.locator('#grid button', { hasText: '함께.jpg' }); await tile.click(); await page.waitForFunction(() => document.querySelectorAll('#infoMore .who').length === 2); await page.waitForTimeout(300); await shot('63-정보의 사람'); if (await page.evaluate(() => matchMedia('(max-width:699px)').matches)) await page.click('#infoClose');
   // 지우면 저장소까지 없어진다
-  await page.click('#people button:text-is("얼굴 데이터 지우기")'); await page.click('#whoBox[open] button:text-is("지우기")'); await page.waitForSelector('#people button:text-is("얼굴 찾기 시작")'); assert.ok(!await page.evaluate(async () => (await indexedDB.databases()).some(d => d.name === 'photojam-faces')));
+  await page.click('#people button:text-is("얼굴 데이터 지우기")'); await page.click('#whoBox[open] button:text-is("지우기")'); await page.waitForSelector('#people button:text-is("얼굴 찾기 시작")'); for (let i = 0; await page.evaluate(async () => (await indexedDB.databases()).some(d => d.name === 'photojam-faces')); i++) { assert.ok(i < 200, '저장소가 남아 있다'); await page.waitForTimeout(50); } // 단추가 먼저 바뀌고 저장소는 조금 뒤에 없어진다
   await page.click('#find [data-k="f:people"]'); await page.click('#findBtn'); for (const n of Object.keys(pics)) s.files.delete(d + '/' + n); s.dirs.delete(d); await go('photo'); await page.click('#gridAgain'); console.log('사람별로 찾기 확인 완료');
 }
 module.exports = { engine, nas };
