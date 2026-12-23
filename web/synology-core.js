@@ -191,14 +191,23 @@ class Nas {
     }
     throw new NasError('exists');
   }
-  upload(dir, name, data) {
+  upload(dir, name, data, time) { // time: 파일 날짜(밀리초)
     return this.retry(async () => {
       const { route, path } = this.form('SYNO.FileStation.Upload', 2, 'upload', {}), b = '----photojam' + [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, '0')).join('');
-      const fields = { ...Object.fromEntries(new URLSearchParams(route)), _sid: this.sid, ...(this.token && { SynoToken: this.token }), path: dir, create_parents: 'false' };
+      const fields = { ...Object.fromEntries(new URLSearchParams(route)), _sid: this.sid, ...(this.token && { SynoToken: this.token }), path: dir, create_parents: 'false', ...(time > 0 && { mtime: String(Math.floor(time)) }) };
       const head = Object.entries(fields).map(([k, v]) => `--${b}\r\nContent-Disposition: form-data; name="${k}"\r\n\r\n${v}\r\n`).join('')
         + `--${b}\r\nContent-Disposition: form-data; name="file"; filename="${name.replace(/["\r\n]/g, '_')}"\r\nContent-Type: application/octet-stream\r\n\r\n`;
       return Nas.json(await this.send('POST', path + '?' + route, { headers: { 'Content-Type': 'multipart/form-data; boundary=' + b }, body: [utf8(head), data, utf8(`\r\n--${b}--\r\n`)], idle: 180000 }));
     });
+  }
+
+  // 이 기기에 있던 사진을 같은 이름으로 넣는다. 같은 이름이 있으면 거절하고, 온전히 들어갔는지 확인한다
+  async bring(dir, name, data, time) {
+    dir = String(dir); name = String(name); const to = dir + '/' + name; if (!goodName(name)) throw new NasError('bad-name');
+    if (await this.stat(to)) throw new NasError(414);
+    try { await this.upload(dir, name, data, time); } catch (e) { throw e.api && e.code === 1805 ? new NasError(414) : e; }
+    if ((await this.stat(to))?.size !== (data.size ?? data.length)) throw new NasError('save-failed');
+    return name;
   }
 
   /* 정리: 이동, 이름 변경, 삭제. 원본을 건드리므로 공식 File Station API로만 하고, 고른 사진과 같은 파일인지 확인한 뒤에 한다 */
@@ -322,6 +331,21 @@ class Nas {
     }
     return true;
   }
+  // 지운 사진이 정말 휴지통으로 가는지. 휴지통 폴더는 꺼진 뒤에도 남아 있을 수 있어서, 작은 시험 파일을 만들어 지워 보고 휴지통에서 찾는다.
+  // 확인하지 못하면 false를 준다. 시험 파일은 휴지통에서도 치운다
+  async bin(items) {
+    const at = new Map(); for (const i of items) { const p = String(i.ref.path); at.set('/' + p.split('/')[1], parent(p)); }
+    for (const [share, dir] of at) {
+      const name = `포토잼 휴지통 확인 ${crypto.randomUUID().slice(0, 8)}.tmp`, path = dir + '/' + name, rest = path.slice(share.length); let found = '';
+      const wipe = p => this.task('SYNO.FileStation.Delete', 2, { path: [p], recursive: false });
+      try {
+        await this.upload(dir, name, utf8('포토잼')); await wipe(path);
+        for (const p of share === '/home' ? ['/home/#recycle' + rest, `/homes/#recycle/${this.auth.account}${rest}`] : [share + '/#recycle' + rest]) if (!found && await this.stat(p).catch(e => { if (e.api) return null; throw e; })) found = p;
+      } catch (e) { if (!e.api) throw e; }
+      if (!found) return false; await wipe(found).catch(() => {});
+    }
+    return true;
+  }
   // 고른 사진이 있는 공유 폴더마다 휴지통이 보이는지. 휴지통을 관리자만 볼 수 있게 해 두면 있어도 안 보인다
   async recycle(items) {
     const shares = new Set(items.map(i => i.ref.path ? '/' + String(i.ref.path).split('/')[1] : i.ref.ns === 'SYNO.FotoTeam' ? '/photo' : '/home'));
@@ -386,6 +410,8 @@ function nasService(env) {
     share: async (items, o) => (await get()).share(items, o),
     shares: async () => (await get()).shares(),
     unshare: async link => (await get()).unshare(link),
+    bin: async items => (await get()).bin(items),
+    bring: async (name, data, dir, time) => (await get()).bring(dir, name, data, time),
     recycle: async items => (await get()).recycle(items),
     target(target, dir) { set({ target: ['nas', 'src'].includes(target) ? target : 'pc', ...(dir && { dir: String(dir) }) }); return info(); },
     // 마지막으로 사진을 불러온 곳. 저장하는 폴더(dir)와 따로 기억한다

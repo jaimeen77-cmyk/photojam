@@ -2,7 +2,7 @@
 // PHOTOJAM_EXE가 있으면 설치된 앱을, 없으면 이 폴더의 소스를 실행한다.
 const { _electron } = require('playwright-core');
 const assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
-const { nasFlow } = require('./nas-flow.js'), { pcLibrary } = require('./library-flow.js'), masks = require('./mask-flow.js'), tone = require('./tone-flow.js'), retouch = require('./retouch-flow.js'), raw = require('./raw-flow.js'), slider = require('./slider-flow.js'), presets = require('./preset-flow.js'), tabs = require('./tab-flow.js'), panel = require('./panel-flow.js'), person = require('./person-flow.js'), faces = require('./face-flow.js'), applied = require('./applied-flow.js');
+const { nasFlow } = require('./nas-flow.js'), { pcLibrary } = require('./library-flow.js'), { moves } = require('./move-flow.js'), masks = require('./mask-flow.js'), tone = require('./tone-flow.js'), retouch = require('./retouch-flow.js'), raw = require('./raw-flow.js'), slider = require('./slider-flow.js'), presets = require('./preset-flow.js'), tabs = require('./tab-flow.js'), panel = require('./panel-flow.js'), person = require('./person-flow.js'), faces = require('./face-flow.js'), applied = require('./applied-flow.js');
 
 (async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'photojam-')), out = path.join(tmp, '저장 폴더');
@@ -10,7 +10,8 @@ const { nasFlow } = require('./nas-flow.js'), { pcLibrary } = require('./library
   const args = ['--user-data-dir=' + path.join(tmp, 'data'), '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
   if (process.platform === 'linux') args.push('--no-sandbox');
   const exe = process.env.PHOTOJAM_EXE;
-  const app = await _electron.launch(exe ? { executablePath: exe, args } : { executablePath: require('electron'), args: [path.join(__dirname, '..'), ...args] });
+  const env = { ...process.env, ...(process.platform === 'linux' && { LC_ALL: 'C.UTF-8' }) }; // 한글 이름의 파일을 끌어다 놓으려면 필요하다
+  const app = await _electron.launch(exe ? { executablePath: exe, args, env } : { executablePath: require('electron'), args: [path.join(__dirname, '..'), ...args], env });
   try {
     const page = await app.firstWindow();
     app.process().stderr.on('data', d => { if (/시놀로지 연결/.test(d)) console.log(String(d).trim()); });
@@ -34,7 +35,7 @@ const { nasFlow } = require('./nas-flow.js'), { pcLibrary } = require('./library
     assert.equal(files.length, 2, '두 번 저장하면 덮어쓰지 않고 두 파일이어야 한다');
     for (const f of files) { const b = fs.readFileSync(path.join(out, f)); assert.ok(b.length > 50000 && b[0] === 0xff && b[1] === 0xd8, f); }
     await page.click('#saveCancel');
-    await nasFlow(page, tmp, { library: () => pcLibrary(page, app, tmp), stored: async () => { // 설정 파일에 비밀번호가 그대로 있으면 안 된다
+    await nasFlow(page, tmp, { library: async s => { await pcLibrary(page, app, tmp); await moves(page, app, tmp, s); }, stored: async () => { // 설정 파일에 비밀번호가 그대로 있으면 안 된다
       const text = fs.readFileSync(path.join(await app.evaluate(({ app }) => app.getPath('userData')), 'settings.json'), 'utf8'); return { text, must: process.platform === 'win32', secret: JSON.parse(text).nas.secret }; } });
     await raw.pc(page, app, tmp);
     console.log('확인 완료:', files.join(', '));
