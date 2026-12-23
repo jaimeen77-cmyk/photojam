@@ -48,10 +48,36 @@ function develop(p,cam,lift=0){
   return {to:mul(inv(PRO),mul(fm,inv(cam.m))),from:mul(inv(SRGB),PRO),hs,hsEnc:p.hsEnc,look:p.look,lookEnc:p.lookEnc,ev:lift+(p.ev||0),
     curve:Float32Array.from({length:N},(_,i)=>f((i/(N-1))**2))}; // 어두운 곳을 촘촘히 담도록 제곱 간격
 }
+// 표에서 (색조 0~6, 채도, 밝기)에 해당하는 값을 셰이더의 table()과 같은 방법으로 읽는다
+const cut=v=>v<0?0:v>1?1:v, gam=v=>v<=.0031308?v*12.92:1.055*v**(1/2.4)-.055, lin=v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4;
+function look(t,h,s,e,q){
+  const H=h/6*t.h, S=s*(t.s-1), V=e*(t.v-1), i=Math.floor(H), j=Math.min(t.s-2,Math.floor(S)), k=Math.max(0,Math.min(t.v-2,Math.floor(V))), D=t.data; q[0]=q[1]=q[2]=0;
+  for(let a=0;a<8;a++){ const z=a>>2, w=(a&1?H-i:1-H+i)*(a&2?S-j:1-S+j)*(z?V-k:1-V+k); if(!w) continue; const o=(((k+z)*t.h+(i+(a&1))%t.h)*t.s+j+(a>>1&1))*3; q[0]+=w*D[o]; q[1]+=w*D[o+1]; q[2]+=w*D[o+2]; }
+  return q;
+}
+// 표로 색을 옮긴다. back: 거꾸로, 옮겨진 뒤의 색에서 옮기기 전의 색을 찾는다
+function shift(c,t,enc,back){
+  const v=Math.max(...c), d=v-Math.min(...c); if(!t||v<=0) return c; let h=d>0?(v===c[0]?((c[1]-c[2])/d+6)%6:v===c[1]?2+(c[2]-c[0])/d:4+(c[0]-c[1])/d):0, s=d/v, e=enc?gam(v):v; const q=[0,0,0];
+  if(back){ const a=h, b=s, f=e; for(let n=0;n<12;n++){ look(t,h,s,e,q); h=(a-q[0]/60+12)%6; s=q[1]>.01?cut(b/q[1]):0; e=q[2]>.01?cut(f/q[2]):0; } } // 이웃한 칸끼리 조금씩만 다른 표라서 되풀이하면 맞는 값으로 모인다
+  else { look(t,h,s,e,q); h=(h+q[0]/60+12)%6; s=Math.min(1,s*q[1]); e=Math.min(1,e*q[2]); }
+  const o=enc?lin(e):e; return [0,4,2].map(f=>o*(1-s+s*cut(Math.abs((h+f)%6-3)-1)));
+}
+const bend=(c,f)=>{ const a=Math.max(...c), b=Math.min(...c), A=f(a), B=f(b); return c.map(v=>a>b?B+(A-B)*(v-b)/(a-b):A); };
+// JPEG에는 카메라가 이미 색을 입혀 놓았다. 찍을 때의 프로필(from)을 거꾸로 풀어 입히기 전의 색을 어림하고, 고른 프로필(to)을 다시 입힌다.
+// 결과는 색을 얼마나 옮길지 적은 n×n×n 표(sRGB 감마). 사진의 색온도는 이미 맞춰져 있으므로 두 조명용 표는 한낮(5500K)에 맞춘다
+function swap(from,to,n=33){
+  const day=p=>{ const [a,b]=p.ill.map(i=>KELVIN[i]), t=p.cm[1]&&a&&b&&a!==b?cut((1/5500-1/a)/(1/b-1/a)):0, w=by(p.cm[1]?mix(p.cm[0],p.cm[1],t):p.cm[0],[.9568,1,.9214]); return develop(p,{m:[1,0,0,0,1,0,0,0,1],mul:w.map(v=>w[1]/v)}); }; // 흰색은 D55
+  const A=day(from), B=day(to), N=A.curve.length-1, up=v=>{ const x=Math.sqrt(cut(v))*N, i=Math.min(N-1,Math.floor(x)); return B.curve[i]+(B.curve[i+1]-B.curve[i])*(x-i); };
+  const down=v=>{ let a=0, b=N; while(b-a>1){ const m=a+b>>1; if(A.curve[m]>v) b=m; else a=m; } const d=A.curve[b]-A.curve[a]; return cut((a+(d>0?cut((v-A.curve[a])/d):0))/N)**2; };
+  const wide=mul(inv(PRO),SRGB), data=new Float32Array(n**3*4); let o=0;
+  for(let b=0;b<n;b++) for(let g=0;g<n;g++) for(let r=0;r<n;r++,o+=4){ const x=[r,g,b].map(v=>v/(n-1)); let c=by(wide,x.map(lin)).map(cut);
+    c=shift(shift(bend(c,down),A.look,A.lookEnc,true),A.hs,A.hsEnc,true); c=by(B.from,bend(shift(shift(c,B.hs,B.hsEnc),B.look,B.lookEnc),up)); for(let i=0;i<3;i++) data[o+i]=gam(cut(c[i]))-x[i]; }
+  return {n,lut:data};
+}
 const key=s=>s.toLowerCase().replace(/[^a-z0-9]/g,'');
 // 목록에 필요한 것만 읽는다. 표까지 읽는 parse는 고른 프로필에만 쓴다
 const head=buf=>{ const t=read(buf,[50936,50708,51109]); if(!t[50936]||!t[50708]) throw new Error('dcp'); return {name:t[50936],model:t[50708],ev:t[51109]?.[0]??null,buf}; };
-self.PhotoProfile={parse,develop,head,key,
+self.PhotoProfile={parse,develop,swap,head,key,
   // map: 이름 → 쓸 값 또는 그 값을 만드는 함수. 처음 쓸 때 만들고, 읽을 수 없으면 null로 남긴다
   pick(map,name){ const k=this.find([...map.keys()].map(n=>({name:n})),name)?.name; let v=map.get(k); if(typeof v==='function'){ try{ v=v(); }catch(e){ console.error(e); v=null; } map.set(k,v); } return v||null; },
   // 카메라 스타일 프로필에는 기본 노출 보정을 상쇄하는 값이 적혀 있다. 그 값으로 이 카메라의 기본 노출 보정을 안다
