@@ -14,7 +14,8 @@ self.PhotojamPresets=app=>{
     mine.replaceChildren(...[...groups].sort((a,b)=>byName(a[0],b[0])).flatMap(([g,l])=>{ const h=document.createElement('h3'), d=document.createElement('div'); h.textContent=g; d.className='presets';
       for(const p of l.sort((a,b)=>byName(a.name,b.name))){ const b=document.createElement('button'); b.type='button'; b.title=p.name; b.dataset.id=p.id; b.append(document.createElement('canvas'),p.name); b.onclick=()=>use(p); d.append(b); } return [h,d]; }));
     info(); app.drawn(); }
-  function info(){ const p=find(cur); $('presetInfo').hidden=!p; if(!p) return; asking=false; $('presetName').textContent=p.name; $('presetNote').textContent=p.note?.length?'라이트룸과 다를 수 있는 것: '+p.note.join(', '):''; $('presetNote').hidden=!p.note?.length; $('presetDel').textContent='삭제'; }
+  function info(){ const p=find(cur); $('presetInfo').hidden=!p; if(!p) return; asking=false; $('presetName').textContent=p.name; $('presetNote').textContent=(n=>{ $('presetNote').hidden=!n.length; return n.length?'라이트룸과 다를 수 있는 것: '+n.join(', '):''; })((p.note||[]).filter(t=>!t.startsWith('카메라 프로필 ‘'))); // 0.6.9에서 불러온 것에 남아 있는 안내
+    $('presetDel').textContent='삭제'; }
   async function use(p){ if(!app.loaded()) return; if(await app.apply(p,false)){ cur=p.id; info(); app.mark(); } }
   // 라이트룸 사전 설정 파일들을 읽어 들인다. 같은 것을 다시 넣으면 바꿔 넣는다
   async function load(files){

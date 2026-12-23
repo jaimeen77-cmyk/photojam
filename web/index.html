@@ -76,7 +76,12 @@
         <div id="mine"></div>
         <h3>기본</h3><div id="presets" class="presets"></div></section>
       </div>
-      <div class="pane" data-p="profile"></div>
+      <div class="pane" data-p="profile">
+      <section data-s="profile"><h2>카메라 프로필</h2>
+        <div id="camRow"><label for="cam">프로필</label><select id="cam"></select><button id="camAdd" type="button" title="라이트룸의 카메라 프로필 파일(.dcp)">파일 추가</button><input id="camFile" type="file" accept=".dcp" multiple hidden></div>
+        <p id="camInfo" class="hint" role="status"></p>
+      </section>
+      </div>
       <div class="pane" data-p="edit">
       <nav id="secs" class="pills" aria-label="보정 항목"><button data-sec="light">빛</button><button data-sec="color">색</button><button data-sec="effect">효과</button><button data-sec="detail">세부정보</button><button data-sec="optics">광학</button></nav>
       <section data-s="light" data-in="light"><h2>빛 <button id="auto" class="auto" title="사진에 맞게 빛과 색을 자동으로 보정">자동</button><button data-reset="light">초기화</button></h2><div class="sliders"></div></section>
@@ -245,6 +250,7 @@
 <script src="nas.js"></script>
 <script src="library.js"></script>
 <script src="raw-cache.js"></script>
+<script src="profile.js"></script>
 <script src="ai-masks.js"></script>
 <script src="masks.js"></script>
 <script src="xmp.js"></script>

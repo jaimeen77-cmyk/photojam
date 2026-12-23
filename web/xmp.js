@@ -77,7 +77,7 @@ self.PhotoXmp=async(text,file='')=>{
   if(yes('ConvertToGrayscale')){ v.sat=-100; if(COLORS.some(c=>num(d,'GrayMixer'+c))) note.add('흑백 색상 혼합'); }
   // 프로필
   const look=kid(d,'Look'), L=look&&(kid(look,'Description',RDF)||look), profile=L?get(L,'Name')||'':'', cam=get(d,'CameraProfile');
-  if(!BASIC.test(profile)) note.add('‘'+profile+'’ 프로필의 색(라이트룸 안에만 있어요)'); if(cam) v.cam=BASIC.test(cam)?'':cam; if(v.cam&&!self.PhotoCamera) note.add('카메라 프로필 ‘'+cam+'’');
+  if(!BASIC.test(profile)) note.add('‘'+profile+'’ 프로필의 색(라이트룸 안에만 있어요)'); if(cam) v.cam=/^Adobe (?!Standard)|^Embedded$/.test(cam)?'':cam; // 이 카메라에 없는 프로필이면 프로필 칸에서 알려 준다
   // AI 노이즈 제거
   for(const f of items(kid(d,'FilterList'))){ const k=get(f,'CompressedSettings'); let s=''; try{ s=await table(get(d,'Table_'+k)||''); }catch{}
     const n=/DenoiseLumaAmount="?>?(\d+)/.exec(s); if(/Denoise="?>?True/i.test(s)) v.ai=n?+n[1]:50; if(!s||/Details="?>?True/i.test(s)||/SuperResolution="?>?(?!1\/1)\d/.test(s)) note.add('AI로 디테일이나 크기 늘리기'); }

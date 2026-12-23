@@ -1,5 +1,5 @@
 // RAW를 오갈 때 다시 현상하지 않는지 확인한다. 사진 작업자(raw-worker.js)가 몇 번 떴는지 센다
-const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path');
+const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), { dcp } = require('./profile.test.js');
 
 // LibRaw가 읽을 수 있는 가장 작은 DNG: 압축하지 않은 16비트 RGGB
 function dng(w, h, seed) {
@@ -33,13 +33,24 @@ const shown = (page, name) => page.waitForFunction(n => document.getElementById(
 const exp = async (page, v) => { await page.fill('#expN', v); await page.press('#expN', 'Tab'); };
 const colors = page => page.evaluate(() => { const c = document.createElement('canvas'), x = c.getContext('2d'), h = document.getElementById('hist'); c.width = h.width; c.height = h.height; x.drawImage(h, 0, 0); return c.toDataURL(); });
 
+// 카메라 프로필: 고르면 색이 바뀌고, 없는 이름은 알려 주며, JPEG에는 적용하지 않는다. want: 목록에 있어야 할 이름
+const mean = page => page.evaluate(() => { const c = document.getElementById('hist'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, s = [0, 0, 0]; for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) if (d[i + k] > 100) s[k]++; return s; });
+async function profile(page, want) {
+  await page.click('#tabs [data-t=profile]'); const names = () => page.$$eval('#cam option', o => o.map(x => x.value)), pick = async v => { await page.selectOption('#cam', v); await page.waitForTimeout(500); };
+  assert.deepEqual(await names(), ['', ...want]); const a = await colors(page); await pick('Camera SH v2'); const b = await colors(page); assert.notEqual(a, b, '프로필을 고르면 색이 바뀐다');
+  await pick('Camera BW'); const [r, g, bl] = await mean(page); assert.ok(Math.abs(r - g) < 40 && Math.abs(g - bl) < 40, '흑백 프로필은 회색이다: ' + [r, g, bl]);
+  await page.click('#undo'); await page.waitForTimeout(500); assert.equal(await page.inputValue('#cam'), 'Camera SH v2'); assert.equal(await colors(page), b); await pick(''); assert.equal(await page.inputValue('#cam'), ''); assert.equal(await colors(page), a, '되돌리면 처음과 같다'); await page.click('#tabs [data-t=edit]');
+}
+const dcps = model => [dcp({ name: 'Camera SH v2', model, ev: -.2, curve: [0, 0, .2, .4, 1, 1], look: () => [25, 1.2, 1] }), dcp({ name: 'Camera SH', model, look: () => [25, 1.2, 1] }), dcp({ name: 'Camera BW', model, curve: [0, 0, 1, 1], look: () => [0, 0, 1] })];
+
 // 작업 폴더의 RAW 두 장을 오간다
 async function pc(page, app, tmp) {
+  const cams = path.join(tmp, '프로그램', 'Adobe', 'CameraRaw', 'CameraProfiles', 'Camera', 'Photojam Test 1'); fs.mkdirSync(cams, { recursive: true }); dcps('Photojam Test 1').forEach((b, i) => fs.writeFileSync(path.join(cams, i + '.dcp'), b)); await app.evaluate((_, d) => { process.env.ProgramData = d; }, path.join(tmp, '프로그램'));
   await cache(page); const dir = path.join(tmp, 'RAW 폴더'), u = p => p.split(path.sep).join('/'); fs.mkdirSync(dir); fs.writeFileSync(path.join(dir, '하나.dng'), dng(640, 426, 1)); fs.writeFileSync(path.join(dir, '둘.dng'), dng(640, 426, 2));
   await app.evaluate(({ dialog }, d) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [d] }); }, dir);
   await page.setViewportSize({ width: 1400, height: 900 }); if (!await page.isVisible('#addPc')) await page.click('#libBtn'); await page.click('#addPc'); await page.waitForFunction(() => document.getElementById('gridInfo').textContent.includes('2장'));
   const n = counter(page), film = f => page.click(`#film button[title^="${u(dir)}/${f}"]`);
-  await page.click(`#grid button[title^="${u(dir)}/하나.dng"]`); await shown(page, '하나.dng'); await exp(page, '1'); await page.waitForTimeout(400); const first = await colors(page);
+  await page.click(`#grid button[title^="${u(dir)}/하나.dng"]`); await shown(page, '하나.dng'); await page.waitForTimeout(300); await profile(page, ['Camera BW', 'Camera SH v2']); await exp(page, '1'); await page.waitForTimeout(400); const first = await colors(page);
   await film('둘.dng'); await shown(page, '둘.dng'); assert.equal(await page.inputValue('#expN'), '0'); assert.equal(n.n, 2, '처음 열 때는 한 번씩 현상한다');
   for (const f of ['하나.dng', '둘.dng']) fs.renameSync(path.join(dir, f), path.join(dir, f + '.bak')); // 파일도 다시 읽지 않는다
   for (const f of ['하나.dng', '둘.dng', '하나.dng']) { await film(f); await shown(page, f); }
@@ -50,6 +61,10 @@ async function pc(page, app, tmp) {
 async function phone(page) {
   await cache(page); const f = (n, w = 640) => ({ name: n + '.dng', mimeType: 'image/x-adobe-dng', buffer: dng(w, w * 2 / 3 & ~1, +n) }), n = counter(page), open = x => page.setInputFiles('#file', x);
   for (const i of ['1', '2', '1', '2']) { await open(f(i)); await shown(page, i + '.dng'); } assert.equal(n.n, 2);
+  // 파일로 넣은 프로필은 기억한다. 다른 카메라의 것과 프로필이 아닌 파일은 섞이지 않는다
+  await open(f('1')); await shown(page, '1.dng'); assert.ok(await page.isDisabled('#cam')); const file = (name, buffer) => ({ name, mimeType: 'application/octet-stream', buffer });
+  await page.setInputFiles('#camFile', [...dcps('Photojam Test 1').map((b, i) => file(i + '.dcp', b)), file('다른 카메라.dcp', dcps('Photojam Test 2')[0]), file('사진.dcp', Buffer.from('아님'))]); await page.waitForFunction(() => /프로필 4개를 넣었어요.*1개는 뺐어요/.test(document.getElementById('msg').textContent)); await page.waitForTimeout(300);
+  await profile(page, ['Camera BW', 'Camera SH v2']); await open(f('2')); await shown(page, '2.dng'); assert.deepEqual(await page.$$eval('#cam option', o => o.map(x => x.value)), ['', 'Camera SH v2']); assert.equal(n.n, 2);
   const slow = f('3', 3000); await open(slow); await page.waitForFunction(() => /현상/.test(document.getElementById('msg').textContent)); await open(f('1')); await shown(page, '1.dng'); await open(slow); await shown(page, '3.dng'); assert.equal(n.n, 3);
   n.stop(); console.log('휴대폰에서 RAW 오가기 확인 완료');
 }
