@@ -82,7 +82,7 @@ body:not([data-tab=edit],[data-tab=preset]) #licBtn{display:none}
 .fold svg{width:18px;flex:none;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;transition:transform .12s}.fold[aria-expanded=true] svg{transform:rotate(90deg)}.fold small{font-weight:400;font-size:12px;color:var(--dim)}
 .changed .fold::after{content:"";width:6px;height:6px;border-radius:50%;background:var(--jam)}.acc:not(.changed) .reset{visibility:hidden}
 .acc .body{padding:0 16px 18px}.acc .row{margin:0 0 10px}#panel button.on{background:#f0f0f0;color:#111}
-.line{display:flex;align-items:center;gap:8px;min-height:44px}.line label{flex:none;color:var(--dim)}.line select{flex:1;height:36px;border-color:#0000;background:none;font-weight:600;cursor:pointer}.line select:hover{border-color:#555}
+.line{display:flex;align-items:center;gap:8px;min-height:44px}.line label{flex:none;color:var(--dim)}.line .hint{flex:1;margin:0}.line select{flex:1;height:36px;border-color:#0000;background:none;font-weight:600;cursor:pointer}.line select:hover{border-color:#555}
 .tool{flex:none;width:40px;min-height:40px;padding:0;background:none}.tool svg,.plain svg,.ai svg{width:22px;height:22px;display:block;margin:auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.plain svg,.ai svg{margin:0}
 .acc .gap{border-top:1px solid #4a4a4d;margin-top:8px;padding-top:8px}
 .acc .box{margin:12px -8px 0;padding:6px 8px 8px;border-radius:8px;background:#141415}.box h3{margin:4px 0 6px;color:var(--ink);font-weight:600;font-size:15px}.body h3{color:var(--ink);font-weight:600}
@@ -112,7 +112,7 @@ body:not([data-tab=edit],[data-tab=preset]) #licBtn{display:none}
 #wheels{display:flex;flex-wrap:wrap;justify-content:center;gap:10px 18px;margin:8px 0}.wheel{width:126px;text-align:center}.one .wheel{width:200px}.three .wheel:first-child{margin:0 60px}.wheel b{font-weight:500;font-size:14px}
 .disc{position:relative;aspect-ratio:1;margin:6px 0;border-radius:50%;cursor:crosshair;touch-action:none;background:radial-gradient(closest-side,#9a9a9e,#9a9a9e00),conic-gradient(from 90deg,#d83030,#c030b8 60deg,#3048d8 120deg,#30a8b0 180deg,#30a030 240deg,#b0a020 300deg,#d83030)}.disc i{position:absolute;width:18px;height:18px;margin:-9px;border-radius:50%;border:2.500px solid #fff;box-shadow:0 0 2px #000,inset 0 0 2px #000;pointer-events:none}
 .wheel input{width:100%;height:28px;margin:0;appearance:none;-webkit-appearance:none;background:none;cursor:pointer}.wheel input::-webkit-slider-runnable-track{height:3px;background:#a5a5a8}.wheel input::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;margin-top:-6.500px;border-radius:50%;background:var(--bg);border:3px solid #fff}
-#ptList{display:flex;gap:4px;min-height:34px;margin:4px 0}#ptList.none{background:#4a4a4d;border-radius:3px}#ptList button{flex:1;min-height:34px;border-radius:3px;border:2px solid #0000;padding:0}#ptList .on{border-color:#fff}#ptRows .s:has(:disabled){opacity:.5}
+#ptList,.ptList{display:flex;gap:4px;min-height:34px;margin:4px 0}#ptList.none{background:#4a4a4d;border-radius:3px}#ptList button,.ptList button{flex:1;min-height:34px;border-radius:3px;border:2px solid #0000;padding:0}#ptList .on,.ptList .on{border-color:#fff}#ptRows .s:has(:disabled){opacity:.5}
 #aim{position:absolute;inset:0;cursor:crosshair;touch-action:none}
 #panel #aiRow{border-top:1px solid #4a4a4d;margin-top:10px;padding-top:6px}
 /* 원색 막대 */

@@ -11,7 +11,7 @@ const TOOL={brush:[['size','크기',1,100],['fe','페더',0,100],['flow','흐름
 
 const copy=l=>(l||[]).map(m=>({...m,adj:{...m.adj},parts:m.parts.map(p=>({...p,...(p.strokes&&{strokes:[...p.strokes]})}))}));
 
-// app: {E, P, box, dpr, loaded, paint, commit, say, shot, onShow}
+// app: {E, P, box, dpr, loaded, paint, commit, say, shot, aim: 사진 위에서 고르는 도구(edit-panel.js)}
 self.PhotojamMasks=function(app){
   const stage=$('stage'), view=$('view'), svg=$('maskLayer'), body=document.body;
   let on=false, sel=null, part=null, pending=null, asking=null, see=true, live=null, erasing=false, space=false, busy=false, at=null, more=false;
@@ -107,8 +107,12 @@ self.PhotojamMasks=function(app){
     const r=d.lastChild, n=r.previousSibling, show=()=>{ r.value=get(); n.value=+(+get()).toFixed(2); };
     r.oninput=()=>{ let v=+r.value; if(min<0&&Math.abs(v)<(max-min)*.008) v=0; set(v); n.value=v; app.paint(); }; r.onchange=()=>done(); n.onfocus=()=>n.select();
     n.onchange=()=>{ const v=parseFloat(n.value); set(clamp(min,isNaN(v)?zero:v,max)); show(); done(); }; PhotoSlider(d,r,()=>{ set(zero); show(); done(); }); return show; };
+  const hide=()=>{ if(see){ see=false; $('maskSee').checked=false; app.paint(); } }; // 빨간 표시를 끈다
+  // 고른 마스크의 보정값 하나를 정한다. 아무것도 하지 않는 값(zero)이면 지운다
+  const give=(k,v,zero=0)=>{ const m=mask(); if(!m) return; if(v===zero) delete m.adj[k]; else m.adj[k]=v; hide(); };
   const shows=[row($('maskAdj'),'m_amt','마스크 세기',0,200,1,()=>mask()?.amt??100,v=>mask().amt=v,100,app.commit)];
-  for(const [k,t,min=-100,max=100,st=1] of ADJ) shows.push(row($('maskAdj'),'m_'+k,t,min,max,st,()=>mask()?.adj[k]||0,v=>{ const m=mask(); if(v) m.adj[k]=v; else delete m.adj[k]; if(see){ see=false; $('maskSee').checked=false; } },0,app.commit));
+  for(const [k,t,min=-100,max=100,st=1] of ADJ) shows.push(row($('maskAdj'),'m_'+k,t,min,max,st,()=>mask()?.adj[k]||0,v=>give(k,v),0,app.commit));
+  shows.push(PhotojamMaskFx({host:$('maskAdj'),row,mask,give,hide,app}));
   const tools={};
   for(const [kind,l] of Object.entries(TOOL)){ const d=document.createElement('div'); $('maskTool').prepend(d); const br=kind==='brush';
     tools[kind]={d,shows:l.map(([k,t,min,max])=>row(d,'t_'+kind+'_'+k,t,min,max,1,()=>br?tool[k]:piece()?.kind===kind?piece()[k]:min,v=>{ if(br) tool[k]=v; else { const p=piece(); p[k]=v; if(k==='lo'&&p.hi<v) p.hi=v; if(k==='hi'&&p.lo>v) p.lo=v; } },{size:35,fe:50,flow:100,tol:35,lo:0,hi:100,flo:20,fhi:20}[k],br?lay:app.commit))}; }
@@ -151,8 +155,9 @@ self.PhotojamMasks=function(app){
   $('maskSee').onchange=e=>{ see=e.target.checked; app.paint(); };
   $('maskReset').onclick=()=>{ const m=mask(); m.adj={}; m.amt=100; app.commit(); };
   $('maskDone').onclick=()=>app.leave();
+  for(const k of ['maskList','maskNew','maskKinds','maskTool']) $(k).addEventListener('click',()=>app.aim()?.stop(),true); // 다른 마스크나 도구를 고르면 색 고르기를 끝낸다
 
-  addEventListener('keydown',e=>{ if(!on||document.querySelector('dialog[open]')||e.target.type==='number'||e.target.type==='text') return; const k=e.key;
+  addEventListener('keydown',e=>{ if(!on||document.querySelector('dialog[open]')||e.target.type==='number'||e.target.type==='text') return; const k=e.key; if(k==='Escape'&&app.aim()?.on) return; // 색 고르기를 끄는 일은 app.js가 한다
     if(k==='Alt'){ erasing=true; if(brushing()) e.preventDefault(); lay(); } else if(e.ctrlKey||e.metaKey) return;
     else if(k===' '&&e.target.tagName!=='BUTTON'&&e.target.type!=='checkbox'){ space=true; e.preventDefault(); } else if(e.code==='KeyO') $('maskSee').click();
     else if(k==='['||k===']'){ tool.size=clamp(1,tool.size+(k==='['?-4:4),100); render(); lay(); } else if(k==='Delete'||k==='Backspace') drop();

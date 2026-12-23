@@ -15,6 +15,15 @@ const Aim=({stage,place,active,say})=>{
   return { stop, get on(){ return !!cur; }, start(btn,o){ const again=cur?.btn===btn; stop(); if(again||!active()) return; cur={btn,...o}; btn.classList.add('on'); btn.setAttribute('aria-pressed',true); layer.hidden=false; say(o.hint,6000); } };
 };
 
+// 색상 혼합의 여덟 색. 마스크(mask-fx.js)와 함께 쓴다
+const NAMES=['빨강','주황','노랑','녹색','바다색','파랑','자주','자홍'], INK=['#d8483f','#e08a35','#dcc63c','#55ad4e','#43b5b0','#3f74d6','#8a55cf','#d24fb0'], KIND={hue:'색조',sa:'채도',lu:'광도'}, near=(i,d)=>INK[(i+d+8)%8];
+const TRACK={hue:i=>`linear-gradient(90deg,${near(i,-1)},${INK[i]},${near(i,1)})`,sa:i=>`linear-gradient(90deg,#777,${INK[i]})`,lu:i=>`linear-gradient(90deg,#1c1c1e,${INK[i]},#f2f2f2)`};
+// 색(0~1 RGB)을 이웃한 두 색에 나눈다: [[색 번호, 비율], …]. 색이 거의 없으면 null. 셰이더의 mixer와 같은 자리(HUE)에서 나눈다
+const HUE=[0,.5,1,2,3,4,4.5,5,6], share=c=>{ const a=Math.max(...c), b=Math.min(...c), d=a-b; if(d<.03) return null;
+  const h=a===c[0]?((c[1]-c[2])/d+6)%6:a===c[1]?(c[2]-c[0])/d+2:(c[0]-c[1])/d+4, i=HUE.findIndex((v,j)=>h>=v&&h<HUE[j+1]), t=(h-HUE[i])/(HUE[i+1]-HUE[i]); return [[i,1-t],[(i+1)%8,t]]; };
+// 색을 고를 때 쓰는 보정값: 색상 혼합 뒤에 오는 것들을 끈다
+const before=P=>{ const Q={...P,...PhotoEngine.FXOFF,pts:null,bw:0,vig:0,grain:0}; for(let i=0;i<4;i++) Q['g'+i+'s']=Q['g'+i+'l']=0; return Q; };
+
 // app: {E, P, paint, commit, say, place, loaded, stage, curve: 톤 커브 화면, subs: {막대: [딸린 막대들]}, changed(항목), zero}
 self.PhotoEditPanel=app=>{
   const pane=document.querySelector('[data-p=edit]'), secs=[...pane.querySelectorAll('.acc')], syncs=[], aim=Aim({stage:app.stage,place:app.place,active:app.loaded,say:app.say}), narrow=matchMedia('(max-width:699px)');
@@ -41,18 +50,14 @@ self.PhotoEditPanel=app=>{
   { let mv; $('curveAim').onclick=()=>aim.start($('curveAim'),{hint:'사진에서 밝기를 바꿀 곳을 누른 채 위아래로 끌어 주세요.',down(x,y){ const P=app.P(), Q={...P,...PhotoEngine.FXOFF,pts:null,curve:null,cvs:0,cvd:0,cvl:0,cvh:0,vig:0,grain:0,bw:0}; for(let i=0;i<4;i++) Q['g'+i+'s']=Q['g'+i+'l']=0; const [r,g,b]=app.E().probe(Q,x,y); mv=app.curve.grab({m:r*.2126+g*.7152+b*.0722,p:r*.2126+g*.7152+b*.0722,r,g,b}); }, move(x,y,dy){ mv(dy/200); app.paint(); }, up(){ app.commit(); }}); }
 
   /* 색상 혼합: 색마다 보기와 색조, 채도, 광도마다 보기 */
-  const NAMES=['빨강','주황','노랑','녹색','바다색','파랑','자주','자홍'], INK=['#d8483f','#e08a35','#dcc63c','#55ad4e','#43b5b0','#3f74d6','#8a55cf','#d24fb0'], mix=pane.querySelector('[data-s=mix]'), chips=[...mix.querySelectorAll('.chips button')], KIND={hue:'색조',sa:'채도',lu:'광도'};
-  let color=0; const near=(i,d)=>INK[(i+d+8)%8];
-  NAMES.forEach((_,i)=>{ $('hue'+i).style.setProperty('--trk',`linear-gradient(90deg,${near(i,-1)},${INK[i]},${near(i,1)})`); $('sa'+i).style.setProperty('--trk',`linear-gradient(90deg,#777,${INK[i]})`); $('lu'+i).style.setProperty('--trk',`linear-gradient(90deg,#1c1c1e,${INK[i]},#f2f2f2)`); });
+  const mix=pane.querySelector('[data-s=mix]'), chips=[...mix.querySelectorAll('.chips button')];
+  let color=0; NAMES.forEach((_,i)=>{ for(const k in TRACK) $(k+i).style.setProperty('--trk',TRACK[k](i)); });
   const mixView=()=>{ const m=$('mixBy').value; chips[0].parentElement.hidden=m!=='c'; chips.forEach((c,i)=>{ c.classList.toggle('on',i===color); c.setAttribute('aria-pressed',i===color); });
     for(let i=0;i<8;i++) for(const k in KIND){ const d=$(k+i).closest('.s'); d.hidden=m==='c'?i!==color:k!==m; d.querySelector('label').textContent=m==='c'?KIND[k]:NAMES[i]; } };
   chips.forEach((c,i)=>c.onclick=()=>{ color=i; mixView(); }); $('mixBy').onchange=mixView; mixView();
-  // 셰이더의 mixer와 같은 자리(HUE)에서 색을 두 이웃에 나눈다
-  const HUE=[0,.5,1,2,3,4,4.5,5,6]; { let was, w; $('mixAim').onclick=()=>aim.start($('mixAim'),{hint:'사진에서 바꿀 색을 누른 채 위아래로 끌어 주세요. '+KIND[$('mixBy').value==='c'?'sa':$('mixBy').value]+'가 바뀌어요.',down(x,y){ const P=app.P(), c=app.E().probe(before(P),x,y), a=Math.max(...c), b=Math.min(...c), d=a-b; w=null; if(d<.03) return app.say('색이 거의 없는 곳이에요. 색이 있는 곳을 눌러 주세요.',3000);
-      const h=a===c[0]?((c[1]-c[2])/d+6)%6:a===c[1]?(c[2]-c[0])/d+2:(c[0]-c[1])/d+4, i=HUE.findIndex((v,j)=>h>=v&&h<HUE[j+1]), t=(h-HUE[i])/(HUE[i+1]-HUE[i]); w=[[i,1-t],[(i+1)%8,t]]; const kind=$('mixBy').value==='c'?'sa':$('mixBy').value; w=w.filter(q=>q[1]>.15).map(([i,t])=>[kind+i,t,P[kind+i]]); color=t>.5?(i+1)%8:i; mixView(); },
+  { let w; $('mixAim').onclick=()=>aim.start($('mixAim'),{hint:'사진에서 바꿀 색을 누른 채 위아래로 끌어 주세요. '+KIND[$('mixBy').value==='c'?'sa':$('mixBy').value]+'가 바뀌어요.',down(x,y){ const P=app.P(), s=share(app.E().probe(before(P),x,y)); w=null; if(!s) return app.say('색이 거의 없는 곳이에요. 색이 있는 곳을 눌러 주세요.',3000);
+      const kind=$('mixBy').value==='c'?'sa':$('mixBy').value; w=s.filter(q=>q[1]>.15).map(([i,t])=>[kind+i,t,P[kind+i]]); color=s[+(s[1][1]>.5)][0]; mixView(); },
     move(x,y,dy){ if(!w) return; for(const [k,t,v] of w) app.P()[k]=Math.round(clamp(-100,100,v+dy*.6*Math.min(1,t*1.5))); app.live(); }, up(){ if(w) app.commit(); }}); }
-  // 색을 고를 때 쓰는 보정값: 색상 혼합 뒤에 오는 것들을 끈다
-  function before(P){ const Q={...P,...PhotoEngine.FXOFF,pts:null,bw:0,vig:0,grain:0}; for(let i=0;i<4;i++) Q['g'+i+'s']=Q['g'+i+'l']=0; return Q; }
 
   /* 포인트 색상 */
   let pick=0, see=false; const pts=()=>app.P().pts, pt=()=>pts()[pick], PT=[['h','색조 조절',-100,0],['s','채도 변경',-100,0],['l','휘도 변경',-100,0],['v','분산',-100,0],['r','범위',0,50]], rows=[];
@@ -85,4 +90,5 @@ self.PhotoEditPanel=app=>{
   function sync(){ const P=app.P(); for(const f of syncs) f(P); for(const s of secs) s.classList.toggle('changed',app.changed(s.dataset.s)); }
   return { sync, aim, isOpen:s=>!$('body_'+s).hidden, get ptShow(){ return see&&$('ptSee').offsetParent&&pts().length?pick:-1; } };
 };
+Object.assign(self.PhotoEditPanel,{NAMES,INK,KIND,TRACK,share,before});
 }
