@@ -84,11 +84,23 @@
   <div id="nasMain">
     <header><h2 id="nasTitle">시놀로지</h2><p id="nasWho"></p><button id="nasOut" type="button">연결 해제</button><button type="button" class="nasClose">닫기</button></header>
     <div id="nasTabs"></div>
-    <div id="nasPath"></div>
+    <div id="nasBar"><div id="nasPath"></div><button id="nasSel" type="button" hidden>선택</button></div>
+    <p id="nasNote" role="status"></p>
     <p id="nasMsg" role="status"></p>
     <div id="nasGrid"></div>
-    <footer><div id="nasNew"><input id="nasNewName" aria-label="새 폴더 이름" placeholder="새 폴더 이름"><button id="nasMake" type="button">폴더 만들기</button></div><button id="nasPick" type="button" class="main">이 폴더에 저장</button></footer>
+    <footer id="nasTools"><p id="nasCount" role="status"></p><button id="nasAll" type="button">모두 선택</button><button id="nasMove" type="button">이동</button><button id="nasRename" type="button">이름 변경</button><button id="nasDelete" type="button" class="danger">삭제</button></footer>
+    <footer id="nasFoot"><div id="nasNew"><input id="nasNewName" aria-label="새 폴더 이름" placeholder="새 폴더 이름"><button id="nasMake" type="button">폴더 만들기</button></div><button id="nasStay" type="button">취소</button><button id="nasPick" type="button" class="main">이 폴더에 저장</button></footer>
   </div>
+</dialog>
+<dialog id="nasAsk" aria-labelledby="askTitle">
+  <form>
+    <h2 id="askTitle"></h2>
+    <p id="askText"></p>
+    <ul id="askNames"></ul>
+    <div id="askNameRow"><input id="askName" aria-label="새 이름" autocomplete="off" spellcheck="false"><span id="askExt"></span></div>
+    <p id="askMsg" role="alert"></p>
+    <div class="row"><button id="askNo" type="button">취소</button><button id="askGo"></button></div>
+  </form>
 </dialog>
 <script src="engine.js"></script>
 <script src="synology-core.js"></script>

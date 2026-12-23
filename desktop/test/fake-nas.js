@@ -2,13 +2,17 @@
 const http = require('node:http'), https = require('node:https'), fs = require('node:fs'), path = require('node:path');
 
 function fakeNas({ tls, photo, raw, otp = '' }) {
-  const s = { account: 'jam', password: 'p&w "1+1"=한글', otp, device: 'dev-1', sid: '', n: 0, logins: 0, log: [], files: new Map(), dirs: new Set(['/photo', '/photo/보정', '/home']) };
+  const s = { account: 'jam', password: 'p&w "1+1"=한글', otp, device: 'dev-1', sid: '', n: 0, logins: 0, log: [], tasks: new Map(), files: new Map(), dirs: new Set(['/photo', '/photo/보정', '/photo/여행 2026', '/photo/#recycle', '/home']) };
   s.files.set('/photo/보정/있던 사진_포토잼.jpg', Buffer.from('원래 있던 파일'));
   const api = {}; const add = (n, max, json = true) => { api[n] = { minVersion: 1, maxVersion: max, path: 'entry.cgi', ...(json && { requestFormat: 'JSON' }) }; };
   add('SYNO.API.Auth', 7); for (const t of ['SYNO.Foto', 'SYNO.FotoTeam']) for (const a of ['Browse.Folder', 'Browse.Item', 'Thumbnail', 'Download']) add(t + '.' + a, 2);
-  add('SYNO.Foto.Browse.Album', 4); for (const a of ['List', 'CreateFolder', 'Upload', 'Download', 'Thumb']) add('SYNO.FileStation.' + a, 2);
+  add('SYNO.Foto.Browse.Album', 4); add('SYNO.FileStation.CopyMove', 3); for (const a of ['List', 'CreateFolder', 'Upload', 'Download', 'Thumb', 'Rename', 'Delete']) add('SYNO.FileStation.' + a, 2);
   const photos = [{ id: 11, name: '있던 사진.jpg', data: photo }, ...(raw ? [{ id: 12, name: path.basename(raw), data: fs.readFileSync(raw) }] : [])];
   for (let i = 0; i < 150; i++) photos.push({ id: 100 + i, name: `IMG_${String(i).padStart(4, '0')}.jpg`, data: photo });
+  // Synology Photos의 사진은 실제로는 /photo 아래의 파일이다. 파일이 바뀌어도 사진 목록은 늦게 따라오는 것까지 흉내 낸다
+  for (const p of photos) s.files.set('/photo/여행 2026/' + p.name, p.data);
+  const start = fn => { const id = 'FileStation_' + ++s.n; s.tasks.set(id, { left: 2, fn }); return O({ taskid: id }); };
+  const status = id => { const t = s.tasks.get(id); if (!t) return E(599); if (t.left--) return O({ finished: false, progress: 0.5 }); s.tasks.delete(id); return t.fn() || O({ finished: true, progress: 1 }); };
   const item = p => ({ id: p.id, filename: p.name, filesize: p.data.length, folder_id: 5, owner_user_id: 0, time: 1700000000, type: 'photo', additional: { thumbnail: { cache_key: p.id + '_1700', sm: 'ready', m: 'ready', xl: 'ready', unit_id: p.id } } });
   const E = c => ({ error: { code: c }, success: false }), O = data => ({ data, success: true });
 
@@ -28,7 +32,7 @@ function fakeNas({ tls, photo, raw, otp = '' }) {
     const v = {}; for (const [k, x] of Object.entries(p)) if (!['_sid', 'SynoToken', 'api', 'method', 'version'].includes(k)) { try { v[k] = JSON.parse(x); } catch { return E(120); } }
     const team = name.startsWith('SYNO.FotoTeam');
     switch (name.replace(/^SYNO\.(FotoTeam|Foto|FileStation)\./, '') + '.' + method) {
-      case 'Browse.Folder.get': return O({ folder: { id: 1, name: '/', parent: 1 } });
+      case 'Browse.Folder.get': return v.id === 0 || v.id === 1 ? O({ folder: { id: 1, name: '/', parent: 1 } }) : v.id === 5 ? O({ folder: { id: 5, name: '/여행 2026', parent: 1 } }) : E(642);
       case 'Browse.Folder.list': return O({ list: v.offset ? [] : v.id === 0 || v.id === 1 ? [{ id: 5, name: '/여행 2026', parent: 1 }, { id: 6, name: '/빈 폴더', parent: 1 }].slice(0, v.limit) : [] });
       case 'Browse.Album.list': return O({ list: [{ id: 8, name: '좋아하는 사진', item_count: 2, passphrase: '' }] });
       case 'Browse.Item.list': { if (!Array.isArray(v.additional)) return E(120); const l = v.album_id === 8 ? photos.slice(0, 2) : team && v.folder_id === 5 ? photos : []; return O({ list: l.slice(v.offset, v.offset + v.limit).map(item) }); }
@@ -42,6 +46,13 @@ function fakeNas({ tls, photo, raw, otp = '' }) {
         const kids = [...(v.filetype === 'dir' ? s.dirs : s.files.keys())].filter(f => f.startsWith(v.folder_path + '/') && !f.slice(v.folder_path.length + 1).includes('/'));
         const l = kids.map(f => ({ isdir: v.filetype === 'dir', name: path.posix.basename(f), path: f, additional: { size: s.files.get(f)?.length, time: { mtime: 1700000000 } } }));
         return O({ offset: v.offset, total: l.length, files: v.limit ? l.slice(v.offset, v.offset + v.limit) : l.slice(v.offset) }); }
+      case 'List.getinfo': return Array.isArray(v.path) ? O({ files: v.path.map(f => s.files.has(f) ? { isdir: false, name: path.posix.basename(f), path: f, additional: { size: s.files.get(f).length } } : s.dirs.has(f) ? { isdir: true, name: path.posix.basename(f), path: f, additional: { size: 0 } } : { code: 408, path: f }) }) : E(400);
+      case 'Rename.rename': { const f = v.path[0], to = path.posix.dirname(f) + '/' + v.name[0]; if (!s.files.has(f)) return { error: { code: 1200, errors: [{ code: 408, path: f }] }, success: false }; if (s.files.has(to)) return { error: { code: 1200, errors: [{ code: 414, path: to }] }, success: false };
+        s.files.set(to, s.files.get(f)); s.files.delete(f); return O({ files: [{ isdir: false, name: v.name[0], path: to }] }); }
+      case 'CopyMove.start': { if (!Array.isArray(v.path) || v.remove_src !== true) return E(400); const f = v.path[0], to = v.dest_folder_path + '/' + path.posix.basename(f); if (!s.dirs.has(v.dest_folder_path)) return E(1002);
+        return start(() => { if (s.files.has(to) && v.overwrite === undefined) return E(1003); s.files.set(to, s.files.get(f)); s.files.delete(f); }); }
+      case 'Delete.start': { if (!Array.isArray(v.path)) return E(400); const f = v.path[0]; if (!s.files.has(f)) return E(408); return start(() => { if (s.locked) return E(900); s.files.delete(f); }); }
+      case 'CopyMove.status': case 'Delete.status': return status(v.taskid);
       case 'CreateFolder.create': { const f = v.folder_path[0] + '/' + v.name[0]; if (s.dirs.has(f)) return E(1100); s.dirs.add(f); return O({ folders: [{ isdir: true, name: v.name[0], path: f }] }); }
     }
     return E(103);

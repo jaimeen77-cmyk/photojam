@@ -44,6 +44,24 @@ test('저장: 덮어쓰지 않고, 끊기면 다시 로그인한다', async t =>
   assert.equal(await c.save(dir, 'a.jpg', photo), 'a (2).jpg', '그 사이 생긴 파일도 덮어쓰지 않는다'); c.call = list;
   assert.equal(await c.mkdir('/photo', '새 폴더'), '/photo/새 폴더'); await assert.rejects(c.mkdir('/photo', '새 폴더'), code(1100)); await assert.rejects(c.save('/없음', 'a.jpg', photo), code(408));
 });
+test('이동, 이름 변경, 삭제: 같은 이름과 다른 파일은 건드리지 않는다', async t => {
+  const [s, c] = await setup(t), dir = '/photo/여행 2026/', to = '/photo/보정/'; await c.login();
+  const [a, b, d] = (await c.browse('team', 5)).items; assert.equal(await c.folderOf(a), '/photo/여행 2026');
+  // 이름 변경
+  assert.equal((await c.rename(a, '바꾼 이름.jpg')).name, '바꾼 이름.jpg'); assert.ok(s.files.has(dir + '바꾼 이름.jpg') && !s.files.has(dir + a.name));
+  for (const n of ['a/b.jpg', '.jpg', ' .jpg', 'x.png', '..jpg', 'a:b.jpg', '']) await assert.rejects(c.rename(b, n), code('bad-name'), n);
+  await assert.rejects(c.rename(b, d.name), code(414)); await assert.rejects(c.rename(a, 'z.jpg'), code('no-path'), '목록이 낡아 파일이 없으면 하지 않는다');
+  // 이동. 확인한 뒤에 같은 이름이 생겨도 덮어쓰지 않는다
+  await assert.rejects(c.move(b, '/photo/여행 2026'), code('same-dir')); s.files.set(to + b.name, Buffer.from('원래 있던 파일')); await assert.rejects(c.move(b, '/photo/보정'), code(414));
+  const stat = c.stat; c.stat = async p => p.startsWith(to) ? null : stat.call(c, p); await assert.rejects(c.move(b, '/photo/보정'), code(414)); await assert.rejects(c.rename({ ...b }, d.name), code(414)); c.stat = stat;
+  assert.equal(s.files.get(to + b.name).toString(), '원래 있던 파일'); assert.ok(s.files.has(dir + b.name)); await assert.rejects(c.move(b, '/없음'), code(1002));
+  await c.move(d, '/photo/보정'); assert.deepEqual(s.files.get(to + d.name), photo); assert.ok(!s.files.has(dir + d.name));
+  // 삭제. 이름이 같아도 크기가 다르면 다른 파일이다
+  s.files.set(dir + b.name, Buffer.from('바뀐 파일')); await assert.rejects(c.remove(b), code('no-path')); assert.ok(s.files.has(dir + b.name));
+  const f = (await c.browse('files', '/photo/보정')).items.find(i => i.name === d.name); s.locked = true; await assert.rejects(c.remove(f), code(900)); s.locked = false;
+  s.sid = ''; assert.equal(await c.remove(f), true); assert.ok(!s.files.has(to + d.name)); await assert.rejects(c.remove(f), code(408));
+  assert.equal(await c.recycle([a, f]), true); assert.equal(await c.recycle([a, { ref: { path: '/home/a.jpg' } }]), false);
+});
 test('연결을 끊으면 돌던 요청이 다시 로그인하지 않는다', async t => {
   const [s, c] = await setup(t); await c.login();
   const work = Array.from({ length: 12 }, () => c.browse('team', 5).catch(e => e.code)); await new Promise(ok => setTimeout(ok, 3)); await c.logout(); await Promise.all(work);
