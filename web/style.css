@@ -73,7 +73,7 @@ h3{margin:10px 0 6px;font-size:14px;font-weight:500;color:var(--dim)}h2 .auto{ma
 .row{display:flex;gap:8px;margin-top:8px}.row button{flex:1;padding:0 6px}
 #cropDone{width:100%;margin-top:12px}#resetAll{width:100%;margin-top:16px}#licBtn{display:block;margin:14px auto 0;background:none;color:var(--dim);font-size:13px}#licBox{width:min(680px,calc(100vw - 32px))}#licText{height:60dvh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;line-height:1.5;color:var(--dim)}
 #paint{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.erasing #view{cursor:none}
-#eraseBtn,#eraseGo{width:100%;margin-top:6px}#eraseBtn.on{background:#f0f0f0;color:#111}#eraseSizeN{text-align:right;padding-right:4px;font-variant-numeric:tabular-nums}
+#eraseBtn,#eraseGo{width:100%;margin-top:6px}#eraseBtn.on{background:#f0f0f0;color:#111}#eraseKindInfo{margin:6px 0 8px}#eraseSizeN{text-align:right;padding-right:4px;font-variant-numeric:tabular-nums}
 #sharpStop,#aiStop{width:100%;margin-top:8px}#aiBar,#sharpBar{width:100%;height:6px;margin-top:12px;accent-color:var(--jam)}
 body:not([data-tab=edit],[data-tab=preset]) #licBtn{display:none}
 /* 보정 탭: 접었다 펴는 항목 */
@@ -248,7 +248,7 @@ select{width:100%;height:44px;border:1px solid #555;border-radius:8px;background
   #tabs{overflow-x:auto;scrollbar-width:none;order:2;padding:0 2px var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px));border:0;border-top:1px solid var(--line)}
   #tabs button{min-height:50px;padding:7px 2px 5px}#tabs .on{box-shadow:inset 0 3px var(--jam)}
   #hist,#cropDone.wide,#eraseBtn.wide,#maskDone.wide,#resetAll,body:not([data-tab=preset]) #licBtn{display:none}
-  #panel{padding:4px 16px 10px}
+  #panel{padding:4px 16px 10px}[data-s=erase]>h2{display:none}
   #panel section:not(.acc){border:0;padding:4px 0}.acc h2,.acc .fold{min-height:48px}
   #presets,#mine .presets{display:flex;overflow-x:auto;padding-bottom:6px}.presets button{flex:0 0 84px}#curve{aspect-ratio:auto;height:200px}
   #ratios,#upright{grid-template-columns:repeat(6,1fr)}
