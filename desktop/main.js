@@ -90,6 +90,19 @@ nasHandle('mkdir', (parent, name) => getNas().mkdir(parent, name));
 nasHandle('target', (target, dir) => { setNas({ target: target === 'nas' ? 'nas' : 'pc', ...(dir && { dir: String(dir) }) }); return nasInfo(); });
 nasHandle('save', (name, data) => { if (!cfg.nas?.dir) throw new NasError('no-dir'); return getNas().save(cfg.nas.dir, name, Buffer.from(data)); });
 
+/* 업데이트: 공개 저장소의 최신 릴리스를 확인해 미리 받아 두고, 앱을 닫을 때 설치한다 */
+let updated = '';
+function watchUpdates() {
+  if (!app.isPackaged) return;
+  const { autoUpdater } = require('electron-updater');
+  autoUpdater.on('error', e => console.error('업데이트 실패:', e.message));
+  autoUpdater.on('update-downloaded', i => { updated = i.version; win?.webContents.send('update-ready', updated); });
+  const check = () => { if (!updated) autoUpdater.checkForUpdates().catch(() => {}); };
+  check(); setInterval(check, 6 * 3600e3);
+}
+handle('update-ready', () => updated);
+handle('update-install', () => { if (updated) require('electron-updater').autoUpdater.quitAndInstall(true, true); });
+
 handle('start-file', () => { const p = photoArg(process.argv); return p ? readPhoto(p) : null; });
 
 function createWindow() {
@@ -122,5 +135,6 @@ else {
       catch { return new Response('', { status: 404 }); }
     });
     createWindow();
+    watchUpdates();
   });
 }

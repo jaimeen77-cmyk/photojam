@@ -9,6 +9,12 @@ contextBridge.exposeInMainWorld('photojamPC', {
   // 탐색기의 "연결 프로그램"으로 넘어온 사진
   startFile: () => ipcRenderer.invoke('start-file'),
   onFile: cb => { ipcRenderer.on('file', (_, f) => cb(f)); },
+  // 받아 둔 새 버전. 없으면 ready()가 빈 문자열을 돌려준다
+  update: {
+    ready: () => ipcRenderer.invoke('update-ready'),
+    install: () => ipcRenderer.invoke('update-install'),
+    onReady: cb => { ipcRenderer.on('update-ready', (_, v) => cb(v)); },
+  },
   // 시놀로지. 모두 {ok} 또는 {error:{code}}를 돌려준다
   nas: {
     ...Object.fromEntries(['info', 'login', 'logout', 'spaces', 'browse', 'thumb', 'open', 'folders', 'mkdir', 'target', 'save'].map(k => [k, (...a) => ipcRenderer.invoke('nas-' + k, ...a)])),

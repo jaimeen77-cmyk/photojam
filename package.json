@@ -1,6 +1,5 @@
 {
   "name": "photojam",
-  "version": "0.1.0",
   "private": true,
   "description": "라이트룸 같은 사진 보정 앱",
   "scripts": {

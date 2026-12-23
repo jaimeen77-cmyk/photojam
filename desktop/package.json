@@ -1,7 +1,7 @@
 {
   "name": "photojam-desktop",
   "productName": "포토잼",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "라이트룸 같은 사진 보정 앱",
   "author": "photojam",
@@ -37,11 +37,19 @@
       ],
       "language": "1042",
       "artifactName": "photojam-setup-${version}.${ext}"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "jaimeen77-cmyk",
+      "repo": "photojam-releases"
     }
   },
   "devDependencies": {
     "electron": "45.8.2",
     "electron-builder": "26.18.0",
     "playwright-core": "1.66.1"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11"
   }
 }
