@@ -1,8 +1,11 @@
 // 시험용 가짜 시놀로지. 공식 File Station 문서와 공개된 Synology Photos 조사 자료의 요청 형식을 엄격하게 검사한다.
 const http = require('node:http'), https = require('node:https'), fs = require('node:fs'), path = require('node:path');
 
-function fakeNas({ tls, photo, raw, otp = '' }) {
-  const s = { account: 'jam', password: 'p&w "1+1"=한글', otp, device: 'dev-1', sid: '', n: 0, logins: 0, log: [], tasks: new Map(), links: new Map(), bin: new Map(), albums: new Map(), files: new Map(), dirs: new Set(['/photo', '/photo/보정', '/photo/여행 2026', '/photo/#recycle', '/home']) };
+// site: 시놀로지에 까는 웹 버전의 화면 폴더(패키지의 ui). DSM처럼 같은 주소의 /webman/3rdparty/photojam/에서 내려준다
+const SITE = '/webman/3rdparty/photojam/', TYPES = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json' }; // 나머지는 DSM이 모르는 형식일 수 있어 일부러 알려 주지 않는다
+const CSP = "base-uri 'self'; default-src 'self' 'unsafe-eval' data: blob:; connect-src 'self' data: ws: wss: http: https:; font-src 'self' data:; form-action 'self'; frame-ancestors 'self'; img-src 'self' data: blob:; script-src 'self' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'";
+function fakeNas({ tls, photo, raw, otp = '', site }) {
+  const s = { missing: [], account: 'jam', password: 'p&w "1+1"=한글', otp, device: 'dev-1', sid: '', n: 0, logins: 0, log: [], tasks: new Map(), links: new Map(), bin: new Map(), albums: new Map(), files: new Map(), dirs: new Set(['/photo', '/photo/보정', '/photo/여행 2026', '/photo/#recycle', '/home']) };
   s.files.set('/photo/보정/있던 사진_포토잼.jpg', Buffer.from('원래 있던 파일'));
   const api = {}; const add = (n, max, json = true) => { api[n] = { minVersion: 1, maxVersion: max, path: 'entry.cgi', ...(json && { requestFormat: 'JSON' }) }; };
   add('SYNO.API.Auth', 7); for (const t of ['SYNO.Foto', 'SYNO.FotoTeam']) for (const a of ['Browse.Folder', 'Browse.Item', 'Thumbnail', 'Download']) add(t + '.' + a, 2);
@@ -76,6 +79,10 @@ function fakeNas({ tls, photo, raw, otp = '' }) {
   const handler = (req, res) => {
     const parts = []; req.on('data', d => parts.push(d)); req.on('end', () => {
       const u = new URL(req.url, 'http://x'), body = Buffer.concat(parts), type = req.headers['content-type'] || ''; let p = Object.fromEntries(u.searchParams), file;
+      if (site && u.pathname.startsWith(SITE)) { const f = path.join(site, path.posix.normalize('/' + decodeURIComponent(u.pathname.slice(SITE.length)))); if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { s.missing.push(u.pathname); res.writeHead(404); return res.end(); }
+        res.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream', 'content-security-policy': CSP }); return fs.createReadStream(f).pipe(res); }
+      // 브라우저에 남은 DSM 로그인 쿠키가 앱의 요청에 섞이면 안 된다. 쿠키가 없으니 올릴 때는 로그인 번호가 주소에 있어야 한다
+      if (site && (req.headers.cookie || type.startsWith('multipart') && !u.searchParams.get('_sid'))) throw new Error('쿠키나 로그인 번호가 잘못됐다: ' + req.url);
       if (u.pathname === '/webapi/query.cgi') return send(O({ 'SYNO.API.Info': { minVersion: 1, maxVersion: 1, path: 'query.cgi' }, ...api }));
       if (u.pathname !== '/webapi/entry.cgi') { res.writeHead(404); return res.end(); }
       if (type.startsWith('multipart/')) {
@@ -102,4 +109,4 @@ function selfSigned(dir) {
   require('node:child_process').execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert, '-days', '2', '-subj', '/CN=synology'], { stdio: 'pipe' });
   return { key: fs.readFileSync(key), cert: fs.readFileSync(cert) };
 }
-module.exports = { fakeNas, selfSigned };
+module.exports = { fakeNas, selfSigned, SITE };

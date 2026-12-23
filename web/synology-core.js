@@ -1,5 +1,5 @@
 // 시놀로지 NAS와 이야기하는 규칙: 로그인, Synology Photos 둘러보기, File Station 폴더 읽기와 저장, 연결 정보 기억하기.
-// PC 앱(desktop/synology.js)과 안드로이드 앱(web/nas-android.js)이 함께 쓴다. 실제 전송은 각 앱이 넘겨주는 transport가 맡는다.
+// PC 앱(desktop/synology.js), 안드로이드 앱(web/nas-android.js), 시놀로지에 까는 웹 버전(web/nas-web.js)이 함께 쓴다. 실제 전송은 각 앱이 넘겨주는 transport가 맡는다.
 // Synology Photos API는 공식 문서가 없어 공개된 조사 자료를 따랐다. File Station은 공식 문서를 따른다.
 (root => {
 const utf8 = s => new TextEncoder().encode(s);
@@ -336,7 +336,7 @@ class Nas {
   async bin(items) {
     const at = new Map(); for (const i of items) { const p = String(i.ref.path); at.set('/' + p.split('/')[1], parent(p)); }
     for (const [share, dir] of at) {
-      const name = `포토잼 휴지통 확인 ${crypto.randomUUID().slice(0, 8)}.tmp`, path = dir + '/' + name, rest = path.slice(share.length); let found = '';
+      const name = `포토잼 휴지통 확인 ${[...crypto.getRandomValues(new Uint8Array(4))].map(x => x.toString(16).padStart(2, '0')).join('')}.tmp`, path = dir + '/' + name, rest = path.slice(share.length); let found = '';
       const wipe = p => this.task('SYNO.FileStation.Delete', 2, { path: [p], recursive: false });
       try {
         await this.upload(dir, name, utf8('포토잼')); await wipe(path);

@@ -266,9 +266,10 @@
 <dialog id="nasBox" aria-labelledby="nasTitle">
   <form id="nasLogin">
     <h2>시놀로지 연결</h2>
-    <label for="nasAddr">주소</label>
+    <div id="nasAddrRow"><label for="nasAddr">주소</label>
     <input id="nasAddr" placeholder="192.168.0.10 또는 이름.synology.me" autocomplete="off" spellcheck="false" required>
-    <p class="hint">포트를 적지 않으면 5001로 연결해요.</p>
+    <p class="hint">포트를 적지 않으면 5001로 연결해요.</p></div>
+    <p id="nasHere" class="hint" hidden></p>
     <p id="nasPlain" class="hint warn" hidden>http 연결은 비밀번호가 암호화되지 않아요. 집 안 네트워크에서만 쓰세요.</p>
     <label for="nasId">계정</label>
     <input id="nasId" autocomplete="off" spellcheck="false" required>
@@ -333,6 +334,7 @@
 <script src="edit-panel.js"></script>
 <script src="synology-core.js"></script>
 <script src="nas-android.js"></script>
+<script src="nas-web.js"></script>
 <script src="folders-android.js"></script>
 <script src="nas.js"></script>
 <script src="map-link.js"></script>

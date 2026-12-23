@@ -19,8 +19,8 @@ let picking=false, last=null, stash=null, moving=[], dest='', busy=false, job=0;
 const lock=on=>{ $('nasGo').disabled=on; $('nasGo').textContent=on?'연결하는 중':!$('nasCert').hidden?'믿고 연결':'연결'; };
 function showLogin(text=''){
   turn++; select(false); if(stash){ drop(); title('open'); } box.dataset.view='login'; trust=''; $('nasCert').hidden=true; $('nasOtpRow').hidden=true; $('nasOtp').value=''; $('nasPw').value='';
-  $('nasAddr').value=info.address||''; $('nasId').value=info.account||''; $('nasKeep').checked=info.canKeep; $('nasKeepRow').hidden=!info.canKeep;
-  $('nasLoginMsg').textContent=text; lock(false); plain(); (info.address?$('nasPw'):$('nasAddr')).focus();
+  $('nasAddr').value=info.address||''; $('nasId').value=info.account||''; $('nasKeep').checked=info.canKeep&&!nas.web; $('nasKeepRow').hidden=!info.canKeep;
+  $('nasLoginMsg').textContent=text; lock(false); plain(); (nas.web&&!info.account?$('nasId'):info.address?$('nasPw'):$('nasAddr')).focus();
 }
 const plain=()=>{ $('nasPlain').hidden=!(/^\s*http:/i.test($('nasAddr').value)||/^[^/]*:5000\/?\s*$/.test($('nasAddr').value)); };
 $('nasAddr').oninput=()=>{ trust=''; $('nasCert').hidden=true; lock(false); plain(); };
@@ -40,6 +40,9 @@ $('nasLogin').onsubmit=async e=>{
 $('nasOut').onclick=async()=>{ turn++; clear(); spaces=null; at=null; dest=''; moved.clear(); try{ info=await ask(nas.logout()); }catch(e){ console.error(e); } onInfo?.(info); showLogin(); };
 document.querySelectorAll('.nasClose').forEach(b=>b.onclick=()=>box.close());
 box.onclose=()=>{ turn++; job++; busy=false; hold(); select(false); drop(); clear(); const d=done; done=null; d?.(null); };
+
+// 웹 버전은 자기가 깔린 시놀로지에만 연결한다. 비밀번호는 브라우저의 비밀번호 저장에 맡길 수 있게 한다
+if(nas.web){ $('nasAddrRow').hidden=true; $('nasAddr').required=false; $('nasHere').hidden=false; $('nasHere').textContent='DSM에 로그인할 때 쓰는 계정을 넣어 주세요. ('+location.host+')'; $('nasId').autocomplete='username'; $('nasPw').autocomplete='current-password'; $('nasOtp').autocomplete='one-time-code'; }
 
 /* 둘러보기 */
 const clear=()=>{ seen.disconnect(); more.disconnect(); $('nasGrid').replaceChildren(); urls.forEach(u=>URL.revokeObjectURL(u)); urls=[]; };

@@ -14,7 +14,7 @@ function draw(){
   list($('placeFacts'),here?[['위도',m.lat.toFixed(6)],['경도',m.lon.toFixed(6)],...(m.alt===undefined?[]:[['고도',m.alt+' m']])]:[]); $('placeCopy').textContent='좌표 복사';
 }
 const spot=()=>info.get(photo);
-$('placeCopy').onclick=()=>navigator.clipboard.writeText(spot().lat+', '+spot().lon).then(()=>{ $('placeCopy').textContent='복사했어요'; },()=>{ $('placeCopy').textContent='복사하지 못했어요'; });
+$('placeCopy').onclick=()=>(navigator.clipboard?navigator.clipboard.writeText(spot().lat+', '+spot().lon):Promise.reject()).then(()=>{ $('placeCopy').textContent='복사했어요'; },()=>{ $('placeCopy').textContent='복사하지 못했어요'; });
 for(const b of document.querySelectorAll('[data-map]')) b.onclick=()=>map(b.dataset.map,spot().lat,spot().lon);
 $('infoOpen').onclick=()=>photo&&open(photo);
 return { draw, show(p){ const other=p?.key!==photo?.key; photo=p; draw(); if(other){ $('info').scrollTop=0; document.dispatchEvent(new CustomEvent('photojam-photo',{detail:p})); }

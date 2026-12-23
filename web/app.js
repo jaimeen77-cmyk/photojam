@@ -393,7 +393,8 @@ $('open').onclick=()=>pc?pc.open().then(openPC).catch(e=>{ console.error(e); say
 pc?.onFile(openPC);
 // 시놀로지 (설치형 앱): 고른 사진을 받아서 연다
 let fetching=0;
-const nasApi=pc?pc.nas:cap?PhotojamNasAndroid(cap):null;
+const nasWeb=!pc&&!cap&&document.documentElement.dataset.nas==='web'; // 시놀로지에 깔아 브라우저로 여는 웹 버전 (scripts/build.sh nas)
+const nasApi=pc?pc.nas:cap?PhotojamNasAndroid(cap):nasWeb?PhotojamNasWeb():null;
 const folders=pc?{...pc.local,name:'PC'}:cap?PhotojamFoldersAndroid(cap,nasApi.stage):null; // 이 기기의 작업 폴더
 const readPhoto=async p=>{ const f=await(p.ref.pc?folders.open(p.ref.path):ns.read(p)); return new File([f.data],f.name); };
 let getting=0; // 고른 사진의 크기. 미리 받는 사진의 진행률과 섞이지 않게 한다
@@ -405,7 +406,7 @@ async function openNas(p,img=''){
   try{ const [f,e]=await Promise.all([kept||(soon?soon.catch(load):load()),get('edit:'+key)]); if(!mine()) return; const old=e?.size===p.size?e:null;
     await openFile(f,true,old?.p,{key,at,path:p.ref.path||'',pc:local,size:p.size,img:old?.img||null}); if(me===fetching){ waiting(null); lib.opened(src?.key); } }
   catch(e){ if(!e.nas) console.error(e); if(mine()){ waiting(null); lib.opened(src?.key); say(local?'파일을 읽지 못했어요. 옮겼거나 지워졌으면 새로고침을 눌러 주세요.':'시놀로지에서 사진을 받지 못했어요. '+(e.nas?e.message:''),8000); } } }
-const ns=nasApi?PhotojamNas(nasApi,p=>openNas(p)):null;
+const ns=nasApi?PhotojamNas(nasApi,p=>{ lib.closeTree(); openNas(p); }):null; // 휴대폰에서 폴더창이 연 사진을 가리지 않게 접는다
 const lib=ns?PhotojamLibrary(ns,folders,{open:openNas,work:on=>applied?.open(on),ready:p=>ahead.ready(p),picture:async k=>(await get('edit:'+k))?.img,
   // 옮긴 사진의 보정값과 지우개로 채운 그림을 새 자리로 옮긴다
   async moved(a,b,path){ if(src?.key===a){ src.key=b; src.path=path; put('src',src); } for(const t of ['edit:','fix:']){ const v=await get(t+a); await(v?put(t+b,v):del(t+b)); await del(t+a); } },
@@ -437,7 +438,7 @@ if(pc||ns){ let pcDir='', nasDir='', ready=false;
   const show=showTarget=()=>{ const t=goal==='src'&&!srcDir()?nasDir?'nas':'pc':goal, d=t==='src'?srcDir():t==='nas'?nasDir||'폴더를 골라 주세요':pcDir; toNas=t==='nas'||t==='src'&&!src.pc; $('srcOpt').hidden=$('srcOpt').disabled=!srcDir(); $('dir').textContent=t==='src'&&!toNas&&folders.label?folders.label(d):d; $('dir').title=d; $('dirRow').hidden=!pc&&t==='pc'; $('dirPick').hidden=!pc&&!toNas; $('target').value=t; };
   const took=i=>{ nasDir=i.dir; ready=i.ready; goal=i.target==='nas'&&!i.dir?'pc':i.target; show(); }, oops=e=>{ console.error(e); $('saveInfo').textContent=e.nas?e.message:'저장할 곳을 바꾸지 못했어요.'; show(); };
   const pickNas=async()=>{ const d=await ns.pick($('target').value==='src'&&!src.pc?{dir:srcDir()}:{}); if(d){ clear(); took(await ns.target('nas',d)); } else took(await ns.info()); }; // 고르지 않고 닫으면 그대로 둔다
-  if(cap) $('here').textContent='휴대폰 갤러리'; show(); pc?.folder().then(d=>{ pcDir=d; show(); });
+  if(cap) $('here').textContent='휴대폰 갤러리'; if(nasWeb) $('here').textContent='이 기기로 내려받기'; show(); pc?.folder().then(d=>{ pcDir=d; show(); });
   $('dirPick').onclick=()=>toNas?pickNas().catch(oops):pc.chooseFolder().then(async d=>{ if(d!==pcDir){ clear(); pcDir=d; if(goal==='src') return took(await ns.target('pc')); } show(); }).catch(oops);
   if(ns){ $('targetRow').hidden=false; ns.info().then(took).catch(oops); ns.onChange(i=>{ took(i); lib.info(i); }); lib.onTarget(took);
     $('target').onchange=()=>{ clear(); const t=$('target').value; (t==='nas'&&!(nasDir&&ready)?pickNas():ns.target(t).then(took)).catch(oops); }; }
