@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(PhotoSaverPlugin.class);
         registerPlugin(UpdaterPlugin.class);
         registerPlugin(NasPlugin.class);
+        registerPlugin(FoldersPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

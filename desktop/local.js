@@ -1,0 +1,52 @@
+// PC에 있는 작업 폴더: 폴더 읽기, 작은 그림, 사진 읽기. 화면에는 어디서나 /로 나눈 경로를 넘기고, 고른 작업 폴더 밖은 읽지 않는다
+const fs = require('node:fs'), path = require('node:path');
+const PHOTO = /\.(jpe?g|png|webp|avif|bmp|gif|arw|rw2|dng|cr2|cr3|crw|nef|nrw|sr2|srf|raf|orf|pef|srw|x3f|3fr|iiq|rwl|erf|mrw)$/i;
+const PLAIN = /\.(jpe?g|png|webp|avif|bmp|gif)$/i;
+const show = p => p.split(path.sep).join('/').replace(/\/+$/, ''); // D:\ 는 D: 로
+const real = p => path.normalize(/^[a-z]:$/i.test(p) || !p ? p + '/' : p);
+
+// 고른 폴더 안의 경로만 실제 경로로 바꿔 준다
+function within(root, p) {
+  const r = path.resolve(real(root)), f = path.resolve(real(String(p))), rel = path.relative(r, f);
+  if (rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel)) throw new Error('denied');
+  return f;
+}
+async function scan(dir) {
+  const l = await fs.promises.readdir(dir, { withFileTypes: true }), at = show(dir), folders = [], items = [];
+  for (const e of l) if (e.isDirectory() && !/^[.$@#]|^System Volume Information$/.test(e.name)) folders.push({ id: at + '/' + e.name, name: e.name });
+  const files = l.filter(e => e.isFile() && PHOTO.test(e.name) && !e.name.startsWith('.'));
+  for (let i = 0; i < files.length; i += 64) items.push(...(await Promise.all(files.slice(i, i + 64).map(async e => {
+    try { const s = await fs.promises.stat(path.join(dir, e.name)); return { name: e.name, size: s.size, time: s.mtimeMs / 1000, ref: { path: at + '/' + e.name, pc: true } }; } catch { return null; } }))).filter(Boolean));
+  return { folders, items };
+}
+
+// RAW 안에 카메라가 넣어 둔 JPEG를 꺼낸다. TIFF 계열(ARW, RW2, DNG, NEF, CR2 등)만 된다
+async function preview(file) {
+  const f = await fs.promises.open(file);
+  try {
+    const { size } = await f.stat(), read = async (at, n) => { if (at < 0 || n < 0 || at + n > size) throw new Error('range'); const b = Buffer.alloc(n); await f.read(b, 0, n, at); return b; };
+    const h = await read(0, 8), le = h[0] === 0x49; if (!(le && h[1] === 0x49) && !(h[0] === 0x4d && h[1] === 0x4d)) return null;
+    const u16 = (b, o) => le ? b.readUInt16LE(o) : b.readUInt16BE(o), u32 = (b, o) => le ? b.readUInt32LE(o) : b.readUInt32BE(o);
+    const todo = [u32(h, 4)], seen = new Set(), jpegs = []; let turn = 1;
+    while (todo.length && seen.size < 12) {
+      const at = todo.shift(); if (!at || seen.has(at)) continue; seen.add(at);
+      try {
+        const n = u16(await read(at, 2), 0), b = await read(at + 2, n * 12 + 4); let start = 0, len = 0;
+        for (let i = 0; i < n; i++) { const o = i * 12, tag = u16(b, o), type = u16(b, o + 2), c = u32(b, o + 4), v = type === 3 ? u16(b, o + 8) : u32(b, o + 8);
+          if (tag === 0x112 && seen.size === 1) turn = v; else if (tag === 0x201) start = v; else if (tag === 0x202) len = v; else if (tag === 0x2e && c > 4) { start = v; len = c; }
+          else if (tag === 0x14a) { if (c === 1) todo.push(v); else { const s = await read(v, Math.min(c, 8) * 4); for (let k = 0; k < s.length; k += 4) todo.push(u32(s, k)); } } }
+        if (start && len) jpegs.push([start, len]); todo.push(u32(b, n * 12));
+      } catch (e) { if (e.message !== 'range') throw e; }
+    }
+    // 너무 작은 것(160px)보다는 크고, 그중 가장 작은 것
+    jpegs.sort((a, b) => a[1] - b[1]); const pick = jpegs.find(j => j[1] > 30000) || jpegs.at(-1); if (!pick) return null;
+    const data = await read(...pick); return data[0] === 0xff && data[1] === 0xd8 ? { data, turn } : null;
+  } finally { await f.close(); }
+}
+// {data, turn}: turn은 화면이 돌려야 할 방향(TIFF 값), 0이면 그림에 적힌 대로
+async function thumb(file, native) {
+  if (!PLAIN.test(file)) { const p = await preview(file).catch(() => null); if (p) return p; }
+  if (process.platform === 'win32') try { const i = await native.createThumbnailFromPath(file, { width: 320, height: 320 }); if (!i.isEmpty()) return { data: i.toJPEG(85), turn: 0 }; } catch {}
+  return PLAIN.test(file) ? { data: await fs.promises.readFile(file), turn: 0 } : null;
+}
+module.exports = { scan, thumb, preview, within, show, real };

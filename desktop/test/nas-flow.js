@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path');
-const { fakeNas, selfSigned } = require('./fake-nas.js');
+const { fakeNas, selfSigned } = require('./fake-nas.js'), { nasLibrary } = require('./library-flow.js');
 const SHOT = process.env.PHOTOJAM_SHOTS; // 폴더를 주면 화면을 찍어 둔다
 
 // 가짜 시놀로지로 연결, 둘러보기, 열기, 저장, 연결 해제를 화면에서 해 본다. PHOTOJAM_RAW가 있으면 그 RAW를 연다.
@@ -36,6 +36,7 @@ async function nasFlow(page, tmp, { host = '127.0.0.1', stored }) {
     }
     await tidy(page, s, shot);
     await links(page, s, shot);
+    await nasLibrary(page, s, shot, !!secret);
     await page.click('#nasBtn'); await page.click('#nasOut'); await page.waitForSelector('#nasAddr'); assert.equal(s.sid, ''); await page.click('#nasLogin .nasClose');
     await page.click('#save'); assert.equal(await page.inputValue('#target'), 'pc'); await page.click('#saveCancel');
     console.log('시놀로지 확인 완료:', want, secret ? '(로그인 저장됨)' : '(로그인 저장 안 함)');
