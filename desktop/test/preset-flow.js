@@ -1,5 +1,5 @@
 // 사전 설정과 보정 복사 확인. engine: 톤 커브, 색상 혼합, 그레이딩 같은 새 보정을 픽셀로 본다. pc, phone: 라이트룸 파일을 불러와 쓰고, 저장하고, 복사해 붙인다.
-const assert = require('node:assert/strict'), path = require('node:path'), zlib = require('node:zlib');
+const assert = require('node:assert/strict'), path = require('node:path'), zlib = require('node:zlib'), folds = require('./fold.js');
 
 // Adobe처럼 zlib과 85진법으로 접는다
 function fold(text) {
@@ -67,8 +67,8 @@ async function pc(page) {
 async function phone(page) {
   await page.tap('#tabs [data-t=preset]'); await page.setInputFiles('#xmpFile', files([['1.xmp', FULL]])); await tile(page, '바다').tap(); await page.waitForSelector('#presetInfo:not([hidden])'); if (process.env.PHOTOJAM_SHOTS) await page.screenshot({ path: path.join(process.env.PHOTOJAM_SHOTS, '사전설정.png') });
   await page.tap('#copyBtn'); assert.ok(await page.evaluate(() => { const b = document.getElementById('partBox').getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight; })); await page.tap('#partGo');
-  await page.tap('#tabs [data-t=edit]'); await page.tap('#secs [data-sec=color]'); await page.tap('[data-s=mix] .chips [data-g="1"]'); assert.equal(await value(page, 'hue1'), '15'); await page.tap('#tabs [data-t=edit]'); await page.tap('#secs [data-sec=light]'); assert.ok(await page.isVisible('#curve')); if (process.env.PHOTOJAM_SHOTS) { await page.locator('#curve').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(process.env.PHOTOJAM_SHOTS, '커브.png') }); }
+  await folds.only(page, 'mix'); await page.tap('[data-s=mix] .chips [data-g="1"]'); assert.equal(await value(page, 'hue1'), '15'); await folds.only(page, 'curve'); assert.ok(await page.isVisible('#curve')); if (process.env.PHOTOJAM_SHOTS) { await page.locator('#curve').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(process.env.PHOTOJAM_SHOTS, '커브.png') }); }
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '옆으로 넘치지 않는다');
-  await page.tap('#tabs [data-t=preset]'); await page.tap('#presetDel'); await page.tap('#presetDel'); await page.tap('#presets button:first-child'); await page.tap('#tabs [data-t=edit]'); await page.tap('#secs [data-sec=light]'); assert.equal(await value(page, 'exp'), '0'); await page.evaluate(() => document.getElementById('resetAll').click());
+  await page.tap('#tabs [data-t=preset]'); await page.tap('#presetDel'); await page.tap('#presetDel'); await page.tap('#presets button:first-child'); await folds.only(page, 'basic'); assert.equal(await value(page, 'exp'), '0'); await page.evaluate(() => document.getElementById('resetAll').click());
 }
 module.exports = { engine, pc, phone };

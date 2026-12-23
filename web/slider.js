@@ -26,7 +26,7 @@ self.PhotoSlider = (d, r, reset) => {
 // 넘칠 때만 보이는 위로, 아래로 단추 (손가락으로 쓰는 화면에서만, style.css)
 self.PhotoPager = (panel, box) => {
   const [up,down]=box.children, calm=matchMedia('(prefers-reduced-motion:reduce)'); let to=0, t=-1e9;
-  const show=()=>{ const max=panel.scrollHeight-panel.clientHeight; box.hidden=max<2; up.disabled=panel.scrollTop<1; down.disabled=panel.scrollTop>max-2; };
+  const show=()=>{ const max=panel.scrollHeight-panel.clientHeight; box.hidden=max<2; up.disabled=panel.scrollTop<6; down.disabled=panel.scrollTop>max-2; };
   const go=k=>{ const now=performance.now(), max=panel.scrollHeight-panel.clientHeight; to=Math.max(0,Math.min(max,(now-t<400?to:panel.scrollTop)+k*Math.max(80,panel.clientHeight-70))); t=now; panel.scrollTo({top:to,behavior:calm.matches?'auto':'smooth'}); };
   up.onclick=()=>go(-1); down.onclick=()=>go(1); panel.addEventListener('scroll',show,{passive:true});
   const o=new ResizeObserver(show); for(const e of [panel,...panel.children]) o.observe(e); show();
