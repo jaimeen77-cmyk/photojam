@@ -16,6 +16,7 @@
 - AI 마스크: 피사체, 하늘, 배경, 인물을 눌러서 골라 줍니다. 사진을 밖으로 보내지 않고 기기 안에서 계산합니다. 피사체는 사람, 동물, 차처럼 흔한 물체 80종류를 찾습니다
 - 오른쪽 탭: 프리셋, 프로필, 보정, 자르기, 지우기, 적목현상, 마스크, 인물수정. 내용이 아직 없는 탭은 숨깁니다
 - 적목현상: 플래시 때문에 빨갛게 나온 눈동자를 누르면 자연스러운 색으로 바꿉니다
+- 인물수정(베타): 얼굴과 피부를 찾아 피부만 보정합니다. 부드럽게, 질감, 모공, 잡티, 주근깨·기미, 톤 고르게, 번들거림, 밝기, 미간 주름, 다크서클. 얼굴 위치는 손으로 맞출 수 있고, 얼굴이 없어도 몸 피부를 보정합니다. 사진을 밖으로 보내지 않고 기기 안에서 계산합니다
 - 지우개: 칠한 물체나 잡티를 지우고 주변에 맞게 채웁니다. AI 노이즈 제거: 노이즈를 AI로 지우고 세기를 막대로 조절합니다. 둘 다 기기 안에서 계산하며 사진을 밖으로 보내지 않습니다
 - JPEG, PNG 저장 (안드로이드 앱은 갤러리의 "포토잼" 앨범에, 윈도우 앱은 지정한 폴더에 저장)
 - 시놀로지 연결 (윈도우, 안드로이드 앱): Synology Photos의 개인 공간, 공유 공간, 앨범과 NAS 폴더에서 사진과 RAW를 열고, 지정한 NAS 폴더에 저장. 시놀로지 창에서 여러 장을 골라 이동, 이름 변경, 삭제하고 공유 링크를 만들거나 끊기
@@ -32,11 +33,12 @@
 | `web/` | 화면(`app.js`, `style.css`)과 보정 엔진(`engine.js`, WebGL 2) |
 | `web/masks.js` | 마스크 화면(목록, 붓질, 손잡이). 마스크를 그리는 일은 `engine.js`의 `MaskEngine` |
 | `web/redeye.js` | 적목현상: 눈동자 찾기와 화면 (색 바꾸기는 `web/engine.js`) |
+| `web/person.js`, `web/person-find.js` | 인물수정: 화면, 그리고 얼굴·이목구비·피부의 자리 찾기 (픽셀 보정은 `web/engine.js`의 `SKIN`과 `SkinEngine`) |
 | `web/xmp.js`, `web/presets.js`, `web/curve.js` | 라이트룸 사전 설정 읽기, 사전 설정과 보정 복사 화면, 톤 커브 화면 |
 | `web/erase.js`, `web/fill-worker.js`, `web/denoise.js`, `web/retouch.js` | 지우개, AI 노이즈 제거, 두 기능의 화면 |
 | `web/ai.js`, `web/ai-worker.js` | AI 모델을 돌리는 공용 작업자 (ONNX Runtime Web. WebGPU가 되면 그래픽 카드, 아니면 CPU) |
 | `web/ai-masks.js` | AI 마스크. 모델에 사진을 넣고 나온 결과를 마스크로 바꿈 |
-| `models/` | AI 모델. `denoise.onnx`는 NAFNet-SIDD-width32(MIT). `scripts/shrink-model.py`로 줄였습니다. `objects.onnx`(피사체와 인물)는 RF-DETR-Seg Medium, `sky.onnx`(하늘)는 DINOv2 ViT-S/14(둘 다 Apache-2.0)이고 `scripts/mask-models.py`로 만듭니다 |
+| `models/` | AI 모델. `denoise.onnx`는 NAFNet-SIDD-width32(MIT). `scripts/shrink-model.py`로 줄였습니다. `objects.onnx`(피사체와 인물)는 RF-DETR-Seg Medium, `sky.onnx`(하늘)는 DINOv2 ViT-S/14(둘 다 Apache-2.0)이고 `scripts/mask-models.py`로 만듭니다. `face.onnx`(얼굴), `landmarks.onnx`(이목구비), `skin.onnx`(피부)는 구글 MediaPipe 모델(Apache-2.0)이고 `scripts/face-models.py`로 만듭니다 |
 | `web/nas.js`, `web/synology-core.js` | 시놀로지 화면과 통신 규칙 (두 앱 공용). 안드로이드의 실제 통신은 `web/nas-android.js`와 `NasPlugin.java`, `NasHttp.java` |
 | `web/library.js` | 작업 폴더 화면. PC 폴더는 `desktop/local.js`, 휴대폰 폴더는 `web/folders-android.js`와 `FoldersPlugin.java` |
 | `web/auto.js`, `web/upright.js` | 자동 보정과 색수차 재기, 수평 맞추기 |
@@ -119,4 +121,4 @@ GitHub에 올리면 `.github/workflows/build.yml`이 두 앱을 만들고 확인
 
 ## 라이선스 고지
 
-RAW 해석에 LibRaw(LGPL 2.1 / CDDL 1.0)와 `@colorhythm/libraw-wasm`(MIT)을, AI 계산에 ONNX Runtime Web(MIT)과 NAFNet 모델(MIT, 일부 코드 Apache-2.0), RF-DETR-Seg와 DINOv2 모델(Apache-2.0)을 씁니다. 전문은 `web/vendor/LICENSES.txt`에 있고, 앱에서는 보정 탭 맨 아래(휴대폰은 프리셋 탭) "오픈소스 라이선스"에서 볼 수 있습니다. 지우개는 모델 없이 직접 쓴 코드로 채웁니다. 예시 사진은 SciPy에 들어 있던 너구리 사진입니다.
+RAW 해석에 LibRaw(LGPL 2.1 / CDDL 1.0)와 `@colorhythm/libraw-wasm`(MIT)을, AI 계산에 ONNX Runtime Web(MIT)과 NAFNet 모델(MIT, 일부 코드 Apache-2.0), RF-DETR-Seg와 DINOv2, MediaPipe 모델(Apache-2.0)을 씁니다. 전문은 `web/vendor/LICENSES.txt`에 있고, 앱에서는 보정 탭 맨 아래(휴대폰은 프리셋 탭) "오픈소스 라이선스"에서 볼 수 있습니다. 지우개는 모델 없이 직접 쓴 코드로 채웁니다. 예시 사진은 SciPy에 들어 있던 너구리 사진입니다.

@@ -13,11 +13,11 @@ const DEF={light:[['exp','노출',-4,4,.05],['con','대비'],['hi','하이라이
   optics:[['fp','보라색 언저리 제거',0,100,1],['fg','녹색 언저리 제거',0,100,1],['dist','왜곡'],['lvig','주변부 밝기']],
   crop:[['angle','기울기',-20,20,.1],['pv','세로 원근',-100,100,.5],['ph','가로 원근',-100,100,.5]]}; // 이름, 표시, 최소, 최대, 단위, 기본값, 색이나 영역 번호
 const ALL=Object.values(DEF).flat(), GEO=['rot','flip','angle','crop','pv','ph','pf','lens','dist'];
-const KEEP=[...GEO,'lvig','ca','fp','fg','srad','sdet','smask','nl','nd','nc','ai','cam','erase','eyes']; // 기본 사전 설정을 골라도 그대로 두는 값
+const KEEP=[...GEO,'lvig','ca','fp','fg','srad','sdet','smask','nl','nd','nc','ai','cam','erase','eyes','person']; // 기본 사전 설정을 골라도 그대로 두는 값
 // 보정을 복사하거나 사전 설정으로 저장할 때 고르는 묶음: 이름, 표시, 값, 처음에 켤지
 const names=s=>DEF[s].map(d=>d[0]), PARTS=[['light','빛 (노출, 대비, 하이라이트…)',names('light'),true],['curve','톤 커브',['curve',...names('curve')],true],['wb','색온도와 색조',['temp','tint'],true],
   ['color','색 (생동감, 채도, 색상 혼합, 그레이딩, 카메라 보정)',['vib','sat','cam',...names('mix'),...names('grade'),...names('calib')],true],['effect','효과',names('effect'),true],['detail','세부정보와 AI 노이즈 제거',names('detail'),true],['optics','광학',['lens','ca',...names('optics')],true],['mask','마스크',['masks'],true],['crop','자르기와 수평',['rot','flip','angle','crop','pv','ph','pf'],false]];
-const ZERO=()=>({...Object.fromEntries(ALL.map(d=>[d[0],d[5]||0])),rot:0,flip:0,pf:0,lens:0,ca:0,cam:'',curve:null,crop:{x:0,y:0,w:1,h:1},masks:[],erase:[],eyes:[]});
+const ZERO=()=>({...Object.fromEntries(ALL.map(d=>[d[0],d[5]||0])),rot:0,flip:0,pf:0,lens:0,ca:0,cam:'',curve:null,crop:{x:0,y:0,w:1,h:1},masks:[],erase:[],eyes:[],person:null});
 const PRESETS=[['원본',{}],['선명한 풍경',{con:14,hi:-35,sh:28,vib:38,cla:28,shp:30}],['따뜻한 오후',{exp:.15,temp:28,tint:5,hi:-25,sh:15,vib:15,vig:-15}],
   ['맑고 투명',{exp:.35,con:-8,hi:-20,sh:30,wh:15,temp:-8,vib:18}],['필름',{con:-10,hi:-30,bl:35,temp:10,tint:-6,sat:-18,grain:35,vig:-12}],
   ['차분한 톤',{con:-12,hi:-20,sh:18,sat:-32,temp:-6,bl:15}],['깊은 밤',{exp:-.4,con:22,temp:-24,hi:-20,sat:-8,vig:-38}],['흑백',{sat:-100,con:22,cla:22,hi:-15,grain:18}]];
@@ -54,7 +54,7 @@ function draw(){
   if(k===fit){ view.x=view.y=0; } view.x=Math.max(-mx,Math.min(mx,view.x)); view.y=Math.max(-my,Math.min(my,view.y));
   const cy=h>H-side-bot?H/2:side+(H-side-bot)/2;
   box={x:Math.round((W-w)/2+view.x),y:Math.round(cy-h/2+view.y),w,h,k,fit};
-  E.draw(shown(),box,cropping,before?-1:M.overlay()); layCrop(); M.lay(); retouch?.lay(); eyes?.lay();
+  E.draw(shown(),box,cropping,before?-1:M.overlay()); layCrop(); M.lay(); retouch?.lay(); eyes?.lay(); person?.lay();
   $('zoom').textContent=view.z&&k!==fit?'화면 맞춤':'100%';
   clearTimeout(histT); histT=setTimeout(drawHist,90);
 }
@@ -87,18 +87,20 @@ function sync(){
   document.querySelectorAll('#presets button').forEach((b,i)=>{ const q={...ZERO(),...PRESETS[i][1]}; const on=!P.curve&&ALL.every(([k])=>KEEP.includes(k)||q[k]===P[k]); b.classList.toggle('on',on); b.setAttribute('aria-pressed',on); });
   document.querySelectorAll('#ratios button').forEach((b,i)=>b.classList.toggle('on',RATIOS[i][1]===ratio));
   for(const c of document.querySelectorAll('.chips button')) c.classList.toggle('dot',DEF[c.dataset.s].some(d=>d[6]===+c.dataset.g&&P[d[0]]!==(d[5]||0)));
-  M.sync(); drawCurve(); markPresets(); eyes?.sync(); marks(); paint();
+  M.sync(); drawCurve(); markPresets(); eyes?.sync(); person?.sync(); marks(); paint();
 }
 const shape=()=>JSON.stringify(GEO.map(k=>P[k]));
 function commit(){ if(!same(P,hist[at])){ hist=hist.slice(Math.max(0,at-99),at+1); hist.push(clone(P)); at=hist.length-1; remember(); } sync(); }
 function step(d){ const n=at+d; if(n<0||n>=hist.length) return; const g=shape(); at=n; P=clone(hist[at]); remember(); sync(); if(g!==shape()) drawPresets(); }
 
 // 지우개와 AI 노이즈 제거 (retouch.js)
-let retouch=null, eyes=null;
+let retouch=null, eyes=null, person=null;
 const startRetouch=()=>{ retouch=PhotoRetouch({E,phone,say,get:()=>P,store:{get,put,del},place:()=>({box,dpr,crop:cropping?{x:0,y:0,w:1,h:1}:P.crop}),
   active:()=>loaded,edit:f=>{ f(P); commit(); },
   changed:()=>{ paint(); drawPresets(); if(src&&!same(P,ZERO())){ clearTimeout(stampT); stampT=setTimeout(stamp,700); } }});
-  eyes=PhotoRedEye({E,say,get:()=>P,place:()=>({box,dpr}),loaded:()=>loaded,paint,commit}); };
+  eyes=PhotoRedEye({E,say,get:()=>P,place:()=>({box,dpr}),loaded:()=>loaded,paint,commit});
+  person=PhotoPerson({E,say,get:()=>P,zero:ZERO,place:()=>({box,dpr}),loaded:()=>loaded,shot:()=>seq,paint,commit,
+    changed:()=>{ paint(); drawPresets(); if(src&&!same(P,ZERO())){ clearTimeout(stampT); stampT=setTimeout(stamp,700); } }}); };
 
 // NAS에서 연 사진은 보정값과 작은 그림을 사진마다 기억해 두고, 다시 열면 이어서 한다. 원본 파일은 건드리지 않는다
 let src=null, stampT=0; // src: {key, path, size, img}
@@ -277,7 +279,7 @@ const TOOLS=['crop','erase','redeye','mask'], KEYS={KeyD:'edit',KeyR:'crop',KeyE
 const narrow=matchMedia('(max-width:699px)'), tabBtns=[...document.querySelectorAll('#tabs button')], panes=[...document.querySelectorAll('.pane')], secBtns=[...document.querySelectorAll('#secs button')];
 // 다른 탭으로 옮긴다. 옮긴 뒤 document에 'photojam-tab'(detail: 탭 이름)을 알린다
 function go(t){ body.dataset.tab=t; tab(); }
-function tools(){ const t=body.dataset.tab; setCrop(t==='crop'); M.show(t==='mask'); retouch?.erase(t==='erase'); eyes?.show(t==='redeye'); }
+function tools(){ const t=body.dataset.tab; setCrop(t==='crop'); M.show(t==='mask'); retouch?.erase(t==='erase'); eyes?.show(t==='redeye'); person?.show(t==='person'); }
 function tab(){ const t=body.dataset.tab; for(const p of panes) p.hidden=p.dataset.p!==t;
   for(const b of tabBtns){ const on=b.dataset.t===t; b.classList.toggle('on',on); b.setAttribute('aria-pressed',on); if(on&&narrow.matches) b.scrollIntoView({inline:'center',block:'nearest'}); }
   $('panel').scrollTop=0; tools(); if(t==='preset') drawPresets(); document.dispatchEvent(new CustomEvent('photojam-tab',{detail:t})); }
@@ -289,7 +291,7 @@ let secNow='light';
 function sec(){ for(const b of secBtns){ const on=narrow.matches&&b.dataset.sec===secNow; b.classList.toggle('on',on); b.setAttribute('aria-pressed',on); } for(const s of document.querySelectorAll('[data-in]')) s.classList.toggle('cur',s.dataset.in===secNow); }
 for(const b of secBtns) b.onclick=()=>{ secNow=b.dataset.sec; sec(); if(narrow.matches) $('panel').scrollTop=0; else document.querySelector('.cur').scrollIntoView({block:'start'}); }; sec();
 // 손댄 것이 있는 탭에 점을 찍는다
-function marks(){ const z=ZERO(), far=l=>l.some(k=>!same(P[k],z[k])), has={edit:!!P.curve||far([...ALL.map(d=>d[0]).filter(k=>!GEO.includes(k)||k==='dist'),'lens','ca']),crop:far(['rot','flip','angle','crop','pv','ph']),erase:P.erase.length>0,redeye:P.eyes.length>0,profile:!!P.cam,mask:P.masks.length>0};
+function marks(){ const z=ZERO(), far=l=>l.some(k=>!same(P[k],z[k])), has={edit:!!P.curve||far([...ALL.map(d=>d[0]).filter(k=>!GEO.includes(k)||k==='dist'),'lens','ca']),crop:far(['rot','flip','angle','crop','pv','ph']),erase:P.erase.length>0,redeye:P.eyes.length>0,profile:!!P.cam,mask:P.masks.length>0,person:!!P.person};
   for(const b of tabBtns) b.classList.toggle('has',!!has[b.dataset.t]); }
 narrow.onchange=()=>{ sec(); tab(); };
 
@@ -343,7 +345,7 @@ async function openFile(f,keep,params,from=null){
     if(!E.src) loaded=false; return; }
   stamp(); src=from; lib?.opened(src?.key); file=f; name=f.name||'사진.jpg'; loaded=true; view={z:0,x:0,y:0}; ratio=0; P=params?{...ZERO(),...params}:ZERO(); hist=[clone(P)]; at=0; guide(false); lensInfo(); M.reset();
   $('fileName').textContent=name; say(note,note?6000:0); if(keep){ put('file',f); put('name',name); put('params',P); put('src',src); }
-  presets.opened(); retouch.open(src?.key||'file',[f.name,f.size].join('|')); tools(); sync(); drawPresets();
+  presets.opened(); retouch.open(src?.key||'file',[f.name,f.size].join('|')); person.open([src?.key||'file',f.name,f.size].join('|')); tools(); sync(); drawPresets();
 }
 if(/Android/i.test(navigator.userAgent)) $('file').accept='*/*'; // 안드로이드 파일 선택기는 형식을 제한하면 RAW를 흐리게 막는다
 const openPC=f=>{ if(f) return openFile(new File([f.data],f.name),true); };
@@ -392,7 +394,7 @@ $('fmt').onchange=$('size').onchange=clear;
 $('saveGo').onclick=async()=>{
   const info=$('saveInfo'), go=$('saveGo'), near=$('target').value==='src'&&!toNas; go.disabled=true; // near: 이 기기에서 원본이 있는 폴더
   try{
-    if(!out){ await retouch.settle((t,p)=>info.textContent=t+(p==null?'':Math.round(p*100)+'%')); const f=$('fmt').value, png=f==='png';
+    if(!out){ await retouch.settle((t,p)=>info.textContent=t+(p==null?'':Math.round(p*100)+'%')); await person.settle(t=>info.textContent=t); const f=$('fmt').value, png=f==='png';
       const r=await E.render(clone(P),+$('size').value,p=>info.textContent='만드는 중 '+Math.round(p*100)+'%');
       const b=await new Promise(k=>r.canvas.toBlob(k,png?'image/png':'image/jpeg',f==='jpg82'?.82:.95)); if(!b) throw new Error('blob');
       out={b,n:name.replace(/\.[^.]+$/,'')+'_포토잼.'+(png?'png':'jpg'),t:r.canvas.width+'×'+r.canvas.height+', '+(b.size/1048576).toFixed(1)+'MB'+(r.reduced?' (기기 한계로 줄였어요)':'')}; r.canvas.width=r.canvas.height=0; paint(); }
