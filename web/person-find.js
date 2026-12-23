@@ -1,0 +1,101 @@
+// 인물수정에 쓸 얼굴과 피부를 찾는다. 사진을 줄여 이 기기 안에서만 계산하고 어디로도 보내지 않는다.
+// 모델 셋(scripts/face-models.py): face(얼굴 자리), landmarks(얼굴의 점 478개), skin(칸마다 머리카락, 피부, 옷)
+{
+const FULL={x:0,y:0,w:1,h:1}, sig=v=>1/(1+Math.exp(-v)), clamp=(a,v,b)=>Math.max(a,Math.min(b,v));
+// 얼굴의 점 번호. 오른쪽은 사진 속 사람의 오른쪽이다
+const EYES=[[33,7,163,144,145,153,154,155,133,173,157,158,159,160,161,246],[263,249,390,373,374,380,381,382,362,398,384,385,386,387,388,466]];
+const BROWS=[[70,63,105,66,107,55,65,52,53,46],[300,293,334,296,336,285,295,282,283,276]];
+const LIPS=[61,146,91,181,84,17,314,405,321,375,291,409,270,269,267,0,37,39,40,185];
+const NOSTRILS=[[79,239,238,241,242,97,98],[309,459,458,461,462,326,327]];
+const UNDER=[[[25,110,24,23,22,26,112],[233,232,231,230,229,228,31]],[[255,339,254,253,252,256,341],[453,452,451,450,449,448,261]]]; // 아래 눈꺼풀 쪽, 볼 쪽
+const GLABELLA=[108,151,337,336,285,417,168,193,55,107];
+
+// 사진을 반씩 줄인 묶음. 크게 줄여 읽을 때 계단이 생기지 않게 한다
+function pyramid(px,w,h){ const l=[{px,w,h}]; while(Math.max(w,h)>256){ const a=l.at(-1), W=w>>1||1, H=h>>1||1, o=new Uint8ClampedArray(W*H*4);
+    for(let y=0;y<H;y++) for(let x=0;x<W;x++){ const i=(y*2*a.w+x*2)*4, r=a.w>1?4:0, d=a.h>1?a.w*4:0; for(let c=0;c<3;c++) o[(y*W+x)*4+c]=(a.px[i+c]+a.px[i+r+c]+a.px[i+d+c]+a.px[i+d+r+c])/4; }
+    l.push({px:o,w:w=W,h:h=H}); } return l; }
+// 가운데 (x,y), 한 변 s, 기울기 a인 네모를 n×n으로 읽는다. 값은 0~1에 k를 곱하고 b를 더한 것, 사진 밖은 검정
+function crop(pyr,x,y,s,a,n,k=1,b=0){ const o=new Float32Array(n*n*3), W0=pyr[0].w, H0=pyr[0].h, lv=clamp(0,Math.floor(Math.log2(Math.max(1,s/n))),pyr.length-1), {px,w,h}=pyr[lv], fx=w/W0, fy=h/H0, c=Math.cos(a), t=Math.sin(a);
+  for(let j=0,i=0;j<n;j++) for(let q=0;q<n;q++,i+=3){ const u=((q+.5)/n-.5)*s, v=((j+.5)/n-.5)*s, X=(x+c*u-t*v)*fx-.5, Y=(y+t*u+c*v)*fy-.5, x0=Math.floor(X), y0=Math.floor(Y), f=X-x0, g=Y-y0;
+    for(let e=0;e<3;e++){ let r=0; if(X>-1&&Y>-1&&X<w&&Y<h){ const at=(p,q)=>px[(clamp(0,q,h-1)*w+clamp(0,p,w-1))*4+e]; r=((at(x0,y0)*(1-f)+at(x0+1,y0)*f)*(1-g)+(at(x0,y0+1)*(1-f)+at(x0+1,y0+1)*f)*g)/255; } o[i+e]=r*k+b; } }
+  return o; }
+const run=(name,x,n)=>photoAI.run(name,{x:{data:x,dims:[1,n,n,3]}});
+
+const ANCHORS=[]; for(const [g,n] of [[16,2],[8,6]]) for(let y=0;y<g;y++) for(let x=0;x<g;x++) for(let i=0;i<n;i++) ANCHORS.push([(x+.5)/g,(y+.5)/g]);
+// 네모 하나에서 얼굴을 찾는다. 모델은 네모의 1/6보다 작은 얼굴을 놓치므로, find가 사진을 나눠 여러 번 부른다
+async function detect(pyr,x,y,s,out){ const {box,score}=await run('face',crop(pyr,x,y,s,0,128,2,-1),128), b=box.data;
+  for(let i=0;i<896;i++){ const p=sig(score.data[i]); if(p<.55) continue; const j=i*16, at=(q,a)=>(b[j+q]/128+ANCHORS[i][a]-.5)*s+(a?y:x);
+    out.push({p,x:at(0,0),y:at(1,1),s:Math.max(b[j+2],b[j+3])/128*s,a:Math.atan2(at(7,1)-at(5,1),at(6,0)-at(4,0))}); } }
+const same=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)<Math.max(a.s,b.s)*.45;
+// 점 478개를 두 번 찾는다. 두 번째는 첫 결과로 네모를 다시 맞춰서 더 정확하다
+async function landmarks(pyr,f){ let {x,y,s,a}=f; s*=1.5; let q=null;
+  for(let t=0;t<2;t++){ const {points,score}=await run('landmarks',crop(pyr,x,y,s,a,256),256); if(score.data[0]<0) return null;
+    const c=Math.cos(a), n=Math.sin(a), d=points.data; q=new Float32Array(956); for(let i=0;i<478;i++){ const u=(d[i*3]/256-.5)*s, v=(d[i*3+1]/256-.5)*s; q[i*2]=x+c*u-n*v; q[i*2+1]=y+n*u+c*v; }
+    a=Math.atan2(q[263*2+1]-q[33*2+1],q[263*2]-q[33*2]); const C=Math.cos(a), S=Math.sin(a); let lo=[1e9,1e9], hi=[-1e9,-1e9];
+    for(let i=0;i<468;i++){ const u=[C*q[i*2]+S*q[i*2+1],-S*q[i*2]+C*q[i*2+1]]; for(const k of [0,1]){ lo[k]=Math.min(lo[k],u[k]); hi[k]=Math.max(hi[k],u[k]); } }
+    const u=(lo[0]+hi[0])/2, v=(lo[1]+hi[1])/2; x=C*u-S*v; y=S*u+C*v; s=Math.max(hi[0]-lo[0],hi[1]-lo[1])*1.5; f={...f,x,y,a,s:s/1.5}; }
+  return {...f,q}; }
+// 네모 하나의 피부: 칸마다 얼굴 피부와 몸 피부일 확률(0~255)
+async function skin(pyr,x,y,s,a){ const n=256, {y:{data:d}}=await run('skin',crop(pyr,x,y,s,a,n),n), face=new Uint8Array(n*n), body=new Uint8Array(n*n);
+  for(let i=0;i<n*n;i++){ let m=-1e9, t=0; for(let c=0;c<6;c++) m=Math.max(m,d[i*6+c]); for(let c=0;c<6;c++) t+=Math.exp(d[i*6+c]-m); body[i]=Math.exp(d[i*6+2]-m)/t*255; face[i]=Math.exp(d[i*6+3]-m)/t*255; }
+  return {x,y,s,a,n,face,body}; }
+
+/* 찾은 것을 사진 위의 세기 그림으로 바꾼다 */
+const sum=(p,l)=>{ let x=0,y=0; for(const i of l){ x+=p[i*2]; y+=p[i*2+1]; } return [x/l.length,y/l.length]; };
+const width=(p,w,h)=>{ const d=(a,b)=>Math.hypot((p[a*2]-p[b*2])*w,(p[a*2+1]-p[b*2+1])*h); return Math.max(d(234,454),d(10,152)*.72); }; // 옆얼굴은 길이로 잰다
+// 손으로 맞춘 자리: 옮긴 거리(원본 0~1), 배율, 돌린 각도
+function moved(p,fix,w,h){ if(!fix) return p; const [dx,dy,k,a]=fix, [cx,cy]=sum(p,[10,152,234,454]), c=Math.cos(a)*k, s=Math.sin(a)*k, o=new Float32Array(p.length);
+  for(let i=0;i<p.length;i+=2){ const u=(p[i]-cx)*w, v=(p[i+1]-cy)*h; o[i]=cx+dx+(c*u-s*v)/w; o[i+1]=cy+dy+(s*u+c*v)/h; } return o; }
+function blur(a,w,h,r){ if(r<1) return a; const t=new Float32Array(a.length), k=2*r+1; let s=a;
+  for(let n=0;n<2;n++){ for(let y=0;y<h;y++){ let v=0; for(let x=-r;x<=r;x++) v+=x>=0&&x<w?s[y*w+x]:0; for(let x=0;x<w;x++){ t[y*w+x]=v/k; v+=(x+r+1<w?s[y*w+x+r+1]:0)-(x-r>=0?s[y*w+x-r]:0); } }
+    const o=new Float32Array(a.length); for(let x=0;x<w;x++){ let v=0; for(let y=-r;y<=r;y++) v+=y>=0&&y<h?t[y*w+x]:0; for(let y=0;y<h;y++){ o[y*w+x]=v/k; v+=(y+r+1<h?t[(y+r+1)*w+x]:0)-(y-r>=0?t[(y-r)*w+x]:0); } } s=o; }
+  return s; }
+// 얼굴 하나에서 이목구비(보정하지 않을 곳), 눈 밑, 미간을 그린다. 돌려주는 값은 그림 안의 네모와 0~1 세기
+function parts(p,F,W,H){ let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9; for(let i=0;i<p.length;i+=2){ x0=Math.min(x0,p[i]*W); x1=Math.max(x1,p[i]*W); y0=Math.min(y0,p[i+1]*H); y1=Math.max(y1,p[i+1]*H); }
+  const m=Math.ceil(F*.12); x0=clamp(0,Math.floor(x0)-m,W); y0=clamp(0,Math.floor(y0)-m,H); x1=clamp(0,Math.ceil(x1)+m,W); y1=clamp(0,Math.ceil(y1)+m,H); const w=x1-x0, h=y1-y0; if(w<2||h<2) return null;
+  const cv=document.createElement('canvas'); cv.width=w; cv.height=h; const c=cv.getContext('2d',{willReadFrequently:true}); c.lineJoin=c.lineCap='round';
+  const draw=(f,soft)=>{ c.fillStyle='#000'; c.fillRect(0,0,w,h); c.fillStyle=c.strokeStyle='#fff'; f(); const d=c.getImageData(0,0,w,h).data, o=new Float32Array(w*h); for(let i=0;i<o.length;i++) o[i]=d[i*4]/255; return blur(o,w,h,Math.round(F*soft)); };
+  const poly=(l,grow)=>{ c.beginPath(); l.forEach((i,j)=>{ const [x,y]=typeof i==='number'?[p[i*2],p[i*2+1]]:i; j?c.lineTo(x*W-x0,y*H-y0):c.moveTo(x*W-x0,y*H-y0); }); c.closePath(); c.fill(); if(grow){ c.lineWidth=F*grow*2; c.stroke(); } };
+  const off=draw(()=>{ EYES.forEach(e=>poly(e,.028)); BROWS.forEach(b=>poly(b,.016)); poly(LIPS,.014); NOSTRILS.forEach(n=>poly(n,.004)); },.009);
+  const under=draw(()=>UNDER.forEach(([a,b],k)=>{ const [ex,ey]=sum(p,EYES[k]); poly([...a,...b.map(i=>[p[i*2]+(p[i*2]-ex)*.22,p[i*2+1]+(p[i*2+1]-ey)*.22])]); }),.022), gl=draw(()=>poly(GLABELLA),.022);
+  return {x0,y0,w,h,off,under,gl}; }
+
+self.PhotojamPerson={
+  EYES,LIPS,BROWS,moved,sum,width,
+  // 사진에서 사람을 찾는다. {faces:[점 478개(원본 0~1)], segs, map, body}. rot: 지금 사진을 돌린 횟수(눕혀 찍은 사진은 돌린 뒤에야 얼굴이 바로 선다)
+  async find(E,zero,rot=0){
+    const P={...zero,masks:[],person:null,crop:FULL,rot}, o=E.outSize(P), k=Math.min(1,1800/Math.max(o.w,o.h)), w=Math.max(1,Math.round(o.w*k)), h=Math.max(1,Math.round(o.h*k)), pyr=pyramid(E.read(P,w,h),w,h), L=Math.max(w,h);
+    const found=[]; for(const n of [1,2,4]){ const s=L/n, st=s*.5, nx=Math.max(1,Math.ceil((w-s)/st-.01)+1), ny=Math.max(1,Math.ceil((h-s)/st-.01)+1);
+      for(let j=0;j<ny;j++) for(let i=0;i<nx;i++) await detect(pyr,nx>1?s/2+(w-s)*i/(nx-1):w/2,ny>1?s/2+(h-s)*j/(ny-1):h/2,s,found); }
+    const pick=[]; for(const f of found.sort((a,b)=>b.p-a.p)) if(!pick.some(g=>same(f,g))) pick.push(f);
+    const faces=[]; for(const f of pick.slice(0,40)){ const g=await landmarks(pyr,f); if(g&&!faces.some(e=>same(e,g))) faces.push(g); }
+    faces.sort((a,b)=>b.s-a.s); faces.length=Math.min(faces.length,16);
+    const segs=[await skin(pyr,w/2,h/2,L,0)]; for(const f of faces) segs.push(await skin(pyr,f.x,f.y,f.s*2.6,f.a));
+    // 원본 0~1에서 읽은 그림의 픽셀로 가는 식
+    const at=(u,v)=>{ const [x,y]=E.fromSrc(P,u,v,FULL); return [x*w,y*h]; }, a=at(0,0), b=at(1,0), c=at(0,1), map=[b[0]-a[0],c[0]-a[0],a[0],b[1]-a[1],c[1]-a[1],a[1]];
+    const out=faces.map(f=>{ const p=new Float32Array(956); for(let i=0;i<478;i++){ const [u,v]=E.toSrc(P,f.q[i*2]/w,f.q[i*2+1]/h,FULL); p[i*2]=u; p[i*2+1]=v; } return p; });
+    const r={faces:out,segs,map,rot,w:E.w,h:E.h}; r.body=this.plane(r).body; return r;
+  },
+  // 세기 그림을 만든다: at(w×h, 얼굴 피부·몸 피부·눈 밑·미간), size(얼굴 너비). fix: 얼굴마다 손으로 맞춘 자리
+  plane(r,fix={}){
+    const k=Math.min(1,1536/Math.max(r.w,r.h)), W=Math.max(1,Math.round(r.w*k)), H=Math.max(1,Math.round(r.h*k)), at=new Uint8Array(W*H*4), [A,B,C,D,G,I]=r.map;
+    const faces=r.faces.map((p,i)=>{ const q=moved(p,fix[i],r.w,r.h), [x,y]=sum(q,[10,152,234,454]); return {p:q,x:x*W,y:y*H,F:width(q,W,H)}; });
+    const face=new Float32Array(W*H), body=new Float32Array(W*H);
+    r.segs.forEach((s,n)=>{ const c=Math.cos(s.a), t=Math.sin(s.a), N=s.n; let x0=0,y0=0,x1=W,y1=H;
+      if(n){ const xs=[], ys=[], e=A*G-B*D; for(const [u,v] of [[-1,-1],[1,-1],[1,1],[-1,1]]){ const X=s.x+(c*u-t*v)*s.s/2-C, Y=s.y+(t*u+c*v)*s.s/2-I; xs.push((G*X-B*Y)/e*W); ys.push((A*Y-D*X)/e*H); }
+        x0=clamp(0,Math.floor(Math.min(...xs)),W); x1=clamp(0,Math.ceil(Math.max(...xs)),W); y0=clamp(0,Math.floor(Math.min(...ys)),H); y1=clamp(0,Math.ceil(Math.max(...ys)),H); }
+      for(let y=y0;y<y1;y++) for(let x=x0;x<x1;x++){ const u=(x+.5)/W, v=(y+.5)/H, X=A*u+B*v+C-s.x, Y=D*u+G*v+I-s.y, p=(c*X+t*Y)/s.s+.5, q=(-t*X+c*Y)/s.s+.5; if(p<0||q<0||p>1||q>1) continue;
+        const g=n?clamp(0,Math.min(p,q,1-p,1-q)/.12,1):1; if(!g) continue; const px=clamp(0,p*N-.5,N-1.001), py=clamp(0,q*N-.5,N-1.001), i=px|0, j=py|0, f=px-i, l=py-j, o=j*N+i, w0=(1-f)*(1-l), w1=f*(1-l), w2=(1-f)*l, w3=f*l, z=y*W+x;
+        const rd=m=>(m[o]*w0+m[o+1]*w1+m[o+N]*w2+m[o+N+1]*w3)/255; face[z]+=(rd(s.face)-face[z])*g; body[z]+=(rd(s.body)-body[z])*g; } });
+    // 점을 찾지 못한 얼굴은 눈과 입의 자리를 모르므로 건드리지 않는다
+    let area=0; const edge=v=>{ v=clamp(0,(v-.35)/.5,1); return v*v*(3-2*v); };
+    for(let y=0,i=0;y<H;y++) for(let x=0;x<W;x++,i++){ let f=edge(face[i]), b=edge(body[i]); if(f){ let m=0; for(const e of faces) m=Math.max(m,1-clamp(0,(Math.hypot(x-e.x,y-e.y)/e.F-1)/.15,1)); f*=m; } at[i*4]=f*255; at[i*4+1]=b*255; if(b>.5) area++; }
+    for(const e of faces){ const o=parts(e.p,e.F,W,H); if(!o) continue; for(let y=0;y<o.h;y++) for(let x=0;x<o.w;x++){ const i=y*o.w+x, z=((y+o.y0)*W+x+o.x0)*4, keep=1-o.off[i];
+        at[z]*=keep; at[z+1]*=keep; at[z+2]=Math.max(at[z+2],o.under[i]*keep*255); at[z+3]=Math.max(at[z+3],o.gl[i]*keep*255); } }
+    // 자리마다 가장 가까운 얼굴의 너비. 얼굴이 없으면 몸 피부의 넓이로 어림한다
+    const sw=64, sh=64, size=new Float32Array(sw*sh), guess=clamp(W*.04,Math.sqrt(area)*.6,W*.3);
+    for(let y=0;y<sh;y++) for(let x=0;x<sw;x++){ let F=guess, m=1e9; for(const e of faces){ const d=Math.hypot((x+.5)/sw*W-e.x,(y+.5)/sh*H-e.y)/e.F; if(d<m){ m=d; F=e.F; } } size[y*sw+x]=Math.log2(Math.max(2,F*r.w/W))/16; }
+    return {at,w:W,h:H,size,sw,sh,body:area/(W*H)>.0008};
+  },
+};
+}
