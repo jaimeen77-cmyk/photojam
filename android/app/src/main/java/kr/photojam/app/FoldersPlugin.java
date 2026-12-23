@@ -100,9 +100,6 @@ public class FoldersPlugin extends Plugin {
         }
         try {
             resolver().takePersistableUriPermission(tree, ACCESS);
-            for (UriPermission p : resolver().getPersistedUriPermissions()) {
-                if (!p.getUri().equals(tree)) resolver().releasePersistableUriPermission(p.getUri(), ACCESS);
-            }
             JSObject o = new JSObject();
             o.put("tree", tree.toString());
             o.put("dir", path(DocumentsContract.getTreeDocumentId(tree)));
@@ -110,6 +107,16 @@ public class FoldersPlugin extends Plugin {
         } catch (Exception e) {
             call.reject("folder", "folder", e);
         }
+    }
+
+    /** 작업 폴더 목록에서 뺀 폴더의 접근 허락을 돌려준다. */
+    @PluginMethod
+    public void drop(PluginCall call) {
+        Uri tree = Uri.parse(call.getString("tree", ""));
+        for (UriPermission p : resolver().getPersistedUriPermissions()) {
+            if (p.getUri().equals(tree)) resolver().releasePersistableUriPermission(tree, ACCESS);
+        }
+        call.resolve();
     }
 
     @PluginMethod

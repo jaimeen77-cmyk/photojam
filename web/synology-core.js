@@ -334,7 +334,8 @@ const PHOTO = /\.(jpe?g|png|webp|avif|bmp|gif|arw|rw2|dng|cr2|cr3|crw|nef|nrw|sr
 function nasService(env) {
   let nas = null, round = 0; // round: 연결을 바꾸거나 끊을 때마다 오른다
   const cfg = () => env.load() || {}, set = o => env.save({ ...cfg(), ...o });
-  const info = () => { const n = cfg(); return { address: n.address || '', account: n.account || '', dir: n.dir || '', target: n.target || 'pc', place: n.place || null, work: n.work || null, ready: !!(nas || n.secret), canKeep: env.canKeep() }; };
+  const works = n => n.works || (n.work ? [n.work] : []); // 작업 폴더들. 0.6.0은 하나만 기억했다
+  const info = () => { const n = cfg(); return { address: n.address || '', account: n.account || '', dir: n.dir || '', target: n.target || 'pc', place: n.place || null, work: n.work || null, works: works(n), ready: !!(nas || n.secret), canKeep: env.canKeep() }; };
   const keep = async c => { if (env.canKeep()) set({ secret: await env.seal({ password: c.auth.password, deviceId: c.auth.deviceId }) }); };
   const kept = async n => { if (!n.secret || !env.canKeep()) return null; try { return await env.unseal(n.secret); } catch { return null; } };
   let making = null;
@@ -353,11 +354,11 @@ function nasService(env) {
       const c = new Nas({ address, account: String(o.account), password: String(o.password), deviceId: saved?.deviceId, device: env.device, pin: o.trust || (old.address === address ? old.pin : undefined) }, env.transport);
       try { await c.login(o.otp ? String(o.otp) : ''); } catch (e) { c.close(); throw e; }
       const prev = nas; nas = c; round++; prev?.logout();
-      set({ address, account: c.auth.account, pin: c.auth.pin, secret: undefined, ...(!same && { dir: '', target: 'pc', place: undefined, work: undefined }) });
+      set({ address, account: c.auth.account, pin: c.auth.pin, secret: undefined, ...(!same && { dir: '', target: 'pc', place: undefined, work: undefined, works: undefined }) });
       if (o.keep) { await keep(c); c.onDevice = () => keep(c).catch(() => {}); }
       return info();
     },
-    async logout() { const c = nas, n = cfg(); nas = null; round++; env.save({ address: n.address, account: n.account, pin: n.pin, dir: n.dir, place: n.place, work: n.work }); // 같은 계정으로 돌아오면 쓰던 폴더에서 이어 간다
+    async logout() { const c = nas, n = cfg(); nas = null; round++; env.save({ address: n.address, account: n.account, pin: n.pin, dir: n.dir, place: n.place, work: n.work, works: n.works }); // 같은 계정으로 돌아오면 쓰던 폴더에서 이어 간다
       await c?.logout(); return info(); },
     spaces: async () => (await get()).spaces(),
     browse: async (space, id, offset) => (await get()).browse(space, id, offset),
@@ -380,8 +381,10 @@ function nasService(env) {
     target(target, dir) { set({ target: ['nas', 'src'].includes(target) ? target : 'pc', ...(dir && { dir: String(dir) }) }); return info(); },
     // 마지막으로 사진을 불러온 곳. 저장하는 폴더(dir)와 따로 기억한다
     place(space, trail) { set({ place: { space: String(space), trail: trail.map(f => ({ id: f.id, name: String(f.name) })) } }); return info(); },
-    // 왼쪽에 펼쳐 두는 작업 폴더와, 그 안에서 마지막으로 보던 폴더
-    work(dir, at) { set({ work: { dir: String(dir), at: String(at || dir) } }); return info(); },
+    // 왼쪽에 펼쳐 두는 작업 폴더와, 그 안에서 마지막으로 보던 폴더. 처음 보는 폴더면 목록에 더한다
+    work(dir, at) { const w = { dir: String(dir), at: String(at || dir) }, l = works(cfg()); set({ work: w, works: l.some(x => x.dir === w.dir) ? l.map(x => x.dir === w.dir ? w : x) : [...l, w] }); return info(); },
+    // 목록에서만 뺀다. NAS의 폴더는 건드리지 않는다
+    unwork(dir) { const n = cfg(); set({ works: works(n).filter(x => x.dir !== dir), ...(n.work?.dir === dir && { work: undefined }) }); return info(); },
     // to를 주면 그 폴더에(원본이 있는 폴더), 아니면 정해 둔 저장 폴더에 넣는다
     async save(name, data, to) { const dir = to ? String(to) : cfg().dir; if (!dir) throw new NasError('no-dir'); return (await get()).save(dir, name, data); },
   };

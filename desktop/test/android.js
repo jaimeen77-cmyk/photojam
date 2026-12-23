@@ -43,11 +43,12 @@ const tap = async re => {
     while (await open() && backs < 4) { console.log('뒤로 가기 전 초점:', focus()); backs++; adb('shell', 'input', 'keyevent', '4'); await page.waitForTimeout(1500); }
     if (await open()) { failed = '뒤로 가기로 시놀로지 창이 닫히지 않음. 화면에 온 신호 ' + await page.evaluate(() => self.backs) + '번, ' + focus(); console.error(failed); picture('뒤로'); await page.evaluate(() => document.getElementById('nasBox').close()); }
     else { assert.match(focus(), /kr\.photojam\.app/, '앱은 떠 있다'); console.log('뒤로 가기 확인 완료:', backs); }
-    await nasFlow(page, fs.mkdtempSync(path.join(os.tmpdir(), 'photojam-')), { host: '10.0.2.2', stored: async () => { shot('3-저장'); const text = await page.evaluate(() => localStorage.getItem('photojam-nas')); return { text, must: true, secret: JSON.parse(text).secret }; } });
-    await page.click('#save'); await page.click('#saveGo'); await page.waitForFunction(() => /갤러리의 포토잼/.test(document.getElementById('saveInfo').textContent)); shot('4-갤러리');
-    const files = adb('shell', 'ls', '-l', '/sdcard/Pictures/포토잼').toString(); assert.match(files, /포토잼\.jpg/); console.log('갤러리 확인 완료:', files.trim()); await page.click('#saveCancel');
     // 진짜 폴더 선택 화면에서 DCIM을 허락한다
-    await phoneLibrary(page, async n => shot(n), async go => { await go(); await tap(/^use this folder$/i); shot('폴더 허락'); await tap(/^allow$/i); }, async p => +adb('shell', 'stat', '-c', '%s', '/sdcard/DCIM/' + p).toString()); assert.ok(!failed, failed);
+    const library = () => phoneLibrary(page, async n => shot(n), async go => { await go(); await tap(/^use this folder$/i); shot('폴더 허락'); await tap(/^allow$/i); }, async p => +adb('shell', 'stat', '-c', '%s', '/sdcard/DCIM/' + p).toString());
+    await nasFlow(page, fs.mkdtempSync(path.join(os.tmpdir(), 'photojam-')), { host: '10.0.2.2', library, stored: async () => { shot('3-저장'); const text = await page.evaluate(() => localStorage.getItem('photojam-nas')); return { text, must: true, secret: JSON.parse(text).secret }; } });
+    await page.click('#save'); await page.selectOption('#target', 'pc'); await page.click('#saveGo'); await page.waitForFunction(() => /갤러리의 포토잼/.test(document.getElementById('saveInfo').textContent)); shot('4-갤러리');
+    const files = adb('shell', 'ls', '-l', '/sdcard/Pictures/포토잼').toString(); assert.match(files, /포토잼\.jpg/); console.log('갤러리 확인 완료:', files.trim()); await page.click('#saveCancel');
+    assert.ok(!failed, failed);
   } catch (e) { shot('실패'); picture('실패'); console.error(adb('logcat', '-d', '-t', '300', '*:W').toString()); throw e; }
   finally { await device.close(); }
 })().catch(e => { console.error(e); process.exit(1); });

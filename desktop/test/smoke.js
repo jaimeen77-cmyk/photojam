@@ -30,9 +30,8 @@ const { nasFlow } = require('./nas-flow.js'), { pcLibrary } = require('./library
     assert.equal(files.length, 2, '두 번 저장하면 덮어쓰지 않고 두 파일이어야 한다');
     for (const f of files) { const b = fs.readFileSync(path.join(out, f)); assert.ok(b.length > 50000 && b[0] === 0xff && b[1] === 0xd8, f); }
     await page.click('#saveCancel');
-    await nasFlow(page, tmp, { stored: async () => { // 설정 파일에 비밀번호가 그대로 있으면 안 된다
+    await nasFlow(page, tmp, { library: () => pcLibrary(page, app, tmp), stored: async () => { // 설정 파일에 비밀번호가 그대로 있으면 안 된다
       const text = fs.readFileSync(path.join(await app.evaluate(({ app }) => app.getPath('userData')), 'settings.json'), 'utf8'); return { text, must: process.platform === 'win32', secret: JSON.parse(text).nas.secret }; } });
-    await pcLibrary(page, app, tmp);
     console.log('확인 완료:', files.join(', '));
   } finally { await app.close(); }
 })().catch(e => { console.error(e); process.exit(1); });

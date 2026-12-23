@@ -2,13 +2,18 @@
 self.PhotojamFoldersAndroid=(cap,stage)=>{
 const PHOTO=/\.(jpe?g|png|webp|avif|bmp|gif|arw|rw2|dng|cr2|cr3|crw|nef|nrw|sr2|srf|raf|orf|pef|srw|x3f|3fr|iiq|rwl|erf|mrw)$/i, KEY='photojam-folder';
 const load=()=>{ try{ return JSON.parse(localStorage.getItem(KEY))||{}; }catch{ return {}; } }, set=o=>localStorage.setItem(KEY,JSON.stringify({...load(),...o}));
-const call=(m,o={})=>cap.nativePromise('Folders',m,{tree:load().tree,...o}), discard=file=>cap.nativePromise('Nas','discard',{file}).catch(()=>{});
-const info=async()=>{ const {dir='',at='',on=false}=load(); return {dir,at,on,saveDir:false}; };
+const dirs=()=>{ const {dirs,dir,at,tree}=load(); return dirs||(dir?[{dir,at,tree}]:[]); }; // 0.6.0은 하나만 기억했다
+const put=d=>{ const l=dirs(); set({dirs:l.some(x=>x.dir===d.dir)?l.map(x=>x.dir===d.dir?{...x,...d}:x):[...l,d],dir:d.dir,on:true}); };
+const tree=p=>dirs().find(d=>p===d.dir||p.startsWith(d.dir+'/'))?.tree||''; // 그 경로를 허락받은 작업 폴더
+const call=(m,o={})=>cap.nativePromise('Folders',m,o.path?{tree:tree(o.path),...o}:o), discard=file=>cap.nativePromise('Nas','discard',{file}).catch(()=>{});
+const info=async()=>{ const {dir='',on=false}=load(), l=dirs(); return {dirs:l.map(({dir,at})=>({dir,at})),dir,at:l.find(d=>d.dir===dir)?.at||dir,on,saveDir:false}; };
 return { info, name:'휴대폰', show:null,
   label:p=>p.replace(/^[^/]+\/?/,'')||'내장 저장공간',
   async pick(){ const old=load(); let r; try{ r=await call('pick',old.dir?{at:old.dir}:{}); }catch(e){ if(e.code==='folder-kind') throw Object.assign(new Error('휴대폰 저장공간에 있는 폴더를 골라 주세요. 다운로드는 왼쪽 메뉴의 기기 이름에서 들어가 주세요.'),{say:true}); throw e; }
-    if(!r?.dir) return null; set({tree:r.tree,dir:r.dir,at:r.dir,on:true}); return info(); },
-  at:async at=>set({at}), on:async on=>set({on}),
+    if(!r?.dir) return null; put({tree:r.tree,dir:r.dir,at:dirs().find(d=>d.dir===r.dir)?.at||r.dir}); return info(); },
+  at:async(dir,at)=>put({dir,at}), on:async on=>set({on}),
+  // 목록에서 빼고, 안드로이드가 허락한 권한도 돌려준다. 폴더와 사진은 건드리지 않는다
+  async drop(dir){ const now=load().dir===dir, l=dirs(), old=l.find(d=>d.dir===dir)?.tree; set({dirs:l.filter(d=>d.dir!==dir),...(now&&{dir:'',on:false})}); await call('drop',{tree:old}).catch(console.error); },
   async scan(path){ const {list}=await call('scan',{path}), l=list.filter(f=>!/^\./.test(f.name));
     return { folders:l.filter(f=>f.dir).map(f=>({id:f.path,name:f.name})), items:l.filter(f=>!f.dir&&PHOTO.test(f.name)).map(f=>({name:f.name,size:f.size,time:f.time,ref:{path:f.path,pc:true}})) }; },
   async thumb(path){ const {data}=await call('thumb',{path}); return new Blob([Uint8Array.from(atob(data),c=>c.charCodeAt(0))],{type:'image/jpeg'}); },

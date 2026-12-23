@@ -3,7 +3,7 @@ const { fakeNas, selfSigned } = require('./fake-nas.js'), { nasLibrary } = requi
 const SHOT = process.env.PHOTOJAM_SHOTS; // 폴더를 주면 화면을 찍어 둔다
 
 // 가짜 시놀로지로 연결, 둘러보기, 열기, 저장, 연결 해제를 화면에서 해 본다. PHOTOJAM_RAW가 있으면 그 RAW를 연다.
-async function nasFlow(page, tmp, { host = '127.0.0.1', stored }) {
+async function nasFlow(page, tmp, { host = '127.0.0.1', stored, library }) {
   const raw = process.env.PHOTOJAM_RAW, nas = await fakeNas({ tls: selfSigned(tmp), otp: '123456', raw, photo: fs.readFileSync(path.join(__dirname, '../../web/sample.jpg')) }), s = nas.state, url = nas.url.replace('127.0.0.1', host);
   const shot = n => SHOT && page.screenshot({ path: path.join(SHOT, n + '.png') });
   try {
@@ -37,7 +37,8 @@ async function nasFlow(page, tmp, { host = '127.0.0.1', stored }) {
     await tidy(page, s, shot);
     await links(page, s, shot);
     await nasLibrary(page, s, shot, !!secret);
-    await page.click('#nasBtn'); await page.click('#nasOut'); await page.waitForSelector('#nasAddr'); assert.equal(s.sid, ''); await page.click('#nasLogin .nasClose');
+    await library(); // 이 기기의 폴더. 시놀로지에 연결된 채로 두 곳을 오간다
+    await page.click('#nasBtn'); await page.click('#nasOut'); await page.waitForSelector('#nasAddr'); assert.equal(s.sid, ''); await page.click('#nasLogin .nasClose'); assert.equal(await page.locator('#tree .nm[title^="/photo"]').count(), 0, '연결을 끊으면 시놀로지 폴더는 보이지 않는다'); if (await page.isVisible('#grid')) await page.click('#libBtn');
     await page.click('#save'); assert.equal(await page.inputValue('#target'), 'pc'); await page.click('#saveCancel');
     console.log('시놀로지 확인 완료:', want, secret ? '(로그인 저장됨)' : '(로그인 저장 안 함)');
   } finally { nas.close(); }

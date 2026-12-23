@@ -102,9 +102,11 @@ dialog .check{display:flex;align-items:center;gap:8px;min-height:44px;color:var(
 #lib,#gridView,#film{display:none}
 #libBtn{display:flex;align-items:center;gap:8px}#libBtn svg{width:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
 .lib #lib{display:flex;flex-direction:column;width:250px;flex:none;border-right:1px solid var(--line);padding:6px 0 0}
-#lib h2{padding:0 10px 0 16px;flex:none}#treeBtn{display:none}#libSrc{display:flex;gap:4px;margin:2px 12px 8px;padding:3px;border-radius:10px;background:#111}#libSrc button{flex:1;min-height:36px;padding:0;background:none;color:var(--dim)}#libSrc .on{background:var(--ctl);color:var(--ink);font-weight:600}
-#libSetup{padding:4px 16px}#libSetup p{margin:0 0 12px;color:var(--dim)}#libSetup button{width:100%;margin-bottom:8px}
+#lib h2{padding:0 10px 0 16px;flex:none}#treeBtn{display:none}#libSetup{margin:0;padding:4px 16px 8px;color:var(--dim)}
+#libAsk{margin:2px 12px 8px;padding:10px 12px;border-radius:10px;background:#111}#libAsk p{margin:0 0 10px}#libAsk button+button{margin-left:8px}
 #tree{flex:1;overflow:auto;padding:4px 8px 16px;scrollbar-width:thin}
+.gh{display:flex;align-items:center;margin-top:10px;padding-left:8px;font-size:13px;color:var(--dim)}.gh b{flex:1;font-weight:600}.gh button{min-height:34px;padding:0 12px;font-size:13px}
+.d .rm{flex:none;width:32px;font-size:17px;color:var(--dim)}.d .rm:hover{color:var(--ink)}
 .d{display:flex;border-radius:6px}.d.on{background:var(--ctl)}.d:hover:not(.on){background:#2a2a2c}.d button{min-height:34px;background:none;padding:0}
 .d .tw{width:24px;flex:none;color:var(--dim);font-size:18px;line-height:1}.d .tw[aria-expanded=true]{transform:rotate(90deg)}
 .d .nm{flex:1;display:flex;align-items:center;gap:8px;padding-right:8px;text-align:left}.d .nm span{flex:1;overflow:hidden;text-overflow:ellipsis}.d small{color:var(--dim);font-size:12px;font-variant-numeric:tabular-nums}
@@ -139,7 +141,7 @@ dialog .check{display:flex;align-items:center;gap:8px;min-height:44px;color:var(
   #ratios{grid-template-columns:repeat(6,1fr)}
   .lib:not(.gridOn) h1,body:not(.gridOn) #libBtn span,.filmOn #film{display:none}.lib:not(.gridOn) #libBtn{width:40px;padding:0;margin-right:auto;justify-content:center;background:none}
   .gridOn:not(.treeOn) #lib{display:none}.gridOn.treeOn #lib{display:flex;animation:slide .16s ease-out;position:absolute;z-index:2;inset:0;width:auto;border:0;background:linear-gradient(90deg,var(--bg) min(84vw,340px),#000a 0);padding:8px max(16vw,calc(100vw - 340px)) var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)) 0}.d button{min-height:44px}.d .tw{width:36px}
-  #libSrc button{min-height:42px}.lib #treeBtn{display:block}body>header{padding-left:6px!important}.lib:not(.gridOn)>header{gap:2px}.lib:not(.gridOn)>header button{padding:0 9px}.lib:not(.gridOn)>header .icon{width:36px;padding:0}#libBtn svg{flex:none}.gridOn #libBtn svg{display:none}#gridBar{padding:4px 8px 8px;gap:6px}#gridBar button{padding:0 10px}#gridBar select{padding:0 4px;font-size:14px}#gridAgain{font-size:0;width:44px}#gridAgain::before{content:"↻";font-size:20px}#grid{padding:0 8px calc(8px + var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))}
+  .gh button,#libAsk button{min-height:42px}.d .rm{width:44px}.lib #treeBtn{display:block}body>header{padding-left:6px!important}.lib:not(.gridOn)>header{gap:2px}.lib:not(.gridOn)>header button{padding:0 9px}.lib:not(.gridOn)>header .icon{width:36px;padding:0}#libBtn svg{flex:none}.gridOn #libBtn svg{display:none}#gridBar{padding:4px 8px 8px;gap:6px}#gridBar button{padding:0 10px}#gridBar select{padding:0 4px;font-size:14px}#gridAgain{font-size:0;width:44px}#gridAgain::before{content:"↻";font-size:20px}#grid{padding:0 8px calc(8px + var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))}
   #nasBox[data-view=browse]{width:100vw;max-width:none;height:100dvh;border-radius:0;padding:var(--safe-area-inset-top,env(safe-area-inset-top,0px)) 0 var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))}
   #nasMain header{padding:8px 12px}#nasMain h2{margin-right:auto}#nasWho{display:none}
   #nasTabs{padding:0 12px 6px;overflow-x:auto}#nasTabs button{flex:1 0 auto;padding:0 10px}

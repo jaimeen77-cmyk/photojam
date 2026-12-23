@@ -40,16 +40,20 @@ handle('choose-folder', async () => {
 handle('save', async (name, data) => { saved = await saveNew(folder(), name, Buffer.from(data)); return path.basename(saved); });
 handle('reveal', () => { if (saved) shell.showItemInFolder(saved); });
 
-/* PC에 있는 작업 폴더. 사용자가 창에서 고른 폴더 안만 다룬다. on이 false면 시놀로지 작업 폴더를 쓰는 중이다 */
-const mine = p => { if (!cfg.local?.dir) throw new Error('denied'); return local.within(cfg.local.dir, p); };
-const localInfo = () => ({ dir: cfg.local?.dir || '', at: cfg.local?.at || '', on: !!cfg.local?.on, saveDir: !!cfg.saveDir });
+/* PC에 있는 작업 폴더들. 사용자가 창에서 고른 폴더 안만 다룬다. dir은 마지막으로 보던 작업 폴더이고, on이 false면 시놀로지 작업 폴더를 쓰는 중이다 */
+const dirs = () => cfg.local?.dirs || (cfg.local?.dir ? [{ dir: cfg.local.dir, at: cfg.local.at }] : []); // 0.6.0은 하나만 기억했다
+const mine = p => local.any(dirs().map(d => d.dir), p);
+const localInfo = () => { const l = dirs(), dir = cfg.local?.dir || ''; return { dirs: l, dir, at: l.find(d => d.dir === dir)?.at || dir, on: !!cfg.local?.on, saveDir: !!cfg.saveDir }; };
+const setLocal = (dir, at) => { const l = dirs(), d = { dir, at }; setCfg({ local: { dirs: l.some(x => x.dir === dir) ? l.map(x => x.dir === dir ? d : x) : [...l, d], dir, on: true } }); };
 handle('local-info', localInfo);
 handle('local-pick', async () => {
-  const r = await dialog.showOpenDialog(win, { title: '작업할 폴더 고르기', defaultPath: cfg.local ? local.real(cfg.local.dir) : app.getPath('pictures'), properties: ['openDirectory'] });
+  const r = await dialog.showOpenDialog(win, { title: '작업 폴더 추가', defaultPath: cfg.local?.dir ? local.real(cfg.local.dir) : app.getPath('pictures'), properties: ['openDirectory'] });
   if (r.canceled) return null;
-  const dir = local.show(r.filePaths[0]); setCfg({ local: { dir, at: dir, on: true } }); return localInfo();
+  const dir = local.show(r.filePaths[0]); setLocal(dir, dirs().find(d => d.dir === dir)?.at || dir); return localInfo();
 });
-handle('local-at', at => { mine(at); setCfg({ local: { ...cfg.local, at: String(at) } }); });
+handle('local-at', (dir, at) => { if (!dirs().some(d => d.dir === dir)) throw new Error('denied'); local.within(dir, at); setLocal(dir, String(at)); });
+// 목록에서만 뺀다. 폴더와 사진은 건드리지 않는다
+handle('local-drop', dir => { const now = cfg.local?.dir === dir; setCfg({ local: { dirs: dirs().filter(d => d.dir !== dir), dir: now ? '' : cfg.local?.dir || '', on: !now && !!cfg.local?.on } }); });
 handle('local-on', on => { if (cfg.local) setCfg({ local: { ...cfg.local, on: !!on } }); });
 handle('local-scan', dir => local.scan(mine(dir)));
 handle('local-thumb', p => local.thumb(mine(p), nativeImage));

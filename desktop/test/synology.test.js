@@ -1,6 +1,6 @@
 // 시놀로지 통신만 따로 확인한다 (화면 없이)
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
-const { Nas: Core, parseAddress, transport } = require('../synology.js'), { fakeNas, selfSigned } = require('./fake-nas.js');
+const { Nas: Core, parseAddress, transport, nasService } = require('../synology.js'), { fakeNas, selfSigned } = require('./fake-nas.js');
 class Nas extends Core { constructor(a, f) { super(a, transport, f); } }
 const photo = fs.readFileSync(path.join(__dirname, '../../web/sample.jpg')), code = c => e => e.code === c;
 const auth = (n, o) => ({ address: n.url, account: n.state.account, password: n.state.password, ...o });
@@ -66,6 +66,12 @@ test('작업 폴더: 한 폴더의 하위 폴더와 사진을 한 번에 읽는�
   const [s, c] = await setup(t); await c.login(); s.files.set('/photo/메모.txt', Buffer.from('x')); s.files.set('/photo/a.ARW', Buffer.from('raw'));
   const r = await c.scan('/photo'); assert.deepEqual(r.folders.map(f => f.id).sort(), ['/photo/보정', '/photo/여행 2026'].sort()); assert.deepEqual(r.items.map(i => [i.name, i.size, i.ref.path]), [['a.ARW', 3, '/photo/a.ARW']]);
   assert.ok((await c.scan('/photo/여행 2026')).items.length >= 150, '사진이 많아도 나누지 않고 모두 준다'); await assert.rejects(c.scan('/없음'), code(408));
+});
+test('작업 폴더 여러 개: 0.6.0에서 쓰던 폴더를 이어 받고, 더하고 뺀다', async () => {
+  let kept = { address: 'https://nas', account: 'jam', work: { dir: '/photo', at: '/photo/봄' } }; const n = nasService({ load: () => kept, save: x => { kept = x; }, canKeep: () => false }), dirs = i => i.works.map(w => w.dir);
+  assert.deepEqual((await n.info()).ok.works, [{ dir: '/photo', at: '/photo/봄' }]); assert.deepEqual(dirs((await n.work('/home')).ok), ['/photo', '/home']);
+  const i = (await n.work('/photo', '/photo/여름')).ok; assert.deepEqual(i.works, [{ dir: '/photo', at: '/photo/여름' }, { dir: '/home', at: '/home' }]); assert.equal(i.work.dir, '/photo');
+  assert.deepEqual(dirs((await n.logout()).ok), ['/photo', '/home'], '연결을 끊었다 돌아와도 남는다'); const j = (await n.unwork('/photo')).ok; assert.deepEqual(dirs(j), ['/home']); assert.equal(j.work, null); assert.deepEqual(dirs((await n.unwork('/home')).ok), []);
 });
 test('공유 링크: 비밀번호와 만료일이 걸리지 않으면 링크를 남기지 않는다', async t => {
   const [s, c] = await setup(t), o = { until: '2030-01-31', password: '비밀 "1"' }; await c.login();

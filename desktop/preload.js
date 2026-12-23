@@ -10,7 +10,7 @@ contextBridge.exposeInMainWorld('photojamPC', {
   startFile: () => ipcRenderer.invoke('start-file'),
   onFile: cb => { ipcRenderer.on('file', (_, f) => cb(f)); },
   // PC에 있는 작업 폴더
-  local: Object.fromEntries(['info', 'pick', 'at', 'on', 'scan', 'thumb', 'open', 'save', 'show'].map(k => [k, (...a) => ipcRenderer.invoke('local-' + k, ...a)])),
+  local: Object.fromEntries(['info', 'pick', 'at', 'on', 'drop', 'scan', 'thumb', 'open', 'save', 'show'].map(k => [k, (...a) => ipcRenderer.invoke('local-' + k, ...a)])),
   // 받아 둔 새 버전. 없으면 ready()가 빈 문자열을 돌려준다
   update: {
     ready: () => ipcRenderer.invoke('update-ready'),
@@ -20,7 +20,7 @@ contextBridge.exposeInMainWorld('photojamPC', {
   // 시놀로지. 모두 {ok} 또는 {error:{code}}를 돌려준다
   nas: {
     ...Object.fromEntries(['info', 'login', 'logout', 'spaces', 'browse', 'thumb', 'open', 'folders', 'mkdir', 'target', 'place', 'save', 'folderOf', 'rename', 'move', 'remove', 'recycle', 'share', 'shares', 'unshare'].map(k => [k, (...a) => ipcRenderer.invoke('nas-' + k, ...a)])),
-    scan: dir => ipcRenderer.invoke('nas-scan', dir), work: (dir, at) => ipcRenderer.invoke('nas-work', dir, at),
+    scan: dir => ipcRenderer.invoke('nas-scan', dir), work: (dir, at) => ipcRenderer.invoke('nas-work', dir, at), unwork: dir => ipcRenderer.invoke('nas-unwork', dir),
     onProgress: cb => { ipcRenderer.on('nas-progress', (_, got, total) => cb(got, total)); },
   },
 });
