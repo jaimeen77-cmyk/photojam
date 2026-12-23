@@ -1,8 +1,8 @@
 // 사람별로 사진 찾기. 사진에서 얼굴을 찾아 숫자 512개로 바꾸고, 비슷한 얼굴끼리 묶는다.
 // 모두 이 기기 안에서 계산하고, 얼굴 데이터는 이 기기의 IndexedDB(photojam-faces)에만 둔다. 지우면 그 저장소를 통째로 없앤다.
-//   const faces=PhotojamFaces({ box:목록 자리, look:사진→그림, ready:()=>지금 찾아도 되는지, changed:()=>목록 다시 거르기 })
+//   const faces=PhotojamFaces({ box:목록 자리, look:사진→그림, ready:()=>지금 찾아도 되는지, changed:()=>목록 다시 거르기, near:()=>먼저 찾을 사진들 })
 //   faces.feed(사진들, 앞부분): 다 읽은 작업 폴더의 사진. faces.test(사진): 고른 사람이 나온 사진인지. faces.clear(): 고른 사람 풀기
-self.PhotojamFaces=({box,look,ready,changed})=>{
+self.PhotojamFaces=({box,look,ready,changed,near=()=>[]})=>{
 const NAME='photojam-faces', SIDE=1280, SMALL=36; // SMALL: 이보다 작은 얼굴(픽셀)은 구별하기 어려워 뺀다
 const SAME=.4, MERGE=.36; // 얼굴 사이의 평균 비슷함이 이보다 크면 같은 사람으로 본다. 얼굴 사진 760장(LFW)에서 다른 사람이 섞이는 일이 드문 값으로 골랐다
 const recs=new Map(), people=new Map(), picked=new Set(), roots=new Map(); // recs: 사진 이름 → {k,s,t,f:[{e:숫자, p:사람, q:대표 그림으로 좋은 정도}]}
@@ -42,10 +42,11 @@ async function tidy(){ const me=era; for(let again=true;again;){ again=false; co
 
 /* 찾기 */
 const stale=p=>{ const r=recs.get(p.key); return !r||r.s!==p.size||r.t!==p.time; };
-function plan(){ todo=[]; total=0; for(const l of roots.values()) for(const p of l){ total++; if(stale(p)) todo.push(p); } todo.sort((a,b)=>b.time-a.time); }
+function plan(){ const all=new Map(); for(const l of roots.values()) for(const p of l) all.set(p.key,p); total=all.size; todo=[...all.values()].filter(stale); todo.sort((a,b)=>b.time-a.time); }
 // 없어진 사진의 얼굴은 버린다. 같은 작업 폴더 안에서 옮긴 사진은 이름, 크기, 날짜로 알아보고 이어 쓴다
 const same=(k,s,t)=>[k.slice(k.lastIndexOf('/')+1),s,t].join('|');
-async function prune(prefix,list){ const keep=new Set(list.map(p=>p.key)), gone=[...recs.values()].filter(r=>r.k.startsWith(prefix)&&!keep.has(r.k)); if(!gone.length) return;
+async function prune(prefix,list){ const keep=new Set(list.map(p=>p.key)), inner=[...roots.keys()].filter(d=>d!==prefix&&(d.startsWith(prefix)||prefix.startsWith(d)&&!list.length)), gone=[...recs.values()].filter(r=>r.k.startsWith(prefix)&&!keep.has(r.k)&&!inner.some(d=>r.k.startsWith(d))); // 겹친 다른 작업 폴더의 사진은 둔다
+  if(!gone.length) return;
   const to=new Map(); for(const p of list) if(!recs.has(p.key)) to.set(same(p.key,p.size,p.time),p.key); const lost=[];
   for(const r of gone){ const k=to.get(same(r.k,r.s,r.t)); if(!k){ lost.push(r); continue; } to.delete(same(r.k,r.s,r.t)); await move(r,k); } if(lost.length) await forget(lost); }
 async function move(r,k){ const old=r.k, d=await open(), t=d.transaction('crop').objectStore('crop'), crops=await Promise.all(r.f.map((_,i)=>ask(t.get(old+'|'+i)))); recs.delete(old); r.k=k; recs.set(k,r);
@@ -66,10 +67,11 @@ async function study(p,img){ const s=Math.min(1,SIDE/Math.max(img.width,img.heig
   return {r,crops}; }
 async function keep({r,crops}){ const old=recs.get(r.k); if(old) await forget([old]); recs.set(r.k,r); const who=new Set(); r.f.forEach((_,i)=>who.add(place(r,i))); await write(s=>{ s('photo').put(r); crops.forEach((b,i)=>s('crop').put(b,r.k+'|'+i)); for(const p of who) s('who').put(saved(p)); }); }
 const wait=ms=>new Promise(r=>setTimeout(r,ms)), fatal=e=>['auth','signed-out','cert','network','timeout'].includes(e?.nas?.code);
-async function run(){ if(running||!on||stopped) return; running=true; const me=era, live=()=>me===era&&on&&!stopped, ahead=[]; note=''; bad=0; plan(); const queue=todo.slice(); let since=0; draw();
+async function run(){ if(running||!on||stopped) return; running=true; const me=era, live=()=>me===era&&on&&!stopped, ahead=[]; note=''; bad=0; plan(); const queue=todo.slice(); let since=0, first=new Set(), tick=0; draw();
+  const take=()=>{ if(tick++%20===0) first=new Set(near().map(p=>p.key)); const i=first.size?queue.findIndex(p=>first.has(p.key)):0; return queue.splice(Math.max(0,i),1)[0]; }; // 지금 켜 둔 폴더의 사진부터
   try{ while(live()){
       if(!ready()){ await wait(500); continue; } // 사진을 보정하는 동안에는 쉰다
-      while(ahead.length<3&&queue.length){ const p=queue.shift(); ahead.push([p,look(p).then(img=>({img}),e=>({e}))]); } // 다음 사진을 미리 받아 둔다
+      while(ahead.length<3&&queue.length){ const p=take(); ahead.push([p,look(p).then(img=>({img}),e=>({e}))]); } // 다음 사진을 미리 받아 둔다
       if(!ahead.length) break; const [p,j]=ahead.shift(), {img,e}=await j; if(!live()){ img?.close?.(); break; }
       if(e){ if(fatal(e)){ note='연결이 끊겨 멈췄어요.'; stopped=true; break; } bad++; }
       else { const f=await study(p,img); img.close?.(); if(!live()) break; await keep(f); if(++since>=Math.max(300,recs.size/5)){ since=0; await tidy(); } }
@@ -84,10 +86,10 @@ const make=(tag,cls,text)=>{ const e=document.createElement(tag); if(cls) e.clas
 const btn=(text,go,cls)=>{ const b=make('button',cls,text); b.onclick=go; return b; }, count=n=>n.toLocaleString()+'장';
 const urls=new Map(); async function crop(i,k,n){ const id=k+'|'+n; let u=urls.get(id); if(!u){ const b=await ask((await open()).transaction('crop').objectStore('crop').get(id)); if(!b) return; u=urls.get(id)||URL.createObjectURL(b); urls.set(id,u); } i.src=u; }
 const label=p=>p.name||'이름 없음', shown=()=>[...people.values()].filter(p=>p.n&&!p.hide&&(all||p.name||p.photos.size>1||picked.has(p.id))).sort((a,b)=>b.photos.size-a.photos.size||a.id-b.id);
-let drawT=0, held=false, line=null; const later=()=>{ drawT||=setTimeout(()=>{ drawT=0; held?later():draw(); },1000); }; // 누르는 동안에는 단추를 갈아 끼우지 않는다
+let drawT=0, held=false, line=null; const later=()=>{ drawT||=setTimeout(()=>{ drawT=0; if(held) return later(); draw(); if(picked.size&&running) changed(); },1000); }; // 누르는 동안에는 단추를 갈아 끼우지 않는다
 box?.addEventListener('pointerdown',()=>{ held=true; }); for(const e of ['pointerup','pointercancel']) addEventListener(e,()=>{ held=false; },true);
 function face(p,go){ const b=btn('',go,'who'), i=new Image(), n=make('span','',label(p)); i.alt=''; if(p.best) crop(i,p.best.k,p.best.i).catch(console.error); b.title=label(p)+' '+count(p.photos.size); b.setAttribute('aria-label',b.title); b.dataset.id=p.id; b.append(i,n); return b; }
-function draw(){ clearTimeout(drawT); drawT=0; if(!box) return; const f=box.contains(document.activeElement)?document.activeElement.dataset.id:null, top=box.querySelector('.whos')?.scrollLeft||0, out=[make('h3','','사람')];
+function draw(){ clearTimeout(drawT); drawT=0; if(!box) return; const f=box.contains(document.activeElement)?document.activeElement.dataset.id:null, top=box.querySelector('.whos')?.scrollLeft||0, out=[];
   if(!on&&!recs.size){ out.push(make('p','','사진에서 얼굴을 찾아 같은 사람끼리 묶어요. 이 기기 안에서만 계산하고, 사진과 얼굴 데이터는 밖으로 보내지 않아요.'),btn('얼굴 찾기 시작',start,'go')); if(note) out.push(make('p','',note)); return box.replaceChildren(...out); }
   const l=shown(), sign=JSON.stringify([era,all,l.map(p=>[p.id,p.name,p.best?.k,p.best?.i,picked.has(p.id)])]), old=line?.sign===sign?line.row:null, row=old||make('div','whos'+(all?' all':'')); line={sign,row}; // 바뀐 것이 없으면 그림을 다시 불러오지 않는다
   if(old) l.forEach((p,i)=>{ const b=row.children[i]; b.title=label(p)+' '+count(p.photos.size); b.setAttribute('aria-label',b.title); }); else for(const p of l){ const b=face(p,()=>{ picked.has(p.id)?picked.delete(p.id):picked.add(p.id); draw(); changed(); }); b.setAttribute('aria-pressed',picked.has(p.id)); row.append(b); }
@@ -96,7 +98,7 @@ function draw(){ clearTimeout(drawT); drawT=0; if(!box) return; const f=box.cont
   if(picked.size>1) bar.append(btn('같은 사람으로 합치기',joinPicked)); if(picked.size) bar.append(btn('선택 풀기',()=>{ picked.clear(); draw(); changed(); }));
   if(all||[...people.values()].some(p=>p.n&&!p.hide&&!p.name&&p.photos.size<2)) bar.append(btn(all?'줄여 보기':'한 장뿐인 사람도 보기',()=>{ all=!all; draw(); })); if(bar.childNodes.length) out.push(bar);
   if(picked.size>1) out.push(make('p','','고른 사람이 모두 함께 나온 사진만 보여요.'));
-  const s=make('div','whobar'), left=todo.length; s.append(make('p','',[note,running&&left?'얼굴 찾는 중 '+(total-left).toLocaleString()+' / '+count(total)+(ready()?'':' (보정하는 동안에는 쉬어요)'):left&&on?'아직 '+count(left)+' 남았어요.':count(recs.size)+'에서 얼굴을 찾았어요.',bad?count(bad)+'은 미리 보기 그림이 없어 건너뛰었어요.':''].filter(Boolean).join(' ')));
+  const s=make('div','whobar'), left=todo.length; s.append(make('p','',[note,running&&left?'얼굴 찾는 중 '+(total-left).toLocaleString()+' / '+count(total)+(ready()?'':' (보정하는 동안에는 쉬어요)'):left&&on?'아직 '+count(left)+' 남았어요.':'사진 '+count(recs.size)+'을 살펴봤어요.',bad?count(bad)+'은 미리 보기 그림이 없어 건너뛰었어요.':''].filter(Boolean).join(' ')));
   if(on&&left) s.append(running?btn('멈춤',()=>{ stopped=true; draw(); }):btn('이어서 찾기',()=>{ stopped=false; run(); })); if([...people.values()].some(p=>p.hide&&p.n)) s.append(btn('숨긴 사람',hidden)); s.append(btn('얼굴 데이터 지우기',askWipe)); out.push(s);
   box.replaceChildren(...out); row.scrollLeft=top; if(f) box.querySelector(`[data-id="${f}"]`)?.focus({preventScroll:true}); }
 

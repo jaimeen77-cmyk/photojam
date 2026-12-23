@@ -20,13 +20,14 @@ class PinAgent extends https.Agent {
 
 function transport(base, pin) {
   const mod = base.startsWith('https:') ? https : http, agent = mod === https ? new PinAgent(pin) : new http.Agent({ keepAlive: true, maxSockets: 6 });
-  const send = ({ method, url, headers, body, onProgress, idle }) => new Promise((ok, no) => {
+  const send = ({ method, url, headers, body, onProgress, idle, cut }) => new Promise((ok, no) => {
     const h = { ...headers }; if (body) h['Content-Length'] = body.reduce((n, b) => n + b.length, 0);
     const req = mod.request(url, { method, headers: h, agent }, res => {
       const parts = [], total = +res.headers['content-length'] || 0; let got = 0;
-      res.on('data', d => { parts.push(d); got += d.length; onProgress?.(got, total); });
+      const end = () => { const data = Buffer.concat(parts); ok({ status: res.statusCode, location: res.headers.location, type: String(res.headers['content-type'] || ''), data, text: () => data.toString('utf8') }); };
+      res.on('data', d => { parts.push(d); got += d.length; onProgress?.(got, total); if (cut && got >= cut) { end(); if (got !== total) req.destroy(); } }); // cut: 앞부분만 필요할 때
       res.on('error', no); res.on('aborted', () => no(new NasError('network')));
-      res.on('end', () => { const data = Buffer.concat(parts); ok({ status: res.statusCode, location: res.headers.location, type: String(res.headers['content-type'] || ''), data, text: () => data.toString('utf8') }); });
+      res.on('end', end);
     });
     req.setTimeout(idle, () => req.destroy(new NasError('timeout')));
     req.on('error', e => no(e instanceof NasError ? e : new NasError(e.code === 'EPROTO' || /wrong version number|SSL/i.test(e.message) ? 'not-https' : 'network', { detail: e.code })));

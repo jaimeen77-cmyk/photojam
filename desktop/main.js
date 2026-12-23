@@ -1,7 +1,7 @@
 // 포토잼 PC 앱: web/ 화면을 창에 띄우고 파일 열기와 폴더 저장을 맡는다
 const { app, BrowserWindow, Menu, dialog, ipcMain, nativeImage, nativeTheme, net, protocol, safeStorage, session, shell } = require('electron');
 const fs = require('node:fs'), path = require('node:path'), { pathToFileURL } = require('node:url');
-const { saveNew } = require('./files.js'), local = require('./local.js'), profiles = require('./profiles.js'), { nasService, transport } = require('./synology.js');
+const { saveNew } = require('./files.js'), local = require('./local.js'), profiles = require('./profiles.js'), { nasService, transport } = require('./synology.js'), { mapUrl } = require('./www/map-link.js');
 
 const WWW = path.join(__dirname, 'www'), ORIGIN = 'app://photojam';
 const RAW = ['arw', 'rw2', 'dng', 'cr2', 'cr3', 'crw', 'nef', 'nrw', 'sr2', 'srf', 'raf', 'orf', 'pef', 'srw', 'x3f', '3fr', 'iiq', 'rwl', 'erf', 'mrw'];
@@ -59,9 +59,13 @@ handle('local-drop', dir => { const now = cfg.local?.dir === dir; setCfg({ local
 handle('local-on', on => { if (cfg.local) setCfg({ local: { ...cfg.local, on: !!on } }); });
 handle('local-scan', dir => local.scan(mine(dir)));
 handle('local-thumb', (p, big) => local.thumb(mine(p), nativeImage, big));
+handle('local-part', (p, at, n) => local.part(mine(p), at, n));
 handle('local-open', p => readPhoto(mine(p)));
 handle('local-save', async (name, data, dir) => { saved = await saveNew(mine(dir), name, Buffer.from(data)); return path.basename(saved); });
 handle('local-show', dir => shell.openPath(mine(dir)));
+
+// 사용자가 지도 단추를 눌렀을 때만 연다. 좌표는 그 지도 회사로 넘어간다
+handle('map', (site, lat, lon) => { const u = mapUrl(site, lat, lon); if (u) return shell.openExternal(u); });
 
 handle('profiles', model => profiles.find(model));
 

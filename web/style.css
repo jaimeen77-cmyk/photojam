@@ -141,16 +141,31 @@ select{width:100%;height:44px;border:1px solid #555;border-radius:8px;background
 #lib,#gridView,#film{display:none}
 #libBtn{display:flex;align-items:center;gap:8px}#libBtn svg{width:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
 .lib #lib{display:flex;flex-direction:column;width:250px;flex:none;border-right:1px solid var(--line);padding:6px 0 0}
+.lp{flex:1;min-height:0;display:none;flex-direction:column}[data-side=folder] [data-lp=folder],[data-side=place] [data-lp=place]{display:flex}
+#rail{display:none}.lib #rail{display:flex;flex-direction:column;gap:4px;flex:none;width:60px;padding:8px 6px;border-right:1px solid var(--line)}
+#rail button{display:block;min-height:54px;padding:6px 0 5px;background:none;color:var(--dim);font-size:11px;line-height:1.3}#rail button:hover{color:#fff}#rail .on{background:var(--ctl);color:#fff}
+#rail svg{display:block;width:22px;height:22px;margin:0 auto 3px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#place{overflow-y:auto;padding:4px 16px 16px}#placeName{margin:0 0 6px;overflow-wrap:anywhere}#placeName:empty,#placeNote:empty{display:none}#placeGo button{width:100%;margin-top:8px}
+.facts{display:grid;grid-template-columns:auto 1fr;gap:7px 16px;margin:12px 0}.facts dt{color:var(--dim)}.facts dd{margin:0;overflow-wrap:anywhere;user-select:text;font-variant-numeric:tabular-nums}.facts .none{color:#77777b}.facts:empty{display:none}
 #lib h2{padding:0 10px 0 16px;flex:none}#treeBtn{display:none}#libSetup{margin:0;padding:4px 16px 8px;color:var(--dim)}
 #libAsk{margin:2px 12px 8px;padding:10px 12px;border-radius:10px;background:#111}#libAsk p{margin:0 0 10px}#libAsk button+button{margin-left:8px}
 #tree{flex:1;overflow:auto;padding:4px 8px 16px;scrollbar-width:thin}
 .gh{display:flex;align-items:center;margin-top:10px;padding-left:8px;font-size:13px;color:var(--dim)}.gh b{flex:1;font-weight:600}.gh button{min-height:34px;padding:0 12px;font-size:13px}
 .d .rm{flex:none;width:32px;font-size:17px;color:var(--dim)}.d .rm:hover{color:var(--ink)}
 .d{display:flex;border-radius:6px}.d.on{background:var(--ctl)}.d:hover:not(.on){background:#2a2a2c}.d button{min-height:34px;background:none;padding:0}
+.d input{flex:none;align-self:center;width:16px;height:16px;margin:0 8px 0 0;accent-color:var(--jam);cursor:pointer}
 .d .tw{width:24px;flex:none;color:var(--dim);font-size:18px;line-height:1}.d .tw[aria-expanded=true]{transform:rotate(90deg)}
 .d .nm{flex:1;display:flex;align-items:center;gap:8px;padding-right:8px;text-align:left}.d .nm span{flex:1;overflow:hidden;text-overflow:ellipsis}.d small{color:var(--dim);font-size:12px;font-variant-numeric:tabular-nums}
-.gridOn #gridView{display:flex;flex-direction:column;flex:1;min-height:0;background:var(--stage)}.gridOn #work,.gridOn aside,.gridOn #undo,.gridOn #redo,.gridOn #save,.gridOn #fileName{display:none}.gridOn h1{margin-right:auto}
-#gridBar{display:flex;align-items:center;gap:8px;padding:10px 16px;flex:none}#gridBar>div{flex:1}#gridBar h2{display:block;min-height:0;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#gridInfo{margin:0;font-size:13px;color:var(--dim)}#gridBar select{width:auto}
+.gridOn #libBtn svg{display:none}
+.gridOn #gridView{display:flex;flex-direction:column;flex:1;min-height:0;background:var(--stage)}#info{display:none}.gridOn #work,.gridOn aside,.gridOn #undo,.gridOn #redo,.gridOn #save,.gridOn #fileName{display:none}.gridOn h1{margin-right:auto}
+#gridBar{display:flex;align-items:center;gap:8px;padding:10px 16px;flex:none}#gridBar>div{flex:1}#gridBar h2{display:block;min-height:0;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#gridInfo{margin:0;font-size:13px;color:var(--dim)}#gridBar select{width:auto}#findBtn{position:relative}#findBtn[aria-expanded=true]{background:#f0f0f0;color:#111}#findBtn.has::after{content:"";position:absolute;right:5px;top:5px;width:8px;height:8px;border-radius:50%;background:var(--jam)}
+#find{flex:none;padding:0 16px 10px}#findTop{display:flex;align-items:center;gap:10px}#findText{flex:1;max-width:420px;height:40px;border:1px solid #555;border-radius:8px;background:#1f1f20;padding:0 10px;font-size:15px}
+.stars{display:flex}.stars button{min-height:40px;padding:0 4px;background:none;color:#5c5c60;font-size:22px;line-height:1}.stars button:hover{color:#c9a94a}.stars .on{color:#ffc83d}
+#findKinds,#findOpts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}#find [data-k^="f:"],#findOpts button{min-height:36px;padding:0 12px;font-size:14px;max-width:100%;overflow:hidden;text-overflow:ellipsis}#findKinds .on,#findOpts .on{background:#f0f0f0;color:#111}#findKinds [aria-expanded=true]{outline:2px solid #fff;outline-offset:-2px}#findKinds [aria-expanded=true].on{outline-color:var(--jam)}
+#findOpts{align-items:center;max-height:min(200px,28dvh);overflow-y:auto;padding:10px;border-radius:8px;background:#1d1d1e;scrollbar-width:thin}#findOpts small{margin-left:7px;opacity:.65;font-size:12px}#findOpts .hint{margin:0}.range{display:flex;align-items:center;gap:6px;margin-right:6px;color:var(--dim)}.range input{width:84px;height:36px;border:1px solid #555;border-radius:8px;background:#1f1f20;padding:0 8px;color:var(--ink)}.range input[type=date]{width:142px}
+#gridRead{margin:0 16px 8px}#gridRead:empty{display:none}
+.gridOn #info:not([hidden]){display:block;flex:none;width:320px;overflow-y:auto;padding:8px 16px 20px;border-left:1px solid var(--line);scrollbar-width:thin}.infoOff #info:not([hidden]){display:none}
+#info h2 button{width:36px;padding:0;font-size:20px;margin-right:-8px}#infoImg{display:block;width:100%;max-height:240px;object-fit:contain;border-radius:6px;background:#111}#infoName{margin:10px 0 4px;font-weight:600;overflow-wrap:anywhere;user-select:text}#infoTop{display:flex;align-items:center;justify-content:space-between;gap:8px}#infoTop .main{padding:0 18px}#infoNote:empty{display:none}#infoPath{overflow-wrap:anywhere;user-select:text}
 #gridMsg{margin:0 16px 10px}#gridMsg:empty{display:none}#gridMsg button{margin-left:10px}
 .photos{scrollbar-width:thin}.photos>div{position:relative}#grid{flex:1;min-height:0;overflow-y:auto;padding:0 16px 16px}
 .photos button{position:absolute;left:0;top:0;padding:0;min-height:0;background:none;display:flex;flex-direction:column;border-radius:6px}
@@ -159,9 +174,20 @@ select{width:100%;height:44px;border:1px solid #555;border-radius:8px;background
 .photos i{position:absolute;left:6px;top:6px;padding:1px 6px;border-radius:4px;background:#111d;color:#fff;font-weight:600;font-style:normal;font-size:11px;line-height:1.5}
 .photos button:hover span{outline:2px solid #8a8a8e}.photos .cur span{outline:3px solid var(--jam)!important;outline-offset:-3px}
 .photos .ed::after{content:"보정";position:absolute;right:6px;top:6px;padding:1px 6px;border-radius:4px;background:var(--jam);color:#fff;font-weight:600;font-size:11px;line-height:1.5}
-.filmOn #film{display:block;flex:none;height:92px;overflow-x:auto;overflow-y:hidden;padding:6px 8px;border-top:1px solid var(--line);background:var(--bg)}#film>div{height:80px}#film b{display:none}#film i,#film .ed::after{left:4px;top:4px;padding:0 4px;font-size:10px}#film .ed::after{left:auto;right:4px;content:"";width:9px;height:9px;padding:0;border-radius:50%}
+/* 사진 목록의 칸: 사진을 꽉 채우고 이름과 형식을 아래에 겹쳐 보여 준다 */
+#grid span{height:100%}#grid img{object-fit:cover}#grid b{position:absolute;left:0;right:0;bottom:0;width:auto;height:44px;padding:20px 52px 0 9px;text-align:left;color:#fff;background:linear-gradient(#0000,#000b);border-radius:0 0 6px 6px;pointer-events:none}
+#grid i{left:auto;top:auto;right:6px;bottom:5px;pointer-events:none}#grid .cur span{outline:3px solid #fff!important}#grid .cur{box-shadow:0 0 0 2px #0008}
+#grid em{position:absolute;left:6px;bottom:25px;display:none;padding:0 5px;border-radius:10px;background:#000a;font-style:normal;font-size:15px;line-height:21px}#grid s{padding:0 1px;text-decoration:none;color:#8b8b90}#grid s.on{color:#ffc83d}
+#grid button[data-n]:not([data-n="0"]) em{display:flex}#grid button:not(:hover,.cur) s:not(.on){display:none}
+@media(hover:hover) and (pointer:fine){#grid button:hover em,#grid .cur em{display:flex!important}#grid s:hover{color:#fff}}
+@media(pointer:coarse){#grid s:not(.on){display:none}}
+.filmOn #film{display:block;flex:none;height:92px;overflow-x:auto;overflow-y:hidden;padding:6px 8px;border-top:1px solid var(--line);background:var(--bg)}#film>div{height:80px}#film b,#film i:not(.raw){display:none}#film i,#film .ed::after{left:4px;top:4px;padding:0 4px;font-size:10px}#film .ed::after{left:auto;right:4px;content:"";width:9px;height:9px;padding:0;border-radius:50%}
 #peek{position:absolute;inset:0;width:100%;height:100%;padding:12px 12px 66px;object-fit:contain;background:var(--stage);filter:blur(2px)}
 .wait #view{visibility:hidden}.wait aside{opacity:.5}
+/* 넓은 화면에서는 왼쪽 칸을 접을 수 있다. 창이 조금 좁으면 상세 정보는 사진 위에 겹친다 */
+@media(min-width:1100px){[data-side=""] #lib{display:none!important}}
+@media(min-width:700px) and (max-width:1099px){.gridOn[data-side=""] #lib{display:none!important}.lib #rail{width:54px;padding:8px 4px}.gridOn #info:not([hidden]){position:absolute;z-index:1;right:0;top:64px;bottom:0;width:300px;background:var(--bg);box-shadow:-8px 0 24px #0008}body:not(.picked) #info:not([hidden]){display:none}
+  .treeOn:not(.gridOn) #lib{left:54px!important}}
 /* 좁은 화면에서는 폴더창이 옆에서 밀려 나온다. 위쪽 단추와 업데이트 알림은 가리지 않는다. 넓은 화면에서는 늘 보인다 */
 @keyframes slide{from{transform:translateX(-40%);opacity:0}}
 @media(max-width:1099px){.lib:not(.gridOn):not(.treeOn) #lib{display:none}.lib:not(.gridOn) #treeBtn{display:block}
@@ -179,8 +205,11 @@ select{width:100%;height:44px;border:1px solid #555;border-radius:8px;background
   #presets,#mine .presets{display:flex;overflow-x:auto;padding-bottom:6px}.presets button{flex:0 0 84px}#curve{height:180px}
   #ratios,#upright{grid-template-columns:repeat(6,1fr)}
   .lib:not(.gridOn) h1,body:not(.gridOn) #libBtn span,.filmOn #film{display:none}.lib:not(.gridOn) #libBtn{width:40px;padding:0;margin-right:auto;justify-content:center;background:none}
+  .lib:not(.gridOn) #rail{display:none}.gridOn #treeBtn{display:none!important}.gridOn #rail{order:3;flex-direction:row;width:auto;gap:6px;padding:4px 8px calc(4px + var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)));border:0;border-top:1px solid var(--line);z-index:3;background:var(--bg)}#rail button{flex:1;min-height:48px}
+  .gridOn #info:not([hidden]){order:2;width:auto;max-height:46%;padding:4px 16px 12px;border:0;border-top:1px solid var(--line)}body:not(.picked) #info:not([hidden]){display:none}#infoImg{display:none!important}#infoName{margin:0 40px 0 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#info h2{min-height:0;height:0;font-size:0;margin:0;position:sticky;top:0;z-index:1}#info h2 button{position:absolute;right:-6px;top:-2px;min-height:30px;font-size:22px;background:none}#infoStars button{font-size:26px;min-height:44px;padding:0 5px}#info .facts{margin:8px 0;gap:5px 16px}
+  #find{padding:0 8px 8px}#findTop{flex-wrap:wrap;gap:4px 8px}#findText{flex:1 0 100%;max-width:none;font-size:16px}#findKinds{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:6px -8px 0;padding:2px 8px}#findKinds button{flex:none}#findClear{margin-left:auto}#gridRead{margin:0 8px 6px}.d input{width:20px;height:20px}
   .gridOn:not(.treeOn) #lib{display:none}.gridOn.treeOn #lib{display:flex;animation:slide .16s ease-out;position:absolute;z-index:2;inset:0;width:auto;border:0;background:linear-gradient(90deg,var(--bg) min(84vw,340px),#000a 0);padding:8px max(16vw,calc(100vw - 340px)) var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)) 0}.d button{min-height:44px}.d .tw{width:36px}
-  .gh button,#libAsk button{min-height:42px}.d .rm{width:44px}.lib #treeBtn{display:block}body>header{padding-left:6px!important}.lib:not(.gridOn)>header{gap:2px}.lib:not(.gridOn)>header button{padding:0 9px}.lib:not(.gridOn)>header .icon{width:36px;padding:0}#libBtn svg{flex:none}.gridOn #libBtn svg{display:none}#gridBar{padding:4px 8px 8px;gap:6px}#gridBar button{padding:0 10px}#gridBar select{padding:0 4px;font-size:14px}#gridAgain{font-size:0;width:44px}#gridAgain::before{content:"↻";font-size:20px}#grid{padding:0 8px calc(8px + var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))}
+  .gh button,#libAsk button{min-height:42px}.d .rm{width:44px}.lib #treeBtn{display:block}body>header{padding-left:6px!important}.lib:not(.gridOn)>header{gap:2px}.lib:not(.gridOn)>header button{padding:0 9px}.lib:not(.gridOn)>header .icon{width:36px;padding:0}#libBtn svg{flex:none}.gridOn #libBtn svg{display:none}#gridBar{padding:4px 8px 8px;gap:6px}#gridBar button{padding:0 10px}#gridBar select{padding:0 4px;font-size:14px}#gridAgain{font-size:0;width:44px}#gridAgain::before{content:"↻";font-size:20px}#grid{padding:0 8px 8px}#grid b{height:34px;padding:14px 40px 0 6px;font-size:11px;line-height:18px}#grid i{right:4px;bottom:3px;padding:0 4px;font-size:10px}#grid em{bottom:20px;left:4px;font-size:13px;line-height:17px}
   #nasBox[data-view=browse]{width:100vw;max-width:none;height:100dvh;border-radius:0;padding:var(--safe-area-inset-top,env(safe-area-inset-top,0px)) 0 var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))}
   #nasMain header{padding:8px 12px}#nasMain h2{margin-right:auto}#nasWho{display:none}
   #nasTabs{padding:0 12px 6px;overflow-x:auto}#nasTabs button{flex:1 0 auto;padding:0 10px}
@@ -199,11 +228,12 @@ select{width:100%;height:44px;border:1px solid #555;border-radius:8px;background
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 
 /* 사람별로 사진 찾기 */
-#people h3{margin:0 0 6px;font-size:14px;font-weight:600;color:var(--dim)}#people p{margin:4px 0;color:var(--dim);font-size:13px}
+#findOpts:has(#people){display:block;max-height:min(340px,46dvh)}#people .whos.all{max-height:none}#infoMore .whos{padding-top:8px}#people p{margin:4px 0;color:var(--dim);font-size:13px}
 .whos{display:flex;gap:10px;overflow-x:auto;padding:4px 2px 8px}.whos.all{flex-wrap:wrap;overflow:auto;max-height:46vh}
 .who{display:flex;flex-direction:column;align-items:center;gap:4px;width:76px;flex:none;padding:0;min-height:0;background:none;border-radius:10px}.who:hover{background:none}
 .who img{width:68px;height:68px;border-radius:50%;object-fit:cover;background:var(--ctl);border:3px solid transparent}.who:hover img{border-color:#666}.who[aria-pressed=true] img{border-color:#fff}
 .who span{max-width:100%;overflow:hidden;text-overflow:ellipsis;font-size:12px;color:var(--dim)}.who[aria-pressed=true] span{color:var(--ink)}
 .whobar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0}.whobar p{flex:1 1 200px}
-#whoBox{width:min(620px,calc(100vw - 32px))}#whoBox h2{margin:0 0 12px;font-size:18px}#whoBox .row .main{flex:none}#whoBox .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}#whoBox input{flex:1;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+#whoBox{width:min(620px,calc(100vw - 32px))}#whoBox h2{margin:0 0 12px;font-size:18px}#whoBox .row button{flex:1 0 auto}#whoBox .row .main{flex:none}#whoBox .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}#whoBox input{flex:1;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
 .crops{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:6px;max-height:44vh;overflow-y:auto;margin-top:8px}.crops button{padding:0;min-height:0;aspect-ratio:1;border:3px solid transparent;overflow:hidden}.crops img{width:100%;height:100%;object-fit:cover;display:block}.crops [aria-pressed=true]{border-color:var(--jam)}.crops [aria-pressed=true] img{opacity:.5}
+.gridOn #gridView{overflow:hidden}@media(max-width:699px){.picked #findOpts{display:none!important}} /* 휴대폰에서 정보를 보는 동안에는 검색 조건이 사진 목록을 밀어내지 않게 한다 */

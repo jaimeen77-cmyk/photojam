@@ -51,4 +51,10 @@ async function thumb(file, native, big) {
   if (process.platform === 'win32' && !(big && PLAIN.test(file))) try { const i = await native.createThumbnailFromPath(file, big ? { width: 1280, height: 1280 } : { width: 320, height: 320 }); if (!i.isEmpty()) return { data: i.toJPEG(85), turn: 0 }; } catch {}
   return PLAIN.test(file) ? { data: await fs.promises.readFile(file), turn: 0 } : null;
 }
-module.exports = { scan, thumb, preview, within, any, show, real };
+// 파일의 at부터 n바이트. 파일이 짧으면 있는 만큼만
+async function part(file, at, n) {
+  const f = await fs.promises.open(file);
+  try { const b = Buffer.alloc(Math.max(1, Math.min(4 << 20, Math.floor(n)))), { bytesRead } = await f.read(b, 0, b.length, Math.max(0, Math.floor(at))); return b.subarray(0, bytesRead); }
+  finally { await f.close(); }
+}
+module.exports = { scan, thumb, part, preview, within, any, show, real };

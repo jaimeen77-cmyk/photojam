@@ -67,6 +67,13 @@ test('작업 폴더: 한 폴더의 하위 폴더와 사진을 한 번에 읽는�
   const r = await c.scan('/photo'); assert.deepEqual(r.folders.map(f => f.id).sort(), ['/photo/보정', '/photo/여행 2026'].sort()); assert.deepEqual(r.items.map(i => [i.name, i.size, i.ref.path]), [['a.ARW', 3, '/photo/a.ARW']]);
   assert.ok((await c.scan('/photo/여행 2026')).items.length >= 150, '사진이 많아도 나누지 않고 모두 준다'); await assert.rejects(c.scan('/없음'), code(408));
 });
+test('촬영 정보: 파일의 일부만 받는다. NAS가 나눠 주지 않아도 앞부분만 받고 끊는다', async t => {
+  const [s, c] = await setup(t), big = Buffer.alloc(9e6, 7); big.write('앞'); big.write('abc', 100000); s.files.set('/photo/a.ARW', big);
+  for (const whole of [false, true]) { s.whole = whole; let got = 0; const send = c.net.send; c.net.send = o => send({ ...o, onProgress: n => { got = n; } });
+    assert.deepEqual(await c.part('/photo/a.ARW', 0, 65536), big.subarray(0, 65536)); assert.equal((await c.part('/photo/a.ARW', 100000, 3)).toString(), 'abc'); assert.ok(got < 1e6, '통째로 받지 않는다: ' + got); c.net.send = send;
+    s.files.set('/photo/b.jpg', Buffer.from('짧다')); assert.equal((await c.part('/photo/b.jpg', 0, 65536)).toString(), '짧다'); await assert.rejects(c.part('/photo/없음.jpg', 0, 10), code(120)); }
+  s.sid = ''; assert.equal((await c.part('/photo/a.ARW', 100000, 3)).toString(), 'abc', '끊겼으면 다시 로그인한다');
+});
 test('작업 폴더 여러 개: 0.6.0에서 쓰던 폴더를 이어 받고, 더하고 뺀다', async () => {
   let kept = { address: 'https://nas', account: 'jam', work: { dir: '/photo', at: '/photo/봄' } }; const n = nasService({ load: () => kept, save: x => { kept = x; }, canKeep: () => false }), dirs = i => i.works.map(w => w.dir);
   assert.deepEqual((await n.info()).ok.works, [{ dir: '/photo', at: '/photo/봄' }]); assert.deepEqual(dirs((await n.work('/home')).ok), ['/photo', '/home']);

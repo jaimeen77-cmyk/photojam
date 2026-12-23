@@ -345,10 +345,11 @@ async function openNas(p,img=''){
     await openFile(kept||new File([f.data],f.name),true,old?.p,{key,at,path:p.ref.path||'',pc:local,size:p.size,img:old?.img||null}); if(me===fetching){ waiting(null); lib.opened(src?.key); } }
   catch(e){ if(!e.nas) console.error(e); if(mine()){ waiting(null); lib.opened(src?.key); say(local?'파일을 읽지 못했어요. 옮겼거나 지워졌으면 새로고침을 눌러 주세요.':'시놀로지에서 사진을 받지 못했어요. '+(e.nas?e.message:''),8000); } } }
 const ns=nasApi?PhotojamNas(nasApi,p=>openNas(p)):null;
-const lib=ns?PhotojamLibrary(ns,folders,{open:openNas,picture:async k=>(await get('edit:'+k))?.img}):null;
+const lib=ns?PhotojamLibrary(ns,folders,{open:openNas,picture:async k=>(await get('edit:'+k))?.img,phone:phone||!!cap,
+  map:(...a)=>pc?pc.map(...a).catch(e=>{ console.error(e); say('지도를 열지 못했어요.',5000); }):open(PhotojamMapUrl(...a),'_blank')}):null;
 // 사람별로 사진 찾기: 사진 목록이 보이는 동안 얼굴을 찾고, 검색 창에 "사람" 줄을 붙인다
 const facesBox=document.createElement('div'); facesBox.id='people';
-const faces=lib&&PhotojamFaces({box:facesBox,ready:()=>body.classList.contains('gridOn'),changed:()=>lib.filterChanged(),
+const faces=lib&&PhotojamFaces({box:facesBox,ready:()=>body.classList.contains('gridOn'),changed:()=>lib.filterChanged(),near:()=>lib.photos(),
   async look(p){ if(!p.ref.pc) return PhotojamFaces.picture(await ns.thumb(p.ref,true),0); const t=await folders.thumb(p.ref.path,true); if(!t) throw new Error('no thumb'); return t instanceof Blob?PhotojamFaces.picture(t,0):PhotojamFaces.picture(t.data,t.turn); }});
 if(faces){ lib.addFilter({id:'people',name:'사람',el:facesBox,on:()=>faces.active,test:faces.test,text:faces.text,clear:faces.clear}); lib.onBook(faces.feed); lib.onDrop(faces.drop);
   document.addEventListener('photojam-photo',e=>{ const d=faces.who(e.detail); $('infoMore')?.replaceChildren(...(d?[d]:[])); }); }
