@@ -85,24 +85,49 @@
       </section>
       </div>
       <div class="pane" data-p="edit">
-      <nav id="secs" class="pills" aria-label="보정 항목"><button data-sec="light">빛</button><button data-sec="color">색</button><button data-sec="effect">효과</button><button data-sec="detail">세부정보</button><button data-sec="optics">광학</button></nav>
-      <section data-s="light" data-in="light"><h2>빛 <button id="auto" class="auto" title="사진에 맞게 빛과 색을 자동으로 보정">자동</button><button data-reset="light">초기화</button></h2><div class="sliders"></div></section>
-      <section data-s="curve" data-in="light"><h2>톤 커브 <button data-reset="curve">초기화</button></h2>
-        <div id="curveCh"><button type="button" data-c="m">전체</button><button type="button" data-c="r">빨강</button><button type="button" data-c="g">녹색</button><button type="button" data-c="b">파랑</button></div>
-        <svg id="curve" role="img" aria-label="톤 커브"></svg><p class="hint">선을 눌러 지점을 만들고, 지점을 두 번 누르면 지워져요.</p>
-        <div class="sliders"></div></section>
-      <section data-s="color" data-in="color"><h2>색 <button id="autoWB" class="auto" title="색온도와 색조를 자동으로 맞춤">자동 색온도</button><button data-reset="color">초기화</button></h2><div class="sliders"></div></section>
-      <section data-s="mix" data-in="color"><h2>색상 혼합 <button data-reset="mix">초기화</button></h2><div class="chips"></div><div class="sliders"></div></section>
-      <section data-s="grade" data-in="color"><h2>컬러 그레이딩 <button data-reset="grade">초기화</button></h2><div class="chips"></div><div class="sliders"></div></section>
-      <section data-s="calib" data-in="color"><h2>카메라 보정 <button data-reset="calib">초기화</button></h2><div class="sliders"></div></section>
-      <section data-s="effect" data-in="effect"><h2>효과 <button data-reset="effect">초기화</button></h2><div class="sliders"></div></section>
-      <section data-s="detail" data-in="detail"><h2>세부정보 <button data-reset="detail">초기화</button></h2><div class="sliders"></div>
-        <button id="aiGo">AI로 노이즈 제거</button><progress id="aiBar" max="1" value="0" aria-label="AI 노이즈 제거 진행" hidden></progress><p id="aiInfo" class="hint" role="status"></p><button id="aiStop" hidden>그만하기</button></section>
-      <section data-s="optics" data-in="optics"><h2>광학 <button data-reset="optics">초기화</button></h2>
+      <!-- 접었다 펴는 항목들. 막대는 app.js의 DEF가, 나머지는 edit-panel.js가 채운다 -->
+      <section data-s="basic" class="acc"><h2><button type="button" class="fold"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>기본</button><button type="button" class="reset" data-reset="basic">초기화</button></h2><div class="body">
+        <div class="row"><button id="auto" type="button" title="사진에 맞게 빛과 색을 자동으로 보정">자동</button><button id="bw" type="button" aria-pressed="false">흑백</button></div>
+        <div class="line"><label for="cam2">프로필</label><select id="cam2"></select><button id="camGo" type="button" class="tool" title="프로필 탭 열기" aria-label="프로필 탭 열기"><svg viewBox="0 0 24 24"><path d="M4.500 4.500h6v6h-6zM13.500 4.500h6v6h-6zM4.500 13.500h6v6h-6z"/><circle cx="16.200" cy="16.200" r="2.700"/><path d="m18.200 18.200 2 2"/></svg></button></div>
+        <div class="line gap"><label for="wb">흰색 균형</label><select id="wb"><option value="orig">원본값</option><option value="auto">자동</option><option value="custom">사용자 정의</option></select><button id="wbPick" type="button" class="tool" aria-pressed="false" title="사진에서 흰색이나 회색인 곳 고르기" aria-label="사진에서 흰색이나 회색인 곳 고르기"><svg viewBox="0 0 24 24"><path d="m13 7 4 4M11.500 8.500l-7 7V19.500h4l7-7M14.500 5.500a2.400 2.400 0 0 1 4 4L15.500 12.500l-4-4z"/></svg></button></div>
+        <div class="sliders"></div>
+</div></section>
+      <section data-s="curve" class="acc"><h2><button type="button" class="fold"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>곡선</button><button type="button" class="reset" data-reset="curve">초기화</button></h2><div class="body">
+        <div class="line"><div id="curveCh"><button type="button" data-c="m" title="전체" aria-label="전체"></button><button type="button" data-c="r" title="빨강" aria-label="빨강"></button><button type="button" data-c="g" title="녹색" aria-label="녹색"></button><button type="button" data-c="b" title="파랑" aria-label="파랑"></button><button type="button" data-c="p" title="영역별로 조절" aria-label="영역별로 조절"><svg viewBox="0 0 24 24"><path d="M4 15c5 0 6-10 11-10M5 19c6 0 7-11 13-12M10 19c5 0 6-9 10-9"/></svg></button></div><button id="curveAim" type="button" class="tool" aria-pressed="false" title="사진에서 끌어서 조절" aria-label="사진에서 끌어서 조절"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="2.500"/><path d="M12 3.500v4M12 16.500v4M3.500 12h4M16.500 12h4"/></svg></button></div>
+        <svg id="curve" role="img" aria-label="톤 커브"></svg><p class="hint" id="curveHint"></p>
+        <div class="sliders"></div>
+</div></section>
+      <section data-s="mix" class="acc"><h2><button type="button" class="fold"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>색상 혼합</button><button type="button" class="reset" data-reset="mix">초기화</button></h2><div class="body">
+        <div class="line"><label for="mixBy">조정</label><select id="mixBy"><option value="c">색상</option><option value="hue">색조</option><option value="sa">채도</option><option value="lu">광도</option></select><button id="mixAim" type="button" class="tool" aria-pressed="false" title="사진에서 끌어서 조절" aria-label="사진에서 끌어서 조절"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="2.500"/><path d="M12 3.500v4M12 16.500v4M3.500 12h4M16.500 12h4"/></svg></button></div>
+        <div class="chips"></div><div class="sliders"></div>
+        <div class="box"><h3>포인트 색상</h3><button id="ptPick" type="button" class="plain" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="m13 7 4 4M11.500 8.500l-7 7V19.500h4l7-7M14.500 5.500a2.400 2.400 0 0 1 4 4L15.500 12.500l-4-4z"/></svg>사진에서 색상 선택</button>
+          <div id="ptList"></div><button id="ptDrop" type="button" class="plain" hidden>고른 색 지우기</button><div id="ptRows"></div>
+          <label class="check"><input id="ptSee" type="checkbox">범위 시각화</label></div>
+</div></section>
+      <section data-s="grade" class="acc"><h2><button type="button" class="fold"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>색 보정<small>색상환</small></button><button type="button" class="reset" data-reset="grade">초기화</button></h2><div class="body">
+        <div class="chips"></div><div id="wheels"></div><div class="sliders"></div>
+</div></section>
+      <section data-s="detail" class="acc"><h2><button type="button" class="fold"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>세부 사항</button><button type="button" class="reset" data-reset="detail">초기화</button></h2><div class="body">
+        <button id="sharpGo" type="button" class="ai"><svg viewBox="0 0 24 24"><path d="M12 5H6.500A1.500 1.500 0 0 0 5 6.500v11A1.500 1.500 0 0 0 6.500 19h11a1.500 1.500 0 0 0 1.500-1.500V12M17.500 3l.9 2.600 2.600.9-2.600.9-.9 2.600-.9-2.600-2.600-.9 2.600-.9zM11 10l.7 1.800 1.800.7-1.800.7L11 15l-.7-1.800-1.800-.7 1.800-.7z"/></svg>AI 선명 효과</button>
+        <progress id="sharpBar" max="1" value="0" aria-label="AI 선명 효과 진행" hidden></progress><p id="sharpInfo" class="hint" role="status"></p><button id="sharpStop" type="button" class="wide" hidden>그만하기</button>
+        <div class="sliders"></div>
+        <div id="aiRow"><label class="check"><input id="aiGo" type="checkbox">노이즈 축소 (AI)</label><div id="aiSlot"></div><progress id="aiBar" max="1" value="0" aria-label="AI 노이즈 제거 진행" hidden></progress><p id="aiInfo" class="hint" role="status"></p><button id="aiStop" type="button" hidden>그만하기</button>
+          <label class="check"><input id="rd" type="checkbox">RAW 세부 정보</label><label class="check"><input id="sr" type="checkbox">슈퍼 해상도</label><p id="srInfo" class="hint"></p></div>
+        <div class="box" id="noise"><h3>수동 노이즈 감소</h3></div>
+</div></section>
+      <section data-s="optics" class="acc"><h2><button type="button" class="fold"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>광학</button><button type="button" class="reset" data-reset="optics">초기화</button></h2><div class="body">
         <label class="check"><input id="ca" type="checkbox">색수차 제거</label>
-        <label class="check"><input id="lens" type="checkbox">렌즈 교정</label>
+        <label class="check"><input id="lens" type="checkbox">렌즈 교정 사용</label>
         <p id="lensInfo" class="hint"></p>
-        <div class="sliders"></div></section>
+        <div class="box" id="fringe"><h3>언저리 제거</h3></div><div class="box" id="lensHand"><h3>수동 렌즈 교정</h3></div>
+        <div class="sliders"></div>
+</div></section>
+      <section data-s="effect" class="acc"><h2><button type="button" class="fold"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>효과</button><button type="button" class="reset" data-reset="effect">초기화</button></h2><div class="body">
+        <div class="sliders"></div>
+</div></section>
+      <section data-s="calib" class="acc"><h2><button type="button" class="fold"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>색 보정<small>원색</small></button><button type="button" class="reset" data-reset="calib">초기화</button></h2><div class="body">
+        <div class="sliders"></div>
+</div></section>
       <button id="resetAll">모든 보정 초기화</button>
       </div>
       <div class="pane" data-p="crop">
@@ -258,6 +283,8 @@
 <script src="redeye.js"></script>
 <script src="person-find.js"></script>
 <script src="person.js"></script>
+<script src="sharpen.js"></script>
+<script src="edit-panel.js"></script>
 <script src="synology-core.js"></script>
 <script src="nas-android.js"></script>
 <script src="folders-android.js"></script>

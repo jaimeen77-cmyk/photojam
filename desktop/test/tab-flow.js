@@ -1,5 +1,5 @@
 // 오른쪽 탭과 적목현상 확인. engine: 빨간 눈동자를 찾아 눈동자만 고치는지 픽셀로 본다. pc, phone: 탭을 옮기고 화면에서 눈을 고친다.
-const assert = require('node:assert/strict'), path = require('node:path');
+const assert = require('node:assert/strict'), path = require('node:path'), fold = require('./fold.js');
 const shot = async (page, k) => process.env.PHOTOJAM_SHOTS && page.screenshot({ path: path.join(process.env.PHOTOJAM_SHOTS, k + '.png') });
 
 // 살색 바탕에 눈 두 개(흰자, 갈색 홍채, 빨간 눈동자, 흰 반사점)와 붉은 입술을 그린다. 페이지 안에서 부른다
@@ -40,7 +40,7 @@ const eyes = page => page.locator('#eyeLayer path').count(), on = (page, t) => p
 async function pc(page) {
   // 탭 하나에 칸 하나. 빈 칸의 탭은 숨는다
   for (const b of await page.locator('#tabs button').all()) { const t = await b.getAttribute('data-t'), some = await page.evaluate(t => document.querySelector(`.pane[data-p=${t}]`).childElementCount > 0, t); assert.equal(await b.isVisible(), some, t); if (!some) continue; await b.click(); assert.deepEqual(await page.$$eval('.pane', l => l.filter(p => p.offsetHeight).map(p => p.dataset.p)), [t]); }
-  await page.click('#tabs [data-t=edit]'); for (const s of ['light', 'curve', 'color', 'mix', 'grade', 'calib', 'effect', 'detail', 'optics']) assert.ok(await page.isVisible(`[data-s=${s}]`), s); await page.click('#secs [data-sec=detail]'); assert.ok(await page.evaluate(() => { const a = document.querySelector('[data-s=detail]').getBoundingClientRect(), b = document.getElementById('secs').getBoundingClientRect(); return a.top >= b.bottom - 4 && a.top < b.bottom + 60; }), '항목 단추를 누르면 그 자리로 간다'); await page.click('#secs [data-sec=light]'); assert.ok(await page.evaluate(() => { const t = document.getElementById('tabs'); return t.scrollWidth <= t.clientWidth; }), '탭이 넘치지 않는다'); await shot(page, '50-보정 탭');
+  await page.click('#tabs [data-t=edit]'); assert.ok(await page.evaluate(() => { const t = document.getElementById('tabs'); return t.scrollWidth <= t.clientWidth; }), '탭이 넘치지 않는다'); await shot(page, '50-보정 탭');
   const [a, b] = await open(page); await page.click('#tabs [data-t=redeye]'); await page.mouse.click(...a); assert.equal(await eyes(page), 1); assert.ok(await page.isVisible('#eyeSize'));
   await page.mouse.move(...b); await page.mouse.down(); await page.mouse.move(b[0] + 45, b[1] + 20, { steps: 4 }); await page.mouse.up(); assert.equal(await eyes(page), 2, '끌어서 찾기'); await shot(page, '51-적목현상');
   await page.mouse.click(...a); assert.equal(await eyes(page), 2, '고친 눈을 누르면 고르기만 한다'); await page.fill('#eyeDark', '90'); assert.equal(await page.textContent('#eyeDarkN'), '90'); await page.mouse.click(...b); assert.equal(await page.textContent('#eyeDarkN'), '50', '눈마다 따로 조절한다');
@@ -50,7 +50,7 @@ async function pc(page) {
 }
 
 async function phone(page) {
-  await page.tap('#tabs [data-t=edit]'); await page.tap('#secs [data-sec=light]'); await shot(page, '52-휴대폰 보정 탭'); assert.equal(await page.isVisible('[data-s=color]'), false, '고른 항목만 보인다'); await page.tap('#secs [data-sec=color]'); assert.ok(await page.isVisible('#temp')); await page.tap('#secs [data-sec=light]');
+  await fold.only(page, 'curve'); await shot(page, '52-휴대폰 보정 탭'); assert.equal(await page.isVisible('#temp'), false, '편 항목만 보인다'); await fold.only(page, 'basic'); assert.ok(await page.isVisible('#temp'));
   for (const b of await page.$$eval('#tabs button:not([hidden])', l => l.map(b => { const r = b.getBoundingClientRect(); return [b.dataset.t, r.width, r.height, r.right]; }))) assert.ok(b[1] >= 38 && b[2] >= 48 && b[3] <= 361, '탭 크기 ' + b);
   const [a, b] = await open(page); await page.tap('#tabs [data-t=redeye]'); await page.waitForTimeout(200); await page.touchscreen.tap(...a); await page.touchscreen.tap(...b); assert.equal(await eyes(page), 2); await shot(page, '53-휴대폰 적목현상'); await page.tap('#eyeClear'); assert.equal(await eyes(page), 0);
 }
