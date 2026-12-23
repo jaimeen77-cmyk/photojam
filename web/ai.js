@@ -11,8 +11,9 @@ function send(name,inputs,signal){
   if(!worker){ worker=new Worker('ai-worker.js',{type:'module'});
     worker.onmessage=({data:d})=>{ if(now?.id!==d.id) return; const n=now; now=null; if(d.error) n.no(new Error(d.error)); else{ photoAI.on=d.on; n.ok(d.out); } };
     worker.onerror=e=>stop(new Error(e.message||'ai-worker')); }
-  return new Promise((ok,no)=>{ now={id:++id,ok,no}; worker.postMessage({id,name,inputs},Object.values(inputs).map(i=>i.data.buffer)); })
-    .finally(()=>{ clearTimeout(idle); idle=setTimeout(()=>stop(),60e3); }); // 1분 동안 안 쓰면 모델이 쓰던 메모리를 비운다
+  let me; const cut=()=>{ if(now===me) stop(aborted()); }; signal?.addEventListener('abort',cut); // 취소하면 돌고 있는 조각이 끝나기를 기다리지 않는다
+  return new Promise((ok,no)=>{ me=now={id:++id,ok,no}; worker.postMessage({id,name,inputs},Object.values(inputs).map(i=>i.data.buffer)); })
+    .finally(()=>{ signal?.removeEventListener('abort',cut); clearTimeout(idle); idle=setTimeout(()=>stop(),60e3); }); // 1분 동안 안 쓰면 모델이 쓰던 메모리를 비운다
 }
 self.photoAI={
   on:'', // 마지막으로 돌린 곳: webgpu 또는 wasm

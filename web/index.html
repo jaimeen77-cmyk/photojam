@@ -39,6 +39,11 @@
     <div id="tree"></div>
     </div>
   </section>
+  <section id="applied" aria-labelledby="appliedTitle">
+    <h2><span id="appliedTitle">적용한 보정</span> <span id="appliedCount"></span><button id="appliedClose" type="button" aria-label="적용한 보정 닫기">닫기</button></h2>
+    <p id="appliedNone" class="hint">보정하면 여기에 하나씩 쌓여요. ×를 누르면 그 보정만 지워져요.</p>
+    <ul id="appliedList" tabindex="-1"></ul>
+  </section>
   <section id="gridView" aria-label="사진 목록">
     <div id="gridBar"><div><h2 id="gridTitle"></h2><p id="gridInfo" role="status"></p></div>
       <select id="gridSort" aria-label="정렬"><option value="new">최신순</option><option value="old">오래된순</option><option value="name">이름순</option><option value="star">별점순</option></select>
@@ -68,9 +73,11 @@
     <div id="cropBox" hidden><i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i></div>
     <svg id="guides" hidden></svg>
     <svg id="eyeLayer" hidden></svg>
+    <svg id="spotLayer" hidden></svg>
     <svg id="faceLayer" hidden></svg>
     <p id="msg" role="status">사진을 준비하고 있어요</p>
     <div id="tools">
+      <button id="appliedBtn" aria-expanded="false" aria-controls="applied">적용한 보정 <span id="appliedMark"></span></button>
       <button id="before" title="누르는 동안 원본 보기 (\)">원본 비교</button>
       <button id="zoom" title="맞춤과 100% 전환">100%</button>
       <button id="cropOk" class="main">자르기 완료</button>
@@ -330,6 +337,7 @@
 <script src="xmp.js"></script>
 <script src="curve.js"></script>
 <script src="presets.js"></script>
+<script src="applied.js"></script>
 <script src="app.js"></script>
 <script src="update.js"></script>
 </body>

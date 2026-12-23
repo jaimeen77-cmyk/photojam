@@ -67,6 +67,9 @@ self.PhotoPerson = ({E,get,zero,place,loaded,shot,say,paint,commit,changed}) => 
   show();
   return {
     lay,
+    // 적용한 보정 목록에 보일 줄 [이름, 표시, 값]과, 그 줄만 없애기
+    rows:P=>[...LIST.filter(([k])=>P.person?.v?.[k]).map(([k,t])=>[k,t,P.person.v[k]]),...(P.person?.body===0?[['body','몸 피부 빼기']]:[]),...(P.person?.fix?[['fix','얼굴 위치 맞추기']]:[])],
+    drop(k){ set(k==='body'?{body:1}:k==='fix'?{fix:null}:{v:{...get().person?.v,[k]:0}}); },
     // 사진을 연 뒤에 한 번. k: 사진마다 다른 이름
     open(k){ key=k+'|'+E.w+'x'+E.h; found=job=null; failed=fitting=false; laid=''; drag=null; const r=kept.get(key); if(r){ kept.delete(key); kept.set(key,r); use(r); } show(); },
     show(v){ on=v; if(v&&loaded()&&!found&&!failed) find(); lay(); },
