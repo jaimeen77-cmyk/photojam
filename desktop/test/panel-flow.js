@@ -34,7 +34,7 @@ async function engine(page) {
 }
 
 async function pc(page) {
-  await page.click('#tabs [data-t=edit]'); assert.deepEqual(await page.$$eval('.acc', l => l.map(s => s.dataset.s)), SECS); assert.equal(await page.locator('.acc .body:visible').count(), 0, '처음에는 모두 닫혀 있다'); await shot(page, '60-닫힌 항목');
+  await page.click('#tabs [data-t=edit]'); assert.deepEqual(await page.$$eval('[data-p=edit] .acc', l => l.map(s => s.dataset.s)), SECS); assert.equal(await page.locator('.acc .body:visible').count(), 0, '처음에는 모두 닫혀 있다'); await shot(page, '60-닫힌 항목');
   // 누르는 곳은 왼쪽에 폴더창이 있어 사진이 작아져도 사진 안에 든다
   const b = await page.locator('#stage').boundingBox(), on = (u, v) => [b.x + b.width * u, b.y + b.height * v], drag = async (p, dx, dy) => { await page.mouse.move(...p); await page.mouse.down(); await page.mouse.move(p[0] + dx, p[1] + dy, { steps: 5 }); await page.mouse.up(); };
   for (const s of SECS) { await fold.only(page, s); assert.deepEqual(await page.$$eval('.acc .body', l => l.filter(e => e.offsetHeight).map(e => e.closest('.acc').dataset.s)), [s]); await shot(page, '61-' + s); }
