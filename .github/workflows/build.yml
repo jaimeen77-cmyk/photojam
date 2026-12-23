@@ -102,6 +102,13 @@ jobs:
           $p = Start-Process $setup.FullName -ArgumentList '/S' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "설치 실패: $($p.ExitCode)" }
           "PHOTOJAM_EXE=$env:LOCALAPPDATA\Programs\photojam-desktop\photojam.exe" >> $env:GITHUB_ENV
+          # 작업 관리자에 나오는 이름: 설치 파일, 앱, 제거 프로그램
+          $exes = @($setup) + @(Get-ChildItem "$env:LOCALAPPDATA\Programs\photojam-desktop\*.exe")
+          if ($exes.Count -ne 3) { throw "실행 파일이 3개여야 해요: $($exes.Name)" }
+          foreach ($e in $exes) {
+            $name = $e.VersionInfo.FileDescription.Trim(); "$($e.Name): $name"
+            if ($name -cne 'photojam') { throw "$($e.Name)의 이름이 photojam이 아니에요: $name" }
+          }
       - name: 열기와 저장 확인
         run: npm test
         working-directory: desktop

@@ -3,7 +3,7 @@
   "productName": "포토잼",
   "version": "0.6.7",
   "private": true,
-  "description": "라이트룸 같은 사진 보정 앱",
+  "description": "photojam",
   "author": "photojam",
   "main": "main.js",
   "scripts": {
@@ -18,6 +18,7 @@
       "ko",
       "en-US"
     ],
+    "afterSign": "./after-sign.js",
     "files": [
       "main.js",
       "preload.js",
@@ -48,7 +49,8 @@
   "devDependencies": {
     "electron": "45.8.2",
     "electron-builder": "26.18.0",
-    "playwright-core": "1.66.1"
+    "playwright-core": "1.66.1",
+    "resedit": "1.7.2"
   },
   "dependencies": {
     "electron-updater": "6.8.11"
