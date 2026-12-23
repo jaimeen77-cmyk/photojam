@@ -5,6 +5,8 @@ const tile = (page, p) => page.locator(`#grid button[title^="${p}"]`), node = (p
 const opened = (page, n) => page.waitForFunction(n => document.getElementById('fileName').textContent === n && !document.body.matches('.wait,.gridOn'), n, { timeout: 60000 });
 const narrow = page => page.evaluate(() => matchMedia('(max-width:699px)').matches);
 const drawer = async page => page.click(await page.isVisible('#treeBtn') ? '#treeBtn' : '#rail [data-r=folder]'); // 좁은 화면의 폴더창
+// 폴더창 바깥을 눌러 닫는다. 느린 기계에서는 폴더창이 아직 밀려 나오는 중이라 바깥이 그 자리에 없을 수 있으므로 다 열린 뒤에 누른다
+const outside = async (page, x) => { await page.evaluate(() => Promise.all(document.getElementById('lib').getAnimations().map(a => a.finished))); await page.mouse.click(x, 400); await page.waitForSelector('#lib', { state: 'hidden', timeout: 5000 }); };
 const edit = async (page, t) => { await t.click(); await page.click('#infoOpen'); }; // 고른 뒤 보정하기
 const folder = async (page, n) => { if (await narrow(page)) await drawer(page); await node(page, n).click(); await text(page, 'gridTitle', n); };
 const toGrid = async page => { await page.click('#libBtn'); await page.waitForSelector('#grid', { state: 'visible' }); };
@@ -22,7 +24,7 @@ async function nasLibrary(page, s, shot, kept) {
   assert.ok(await page.locator('#grid button').count() < 80, '보이는 칸만 만든다');
   // 하위 폴더를 고르면 그 아래 사진까지 모두 보인다
   await folder(page, '여행 2026'); await text(page, 'gridInfo', count('/photo/여행 2026') + '장'); await folder(page, '첫째 날'); await text(page, 'gridInfo', '2장'); await tile(page, deep + '/노을.jpg').waitFor();
-  if (await narrow(page)) { await drawer(page); await page.waitForTimeout(250); await shot('21-폴더'); await page.mouse.click(350, 400); assert.ok(!await page.isVisible('#lib')); }
+  if (await narrow(page)) { await drawer(page); await page.waitForTimeout(250); await shot('21-폴더'); await outside(page, 350); }
   // 골라서 보정하고 저장. 저장 폴더를 정해 두었으면 그대로 쓰고, 원본이 있는 폴더도 고를 수 있다
   await edit(page, tile(page, deep + '/노을.jpg')); await opened(page, '노을.jpg'); await exp(page, '1'); await page.waitForTimeout(1200); await shot('22-보정');
   await page.click('#save'); assert.equal(await page.inputValue('#target'), 'nas'); await page.selectOption('#target', 'src'); await page.waitForFunction(d => document.getElementById('dir').textContent === d, deep); await page.click('#saveGo'); await text(page, 'saveInfo', '저장했어요'); await shot('23-저장'); await page.click('#saveCancel');
@@ -61,7 +63,7 @@ async function pcLibrary(page, app, tmp) {
   const n = 2 + (process.env.PHOTOJAM_RAWS ? fs.readdirSync(process.env.PHOTOJAM_RAWS).length : 0);
   await app.evaluate(({ dialog }, d) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [d] }); }, root);
   if (await page.isVisible('#grid')) await page.click('#libBtn'); // 보정 화면에서
-  await page.setViewportSize({ width: 900, height: 700 }); assert.ok(!await page.isVisible('#lib')); await page.click('#treeBtn'); assert.ok(await page.isVisible('#addPc'), '좁은 창에서도 폴더창을 열 수 있다'); await page.waitForTimeout(250); await page.mouse.click(880, 400); assert.ok(!await page.isVisible('#lib')); await page.setViewportSize({ width: 1400, height: 900 });
+  await page.setViewportSize({ width: 900, height: 700 }); assert.ok(!await page.isVisible('#lib')); await page.click('#treeBtn'); assert.ok(await page.isVisible('#addPc'), '좁은 창에서도 폴더창을 열 수 있다'); await outside(page, 880); await page.setViewportSize({ width: 1400, height: 900 });
   await page.click('#addPc'); await text(page, 'gridInfo', n + '장'); await page.waitForFunction(n => document.querySelectorAll('#grid img').length === n, n, { timeout: 60000 }); await shot('30-PC 목록');
   await folder(page, '2026'); await text(page, 'gridInfo', n - 1 + '장'); await edit(page, tile(page, u(sub) + '/눈.jpg')); await opened(page, '눈.jpg'); await exp(page, '-1');
   await page.click('#save'); await page.selectOption('#target', 'src'); await page.waitForFunction(d => document.getElementById('dir').textContent === d, u(sub)); await page.click('#saveGo'); await text(page, 'saveInfo', '저장했어요'); await page.click('#saveCancel');
