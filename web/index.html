@@ -40,6 +40,7 @@
     <canvas id="view"></canvas>
     <img id="peek" alt="" hidden>
     <div id="cropBox" hidden><i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i></div>
+    <svg id="guides" hidden></svg>
     <p id="msg" role="status">사진을 준비하고 있어요</p>
     <div id="tools">
       <button id="before" title="누르는 동안 원본 보기 (\)">원본 비교</button>
@@ -51,16 +52,24 @@
   </div>
   <aside>
     <nav id="tabs">
-      <button data-t="preset">프리셋</button><button data-t="light">빛</button><button data-t="color">색</button><button data-t="effect">효과</button><button data-t="crop">자르기</button>
+      <button data-t="preset">프리셋</button><button data-t="light">빛</button><button data-t="color">색</button><button data-t="effect">효과</button><button data-t="detail">세부정보</button><button data-t="optics">광학</button><button data-t="crop">자르기</button>
     </nav>
     <div id="panel">
       <canvas id="hist" width="512" height="120" role="img" aria-label="히스토그램"></canvas>
       <section data-s="preset"><h2>프리셋</h2><div id="presets"></div></section>
-      <section data-s="light"><h2>빛 <button data-reset="light">초기화</button></h2><div class="sliders"></div></section>
-      <section data-s="color"><h2>색 <button data-reset="color">초기화</button></h2><div class="sliders"></div></section>
+      <section data-s="light"><h2>빛 <button id="auto" class="auto" title="사진에 맞게 빛과 색을 자동으로 보정">자동</button><button data-reset="light">초기화</button></h2><div class="sliders"></div></section>
+      <section data-s="color"><h2>색 <button id="autoWB" class="auto" title="색온도와 색조를 자동으로 맞춤">자동 색온도</button><button data-reset="color">초기화</button></h2><div class="sliders"></div></section>
       <section data-s="effect"><h2>효과 <button data-reset="effect">초기화</button></h2><div class="sliders"></div></section>
+      <section data-s="detail"><h2>세부정보 <button data-reset="detail">초기화</button></h2><div class="sliders"></div></section>
+      <section data-s="optics"><h2>광학 <button data-reset="optics">초기화</button></h2>
+        <label class="check"><input id="ca" type="checkbox">색수차 제거</label>
+        <label class="check"><input id="lens" type="checkbox">렌즈 교정</label>
+        <p id="lensInfo" class="hint"></p>
+        <div class="sliders"></div></section>
       <section data-s="crop"><h2>자르기 <button data-reset="crop">초기화</button></h2>
         <div id="ratios"></div>
+        <h3>수평 맞추기</h3>
+        <div id="upright"><button data-m="off">끄기</button><button data-m="auto">자동</button><button data-m="level">수평</button><button data-m="vertical">수직</button><button data-m="full">전체</button><button data-m="guide">안내선</button></div>
         <div class="sliders"></div>
         <div class="row"><button id="rotL">왼쪽 회전</button><button id="rotR">오른쪽 회전</button><button id="flip">좌우 반전</button></div>
         <button id="cropDone" class="main wide">자르기 완료</button>
@@ -138,6 +147,8 @@
   </form>
 </dialog>
 <script src="engine.js"></script>
+<script src="auto.js"></script>
+<script src="upright.js"></script>
 <script src="synology-core.js"></script>
 <script src="nas-android.js"></script>
 <script src="folders-android.js"></script>
