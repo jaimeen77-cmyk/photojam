@@ -1,5 +1,6 @@
 package kr.photojam.app;
 
+import android.content.Intent;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.Base64;
@@ -159,6 +160,14 @@ public class NasPlugin extends Plugin {
                 .build()
         );
         return g.generateKey();
+    }
+
+    /** 공유 링크를 카카오톡이나 메시지 같은 다른 앱으로 보낸다. */
+    @PluginMethod
+    public void share(PluginCall call) {
+        Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, call.getString("text", ""));
+        getActivity().startActivity(Intent.createChooser(send, null));
+        call.resolve();
     }
 
     @PluginMethod

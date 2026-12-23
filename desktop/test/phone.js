@@ -8,7 +8,7 @@ const ROOT = path.join(__dirname, '../..'), WWW = path.join(ROOT, 'www');
 (async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'photojam-')), cache = path.join(tmp, 'cache'), classes = path.join(tmp, 'classes'); fs.mkdirSync(cache);
   execFileSync('javac', ['-encoding', 'UTF-8', '-d', classes, path.join(ROOT, 'android/app/src/main/java/kr/photojam/app/NasHttp.java'), path.join(__dirname, 'NasHost.java')], { stdio: 'pipe' });
-  const java = spawn('java', ['-cp', classes, 'kr.photojam.app.NasHost', cache], { stdio: ['pipe', 'pipe', 'inherit'] }), wait = new Map(); let n = 0;
+  const java = spawn('java', ['-cp', classes, 'kr.photojam.app.NasHost', cache], { stdio: ['pipe', 'pipe', 'inherit'] }), wait = new Map(), sent = []; let n = 0;
   readline.createInterface({ input: java.stdout }).on('line', l => { const f = l.split('\t'); wait.get(f[0])?.(f.slice(1)); });
   const b64 = (s, enc = 'latin1') => s == null ? '-' : Buffer.from(s, enc).toString('base64');
   const calls = {
@@ -20,6 +20,7 @@ const ROOT = path.join(__dirname, '../..'), WWW = path.join(ROOT, 'www');
     },
     stage(o) { const f = o.file || 'put' + ++n; fs.appendFileSync(path.join(cache, f), Buffer.from(o.data, 'base64')); return { file: f }; },
     discard(o) { fs.rmSync(path.join(cache, o.file), { force: true }); return {}; },
+    share(o) { sent.push(o.text); return {}; },
     seal: o => ({ sealed: Buffer.from(o.text).reverse().toString('hex') }), unseal: o => ({ text: Buffer.from(o.sealed, 'hex').reverse().toString() }),
   };
   const web = http.createServer((q, r) => { const p = decodeURIComponent(new URL(q.url, 'http://x').pathname), f = p.startsWith('/cache/') ? path.join(cache, path.basename(p)) : path.join(WWW, p === '/' ? 'index.html' : p);
@@ -35,6 +36,7 @@ const ROOT = path.join(__dirname, '../..'), WWW = path.join(ROOT, 'www');
     await page.goto(`http://127.0.0.1:${web.address().port}/`); await page.waitForFunction(() => document.getElementById('fileName').textContent && !document.getElementById('msg').textContent, null, { timeout: 60000 });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= 360 && document.getElementById('save').getBoundingClientRect().right <= 360), '위쪽 단추가 화면을 넘지 않는다');
     await nasFlow(page, tmp, { stored: async () => { const text = await page.evaluate(() => localStorage.getItem('photojam-nas')); return { text, must: true, secret: JSON.parse(text).secret }; } });
+    assert.ok(/\/sharing\//.test(sent[0]), '링크를 다른 앱으로 보낸다');
     assert.deepEqual(fs.readdirSync(cache), [], '임시 파일이 남지 않는다');
     console.log('휴대폰 화면 확인 완료');
   } finally { await browser.close(); java.kill(); web.close(); web.closeAllConnections(); }

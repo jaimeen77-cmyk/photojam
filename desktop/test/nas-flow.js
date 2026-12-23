@@ -35,6 +35,7 @@ async function nasFlow(page, tmp, { host = '127.0.0.1', stored }) {
       s.dirs.delete('/photo/보정'); await page.click('#save'); await page.click('#dirPick'); await at('모든 폴더'); await page.waitForSelector('#nasGrid .f[title=photo]'); s.dirs.add('/photo/보정'); await page.click('#nasMain .nasClose'); await page.click('#saveCancel'); // 기억한 폴더가 지워졌으면 맨 위에서
     }
     await tidy(page, s, shot);
+    await links(page, s, shot);
     await page.click('#nasBtn'); await page.click('#nasOut'); await page.waitForSelector('#nasAddr'); assert.equal(s.sid, ''); await page.click('#nasLogin .nasClose');
     await page.click('#save'); assert.equal(await page.inputValue('#target'), 'pc'); await page.click('#saveCancel');
     console.log('시놀로지 확인 완료:', want, secret ? '(로그인 저장됨)' : '(로그인 저장 안 함)');
@@ -67,5 +68,16 @@ async function tidy(page, s, shot) {
   // 모든 폴더에서도 같다
   await page.click('#nasTabs [data-space=files]'); await page.click('#nasGrid .f[title=photo]'); await page.click('#nasGrid .f[title=보정]'); await tile('IMG_0001.jpg').waitFor(); await page.click('#nasSel'); await tile('IMG_0001.jpg').click(); await page.click('#nasRename'); await page.fill('#askName', 'IMG_0003'); await page.click('#askGo'); await note('같은 이름이 이미 있어요');
   await page.click('#nasRename'); await page.fill('#askName', '산'); await page.press('#askName', 'Enter'); await tile('산.jpg').waitFor(); assert.ok(s.files.has(to + '산.jpg')); await page.click('#nasMain .nasClose');
+}
+// 사진 여러 장과 폴더를 공유하고, 목록에서 끊는다
+async function links(page, s, shot) {
+  const tile = n => page.locator(`#nasGrid [title^="${n}"]`), title = t => page.waitForFunction(t => document.getElementById('linkTitle').textContent === t, t), rows = n => page.waitForFunction(n => document.querySelectorAll('#linkList li').length === n, n);
+  await page.click('#nasBtn'); await page.click('#nasTabs [data-space=team]'); await tile('여행 2026').waitFor(); await page.click('#nasSel'); await tile('여행 2026').click(); assert.ok(await page.isDisabled('#nasDelete'), '폴더는 지울 수 없다'); await page.waitForTimeout(200); await shot('13-폴더 선택'); await page.click('#nasSel');
+  await tile('여행 2026').click(); await tile('IMG_0005.jpg').waitFor(); await page.click('#nasSel'); await tile('IMG_0005.jpg').click(); await tile('IMG_0006.jpg').click(); await page.click('#nasShare'); assert.equal(await page.inputValue('#linkDays'), '7'); await page.fill('#linkPw', 'pw 1'); await shot('14-공유'); await page.click('#linkGo');
+  await title('공유 링크를 만들었어요'); await rows(1); await shot('15-링크'); assert.equal(s.albums.size, 2); const a = [...s.albums.values()].pop(); assert.equal(a.items.length, 2); assert.equal(a.password, 'pw 1'); assert.equal(a.role, 'download'); assert.ok(a.until > Date.now() / 1000 + 6 * 86400);
+  await page.click('#linkList button:first-child'); await page.waitForFunction(() => document.querySelector('#linkList button').textContent === '복사했어요'); if (await page.locator('#linkList button').count() === 3 && !await page.evaluate(() => /; wv\)/.test(navigator.userAgent))) await page.click('#linkList button:nth-child(2)'); await page.click('#linkClose');
+  await page.click('#nasTabs [data-space=files]'); await tile('photo').click(); await tile('보정').waitFor(); await page.click('#nasSel'); await tile('보정').click(); await page.click('#nasShare'); await page.selectOption('#linkDays', '0'); await page.click('#linkGo'); await title('공유 링크를 만들었어요'); assert.deepEqual([...s.links.values()].map(l => [l.path, l.until]), [['/photo/보정', '0']]); await page.click('#linkClose');
+  await page.click('#nasShares'); await rows(3); await shot('16-공유 목록'); for (const n of [2, 1]) { await page.locator('#linkList li').last().locator('.danger').click(); await page.click('#askGo'); await rows(n); } assert.equal(s.links.size, 0);
+  await page.locator('#linkList li').first().locator('.danger').click(); await page.click('#askNo'); await page.waitForTimeout(100); await rows(1); await page.click('#linkClose'); await page.click('#nasMain .nasClose');
 }
 module.exports = { nasFlow };
