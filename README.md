@@ -66,7 +66,7 @@ GitHub에 올리면 `.github/workflows/build.yml`이 두 앱을 만들고 확인
 ## 새 버전 내기
 
 1. `desktop/package.json`과 `desktop/package-lock.json`의 버전을 올립니다. 안드로이드 앱도 이 버전을 씁니다. (`cd desktop && npm version 0.4.0 --no-git-tag-version`)
-2. 기본 브랜치에 합칩니다. `build.yml`이 두 앱을 만들고 업데이트까지 시험한 뒤, 아직 공개하지 않은 버전이면 [photojam-releases](https://github.com/jaimeen77-cmyk/photojam-releases/releases)에 올립니다.
+2. 기본 브랜치에 합칩니다. `build.yml`이 두 앱을 만들고 업데이트까지 시험한 뒤, 아직 공개하지 않은 버전이면 [photojam-release](https://github.com/jaimeen77-cmyk/photojam-release/releases)에 올립니다.
 
 앱은 켜질 때 이 공개 저장소를 확인합니다. 윈도우 앱은 새 버전을 미리 받아 두고 앱을 닫을 때 설치하며, 안드로이드 앱은 새 버전을 알려 주고 누르면 받아서 설치 화면을 엽니다. 업데이트 기능은 0.3.0부터 있습니다.
 
@@ -74,7 +74,7 @@ GitHub에 올리면 `.github/workflows/build.yml`이 두 앱을 만들고 확인
 
 | 이름 | 내용 |
 | --- | --- |
-| `RELEASE_TOKEN` | `photojam-releases`에만 Contents 읽기와 쓰기 권한이 있는 fine-grained 토큰 |
+| `RELEASE_TOKEN` | `photojam-release`에만 Contents 읽기와 쓰기 권한이 있는 fine-grained 토큰 |
 | `ANDROID_SIGNING` | 안드로이드 서명 키. `keystore`, `alias`, `password` 파일을 묶은 것 (`tar cz keystore alias password \| base64 -w0`) |
 
 ## 시놀로지 연결

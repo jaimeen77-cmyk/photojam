@@ -41,7 +41,7 @@
     "publish": {
       "provider": "github",
       "owner": "jaimeen77-cmyk",
-      "repo": "photojam-releases"
+      "repo": "photojam-release"
     }
   },
   "devDependencies": {

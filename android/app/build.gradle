@@ -3,7 +3,7 @@ apply plugin: 'com.android.application'
 // 윈도우 앱과 같은 버전을 쓴다. 0.3.0의 versionCode는 300이다.
 def appVersion = project.findProperty('appVersion') ?: new groovy.json.JsonSlurper().parse(rootProject.file('../desktop/package.json')).version
 def versionParts = appVersion.tokenize('.')*.toInteger()
-def releases = 'https://github.com/jaimeen77-cmyk/photojam-releases/releases'
+def releases = 'https://github.com/jaimeen77-cmyk/photojam-release/releases'
 
 android {
     namespace = "kr.photojam.app"

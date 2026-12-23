@@ -15,7 +15,7 @@ const ps = c => execFileSync('powershell', ['-NoProfile', '-Command', c], { enco
   await new Promise(ok => server.listen(0, '127.0.0.1', ok));
   // 설치된 앱이 공개 저장소 대신 이 서버를 보게 한다
   const feed = path.join(path.dirname(exe), 'resources', 'app-update.yml');
-  assert.match(fs.readFileSync(feed, 'utf8'), /repo: photojam-releases/, '설치 파일에 업데이트 주소가 들어 있어야 한다');
+  assert.match(fs.readFileSync(feed, 'utf8'), /repo: photojam-release/, '설치 파일에 업데이트 주소가 들어 있어야 한다');
   fs.writeFileSync(feed, `provider: generic\nurl: http://127.0.0.1:${server.address().port}\nupdaterCacheDirName: photojam-desktop-updater\n`);
   try {
     const app = await _electron.launch({ executablePath: exe, args: ['--user-data-dir=' + fs.mkdtempSync(path.join(os.tmpdir(), 'photojam-'))] });
