@@ -44,10 +44,10 @@ void main(){
     gr=length(vec2(e-f,g-k));
     // 밝기 노이즈: 밝기가 비슷한 이웃끼리만 섞는다. 줄여 볼 때는 이미 섞여 있으므로 그만큼 약하게 한다
     if(vNl>0.){
-      float sr=vNl*(.17-.12*uNd)/px, R=1.5+3.5*vNl, sum=0., ws=0.; sr=.5/(sr*sr);
-      for(int i=0;i<28;i++){ vec2 o=disc(i,28.); float l=lum(o*R*d,lod), t=l-ref, w=exp(-t*t*sr-dot(o,o)); sum+=l*w; ws+=w; }
-      float t=L-ref, w=.35*exp(-t*t*sr); sum+=L*w; ws+=w;
-      L1=mix(L,(sum+ref*.02)/(ws+.02),min(1.,vNl*3.)); b=mix(b,ref,min(1.,vNl*2.)*.5);
+      float sn=vNl*(.15-.1*uNd)/px, sr=.5/(sn*sn*4.), R=1.5+3.*vNl, sum=ref*.3, sq=ref*ref*.3, ws=.3;
+      for(int i=0;i<28;i++){ vec2 o=disc(i,28.); float l=lum(o*R*d,lod), t=l-ref, w=exp(-t*t*sr-dot(o,o)*1.2); sum+=l*w; sq+=l*l*w; ws+=w; }
+      float m=sum/ws, v=max(sq/ws-m*m-sn*sn,0.); // 노이즈보다 크게 변하는 곳은 무늬로 보고 남긴다
+      L1=mix(L,m+(L-m)*v/(v+sn*sn),min(1.,vNl*4.)); b=mix(b,ref,min(1.,vNl*2.)*.5);
     }
     // 색 노이즈: 색만 넓게 섞고 밝기의 경계는 넘지 않는다
     vec3 ch=c-L;
