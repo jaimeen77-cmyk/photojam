@@ -42,10 +42,15 @@ vec3 effects(vec3 c, vec2 fuv, vec2 frame){
     float n=clouds(p*vec2(3.,7.)+3.), k=t==0?mix(.55,1.,n)*d:t==1?smoothstep(.32,.72,clouds(p*vec2(1.6,11.)+7.))*mix(.25,1.,smoothstep(.0,.75,fuv.y))*mix(.5,1.,d):t==2?mix(.35,.6,d):d*.85;
     vec3 fog=(t==3?vec3(.93,.86,.76):vec3(.9,.93,.96))*mix(.35,1.04,f_atb); fog=mix(fog,fog*(.4+h.g),.35); c=mix(c,fog,min(k*f_atm,1.)*.92); }
   if(f_sra>0.){ vec2 d=p-uSun.xy; float r=length(d), a=atan(d.y,d.x), m=mix(5.,26.,f_srn);
-    float w=noise(vec2(a*m+50.,3.))*.6+noise(vec2(a*m*2.3+90.,9.))*.4; w=smoothstep(.3,.8,w); w=mix(w,.5,smoothstep(.12,.0,r));
+    float w=noise(vec2(a*m+50.,3.))*.6+noise(vec2(a*m*2.3+90.,9.))*.4; w=smoothstep(.25,.9,w); w=mix(w,.5,smoothstep(.12,.0,r));
     float seam=smoothstep(0.,.25,3.14159-abs(a)); w=mix(.5,w,seam); // 각도가 이어지는 곳의 틈을 숨긴다
-    float see=mix(soft(fuv,2).r,1.,f_srk*.8), len=mix(.12,1.1,f_srl), ray=w*see*exp(-r/len*1.6)*1.25, s=mix(.004,.07,f_srs), disc=exp(-r*r/(s*s))*1.3+exp(-r/(s*3.5))*.55; 
-    vec3 col=warm(f_srw)*vec3(1.,.95,.86); c=screen(c,col*(ray+disc*mix(.35,1.,uSun.z))*f_sra); }
+    // near: 해에 가까울수록 1. 양과 길이가 클수록 멀리 미친다. see: 가려지지 않고 빛이 닿는 정도. air: 공기에 퍼진 빛은 가려진 곳에도 거의 닿는다
+    float see=mix(soft(fuv,2).r,1.,f_srk*.8), air=mix(see,1.,.7+.3*f_srk), R=mix(.25,.66,f_srl)*mix(.75,1.1,f_sra), near=exp(-pow(r/R,2.5)), power=1.-exp(-3.*f_sra);
+    float ray=w*see*exp(-r/mix(.12,1.1,f_srl)*1.6), lit=clamp((exp(-pow(r/(R*1.35),2.5))+ray*.5)*mix(see,1.,.4+.5*f_srk),0.,1.), dark=(1.-lit)*f_sra;
+    c=clamp(c,0.,1.); c*=1.-.1*dark; c-=c*(1.-c)*dark*.95; // 빛이 안 닿는 곳은 전체를 조금, 중간 밝기를 많이 낮춘다
+    vec3 col=warm(f_srw)*vec3(1.,.95,.86); float haze=1.-(1.-near*mix(.78,1.,w)*air*power)*(1.-ray*power*.45); // 주변은 햇빛의 색으로 차오른다
+    c=mix(c,max(c,min(mix(col,vec3(1),.35)*.9,1.)),haze);
+    float s=mix(.004,.07,f_srs), disc=exp(-r*r/(s*s))*1.3+exp(-r/(s*3.5))*.55; c=screen(c,col*disc*mix(.35,1.,uSun.z)*f_sra); }
   if(f_ml>0.) for(int i=0;i<uStarN;i++){ vec4 q=uStar[i]; vec2 d=p-q.xy; float r=length(d), R=mix(.03,.34,f_mls)*q.z; if(r>R) continue;
     float n=max(floor(f_mln*100.+.5),2.), st=6.2831853/n, a=mod(atan(d.y,d.x)+f_mlr*3.14159265+st*.5,st)-st*.5, w=R*mix(.006,.035,f_mlf), al=r*cos(a), pe=r*sin(a), e=1.-r/R;
     float I=exp(-pe*pe/(w*w*(.25+e)))*exp(-al/R*3.6)*e*1.3+exp(-r*r/(R*R*.006))*1.1+exp(-r/R*7.)*.22*e; c=screen(c,warm(f_mlw)*I*f_ml*q.w); }
