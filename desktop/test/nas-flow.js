@@ -37,7 +37,7 @@ async function nasFlow(page, tmp, { host = '127.0.0.1', stored, library }) {
     await tidy(page, s, shot);
     await links(page, s, shot);
     await nasLibrary(page, s, shot, !!secret);
-    await library(); // 이 기기의 폴더. 시놀로지에 연결된 채로 두 곳을 오간다
+    await library(s); // 이 기기의 폴더. 시놀로지에 연결된 채로 두 곳을 오간다
     await page.click('#nasBtn'); await page.click('#nasOut'); await page.waitForSelector('#nasAddr'); assert.equal(s.sid, ''); await page.click('#nasLogin .nasClose'); assert.equal(await page.locator('#tree .nm[title^="/photo"]').count(), 0, '연결을 끊으면 시놀로지 폴더는 보이지 않는다'); if (await page.isVisible('#grid')) await page.click('#libBtn');
     await page.click('#save'); assert.equal(await page.inputValue('#target'), 'pc'); await page.click('#saveCancel');
     console.log('시놀로지 확인 완료:', want, secret ? '(로그인 저장됨)' : '(로그인 저장 안 함)');

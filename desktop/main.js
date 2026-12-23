@@ -62,6 +62,19 @@ handle('local-thumb', (p, big) => local.thumb(mine(p), nativeImage, big));
 handle('local-part', (p, at, n) => local.part(mine(p), at, n));
 handle('local-open', p => readPhoto(mine(p)));
 handle('local-save', async (name, data, dir) => { saved = await saveNew(mine(dir), name, Buffer.from(data)); return path.basename(saved); });
+// 이동과 휴지통. 실패한 까닭이 화면까지 전해지도록 {ok}나 {error}로 돌려준다
+const tried = fn => async (...a) => { try { return { ok: await fn(...a) }; } catch (e) { const error = local.why(e); if (error === 'failed') console.error(e); return { error }; } };
+let dest = ''; // 창에서 고른 옮길 폴더. 작업 폴더 밖이어도 된다
+handle('local-dest', async (n, at) => {
+  const r = await dialog.showOpenDialog(win, { title: `${+n}장을 옮길 폴더`, buttonLabel: '여기로 이동', defaultPath: dest ? local.real(dest) : mine(at), properties: ['openDirectory', 'createDirectory'] });
+  return r.canceled ? null : dest = local.show(r.filePaths[0]);
+});
+handle('local-move', tried((p, dir) => local.move(mine(p), dest && dir === dest ? local.real(dest) : mine(dir))));
+handle('local-trash', tried(p => local.trash(mine(p), shell)));
+// 탐색기에서 끌어다 놓은 사진. 경로는 화면이 아니라 preload.js가 놓은 파일에서 알아낸다
+const dropped = p => { if (typeof p !== 'string' || !path.isAbsolute(p) || !local.isPhoto(p)) throw new Error('denied'); return path.resolve(p); };
+handle('local-take', tried((p, dir) => local.move(dropped(p), mine(dir))));
+handle('local-toss', tried(p => local.trash(dropped(p), shell)));
 handle('local-show', dir => shell.openPath(mine(dir)));
 
 // 사용자가 지도 단추를 눌렀을 때만 연다. 좌표는 그 지도 회사로 넘어간다
@@ -74,7 +87,7 @@ const canKeep = () => { try { return safeStorage.isEncryptionAvailable() && (pro
 const nas = nasService({ load: () => cfg.nas, save: n => setCfg({ nas: n }), canKeep, transport, device: 'PhotoJam PC',
   seal: v => safeStorage.encryptString(JSON.stringify(v)).toString('base64'), unseal: v => JSON.parse(safeStorage.decryptString(Buffer.from(v, 'base64'))),
   onProgress: (got, total) => win?.webContents.send('nas-progress', got, total) });
-for (const [name, fn] of Object.entries(nas)) handle('nas-' + name, name === 'save' ? (n, data, to) => fn(n, Buffer.from(data), to) : fn);
+for (const [name, fn] of Object.entries(nas)) handle('nas-' + name, ['save', 'bring'].includes(name) ? (n, data, ...a) => fn(n, Buffer.from(data), ...a) : fn);
 
 /* 업데이트: 공개 저장소의 최신 릴리스를 확인해 미리 받아 두고, 앱을 닫을 때 설치한다 */
 let updated = '';

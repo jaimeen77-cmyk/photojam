@@ -74,6 +74,13 @@ test('촬영 정보: 파일의 일부만 받는다. NAS가 나눠 주지 않아�
     s.files.set('/photo/b.jpg', Buffer.from('짧다')); assert.equal((await c.part('/photo/b.jpg', 0, 65536)).toString(), '짧다'); await assert.rejects(c.part('/photo/없음.jpg', 0, 10), code(120)); }
   s.sid = ''; assert.equal((await c.part('/photo/a.ARW', 100000, 3)).toString(), 'abc', '끊겼으면 다시 로그인한다');
 });
+test('휴지통이 정말 켜져 있는지 지워 보고 확인하고, 넣을 때 덮어쓰지 않는다', async t => {
+  const [s, c] = await setup(t), before = [...s.files.keys()], l = [{ ref: { path: '/photo/여행 2026/IMG_0001.jpg' } }]; assert.equal(await c.bin(l), true); assert.deepEqual([...s.files.keys()], before); assert.equal(s.bin.size, 0, '시험 파일을 남기지 않는다');
+  s.binOff = true; assert.equal(await c.recycle(l), true); assert.equal(await c.bin(l), false, '폴더만 있고 꺼져 있으면 휴지통이 아니다'); assert.deepEqual([...s.files.keys()], before); assert.equal(await c.bin([{ ref: { path: '/없는/a.jpg' } }]), false); s.binOff = false;
+  const b = Buffer.from('새 사진'); assert.equal(await c.bring('/photo/보정', '새.jpg', b, 1600000000123.4), '새.jpg'); assert.deepEqual(s.files.get('/photo/보정/새.jpg'), b); assert.equal(s.mtime, '1600000000123');
+  await assert.rejects(c.bring('/photo/보정', '새.jpg', Buffer.from('x')), code(414)); assert.deepEqual(s.files.get('/photo/보정/새.jpg'), b); await assert.rejects(c.bring('/photo/보정', '../a.jpg', b), code('bad-name'));
+  s.cut = true; await assert.rejects(c.bring('/photo/보정', '잘림.jpg', b), code('save-failed')); s.cut = false;
+});
 test('작업 폴더 여러 개: 0.6.0에서 쓰던 폴더를 이어 받고, 더하고 뺀다', async () => {
   let kept = { address: 'https://nas', account: 'jam', work: { dir: '/photo', at: '/photo/봄' } }; const n = nasService({ load: () => kept, save: x => { kept = x; }, canKeep: () => false }), dirs = i => i.works.map(w => w.dir);
   assert.deepEqual((await n.info()).ok.works, [{ dir: '/photo', at: '/photo/봄' }]); assert.deepEqual(dirs((await n.work('/home')).ok), ['/photo', '/home']);

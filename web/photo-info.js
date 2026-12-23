@@ -106,7 +106,7 @@ root.PhotojamInfo=({read,hold,step,done})=>{
 const VERSION=1, LOST=['auth','signed-out','cert','network','timeout'], info=new Map(), stars=new Map(), bad=new Set(), doing=new Map();
 const db=new Promise(ok=>{ try{ const q=indexedDB.open('photojam-info',1); q.onupgradeneeded=()=>{ q.result.createObjectStore('info'); q.result.createObjectStore('stars'); }; q.onsuccess=()=>ok(q.result); q.onerror=()=>ok(null); }catch{ ok(null); } });
 const ready=db.then(d=>d&&new Promise(ok=>{ const t=d.transaction(['info','stars']), load=(s,m)=>{ const o=t.objectStore(s), k=o.getAllKeys(), v=o.getAll(); v.onsuccess=()=>k.result.forEach((x,i)=>{ if(!m.has(x)) m.set(x,v.result[i]); }); }; load('info',info); load('stars',stars); t.oncomplete=()=>ok(); t.onabort=t.onerror=()=>ok(); }));
-let fresh=[], saveT=0; const save=()=>{ saveT=0; const l=fresh; fresh=[]; db.then(d=>{ if(!d) return; const o=d.transaction('info','readwrite').objectStore('info'); for(const k of l) o.put(info.get(k),k); }).catch(console.error); };
+let fresh=[], saveT=0; const save=()=>{ saveT=0; const l=fresh; fresh=[]; db.then(d=>{ if(!d) return; const o=d.transaction('info','readwrite').objectStore('info'); for(const k of l) if(info.has(k)) o.put(info.get(k),k); }).catch(console.error); };
 const rec=p=>{ const r=info.get(p.key); return r&&r.v===VERSION&&r.s===p.size&&r.t===p.time?r:null; }; // 파일이 바뀌었으면 다시 읽는다
 function load(p){
   const r=rec(p); if(r) return Promise.resolve(r.m); const old=doing.get(p.key); if(old) return old;
@@ -124,6 +124,9 @@ return { ready, load, left,
   day(p){ const r=rec(p); if(r?.m.day) return r.m.day; return p.day??=local(p.time||0); },
   stars:p=>stars.get(p.key)??rec(p)?.m.stars??0,
   rate(p,n){ stars.set(p.key,n); db.then(d=>d?.transaction('stars','readwrite').objectStore('stars').put(n,p.key)).catch(console.error); },
+  // 사진을 옮기면 별점과 읽어 둔 정보가 따라간다. 새 자리에 남아 있던 옛 값은 지운다
+  move(a,b){ const had=[[stars,'stars'],[info,'info']].map(([m,s])=>{ const v=m.get(a); m.delete(a); v===undefined?m.delete(b):m.set(b,v); return [s,v]; });
+    db.then(d=>{ if(!d) return; const t=d.transaction(['info','stars'],'readwrite'); for(const [s,v] of had){ const o=t.objectStore(s); o.delete(a); v===undefined?o.delete(b):o.put(v,b); } }).catch(console.error); },
   // 이 사진들 가운데 아직 모르는 것을 뒤에서 읽는다. 앞에 있는 사진부터
   feed(photos){ ready.then(()=>{ const q={pc:[],nas:[]}; for(const p of photos) if(!rec(p)&&!bad.has(p.key)&&!doing.has(p.key)) q[p.ref.pc?'pc':'nas'].push(p); for(const k in lanes){ lanes[k].q=q[k].reverse(); pump(lanes[k]); } tell(); }); },
   forget:()=>bad.clear() };
