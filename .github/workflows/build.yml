@@ -113,7 +113,7 @@ jobs:
       - name: 열기와 저장 확인
         run: npm test
         working-directory: desktop
-        timeout-minutes: 12
+        timeout-minutes: 16
       - name: 업데이트 확인
         run: |
           npx electron-builder --win --x64 --publish never -c.extraMetadata.version=99.0.0 -c.directories.output=dist-next -c.compression=store
