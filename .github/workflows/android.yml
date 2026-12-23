@@ -45,6 +45,7 @@ jobs:
       - name: 휴대폰 화면과 통신 확인
         run: CHROME=$(which google-chrome) node desktop/test/phone.js
       - name: 가상 기기에서 확인
+        if: ${{ !cancelled() }}
         timeout-minutes: 12
         run: |
           mkdir -p shots
