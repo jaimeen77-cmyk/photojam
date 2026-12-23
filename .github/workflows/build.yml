@@ -134,9 +134,10 @@ jobs:
           image='system-images;android-34;google_apis;x86_64'
           yes | sdkmanager --install emulator platform-tools "$image" > /dev/null
           mkdir -p "$ANDROID_AVD_HOME"
-          echo no | avdmanager create avd -n test -k "$image" -d pixel_6
-          emulator -avd test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > "$RUNNER_TEMP/emulator.log" 2>&1 &
-          timeout 300 adb wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 2; done'
+          echo no | avdmanager create avd -n test -k "$image" -d pixel_5
+          df -h "$RUNNER_TEMP" | tail -1; free -m | sed -n 2p
+          nohup "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 300 adb wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 2; done' || { tail -50 "$RUNNER_TEMP/emulator.log"; pgrep -af qemu; adb devices; exit 1; }
           android/test-update.sh android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/next.apk" 99.0.0
       - uses: actions/upload-artifact@v7
         if: failure()
