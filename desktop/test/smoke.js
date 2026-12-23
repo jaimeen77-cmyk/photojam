@@ -19,7 +19,9 @@ const { nasFlow } = require('./nas-flow.js'), { pcLibrary } = require('./library
       const w = BrowserWindow.getAllWindows()[0]; if (w.isVisible()) ok(true); else { w.once('show', () => ok(true)); setTimeout(() => ok(false), 15000); } }));
     assert.ok(shown, '창이 보여야 한다');
     await app.evaluate(({ dialog }, dir) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [dir] }); }, out);
-    await tone.engine(page); await retouch.engine(page); await slider.pc(page); await tone.pc(page); await retouch.pc(page); await presets.engine(page); await presets.pc(page); await masks.engine(page); await masks.pc(page); await masks.ai(page); await tabs.engine(page); await tabs.pc(page);
+    // 어디에서 오래 걸리거나 멈췄는지 알 수 있게 걸린 시간을 적는다
+    const steps = { tone, retouch, slider, presets, masks, tabs };
+    for (const k of ['tone.engine', 'retouch.engine', 'slider.pc', 'tone.pc', 'retouch.pc', 'presets.engine', 'presets.pc', 'masks.engine', 'masks.pc', 'masks.ai', 'tabs.engine', 'tabs.pc']) { const [m, f] = k.split('.'), t = Date.now(); await steps[m][f](page); console.log(`${k}: ${((Date.now() - t) / 1000).toFixed(1)}초`); }
     await page.fill('#expN', '1'); await page.press('#expN', 'Tab');
     await page.click('#save'); await page.click('#dirPick');
     await page.waitForFunction(d => document.getElementById('dir').textContent === d, out);
