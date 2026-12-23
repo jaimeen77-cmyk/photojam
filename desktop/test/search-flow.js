@@ -10,6 +10,23 @@ const names = page => page.evaluate(() => [...document.querySelectorAll('#grid b
 const shows = async (page, want, sorted) => { let l; for (let i = 0; i < 50; i++) { l = await names(page); if (sorted) l.sort(); if (l.join() === want.join()) return; await page.waitForTimeout(100); } assert.deepEqual(l, want); };
 const facts = async page => Object.fromEntries(await page.evaluate(() => [...document.querySelectorAll('#infoFacts dt')].map(d => [d.textContent, d.nextSibling.textContent])));
 
+// 여러 장 고르기: Ctrl은 하나씩, Shift는 범위, 손가락은 길게 누르기. 별점은 고른 사진 모두에 매겨진다. 끝나면 별점을 되돌린다
+async function many(page, small, tile, shot) {
+  const picked = async want => { let l; for (let i = 0; i < 50; i++) { l = await page.evaluate(() => [...document.querySelectorAll('#grid .pick b')].map(b => b.textContent).sort()); if (l.join() === [...want].sort().join()) return; await page.waitForTimeout(100); } assert.deepEqual(l, want); }, stars = n => page.waitForFunction(n => [...document.querySelectorAll('#grid button')].map(b => b.dataset.n).sort().join('') === n, n);
+  await text(page, 'gridInfo', '4장'); await page.waitForFunction(() => document.querySelectorAll('#grid button').length === 4); await page.waitForTimeout(300); const all = await names(page), at = i => tile(all[i].replace('.jpg', '')); await stars('0025');
+  if (small) {
+    const cdp = await page.context().newCDPSession(page), b = await at(1).boundingBox(), p = [{ x: b.x + b.width / 2, y: b.y + 20 }]; await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: p }); await page.waitForTimeout(700); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await picked([all[1]]); await cdp.detach();
+    await at(2).tap(); await picked([all[1], all[2]]); assert.ok(!await page.isVisible('#info'), '고르는 동안 상세 정보가 목록을 가리지 않는다'); await at(1).tap(); await picked([all[2]]); await page.tap('#pickAll'); await picked(all); await text(page, 'pickInfo', '4장'); await shot('54-여러 장'); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.evaluate(() => self.listeners?.['App.backButton']?.()); if (await page.isVisible('#gridPick')) await page.tap('#pickNone'); await picked([]); assert.ok(await page.isVisible('#grid')); await at(0).tap(); await page.waitForSelector('#infoName', { state: 'visible' }); await page.click('#infoClose'); return;
+  }
+  const ctrl = { modifiers: ['Control'] }, shift = { modifiers: ['Shift'] };
+  await at(0).click(); await picked([]); await at(2).click(ctrl); await picked([all[0], all[2]]); await text(page, 'infoName', all[2]); await text(page, 'infoMany', '2장'); await at(2).click(ctrl); await picked([]); await text(page, 'infoName', all[0]);
+  await at(1).click(); await at(3).click(shift); await picked(all.slice(1)); await at(0).click(shift); await picked(all.slice(0, 2)); await at(3).click({ modifiers: ['Control', 'Shift'] }); await picked(all); await at(2).click(ctrl); await picked([all[0], all[1], all[3]]); await shot('54-여러 장'); assert.ok(await page.isVisible('#grid'), '목록에 머문다');
+  await at(0).click(); await picked([]); await page.keyboard.press('Shift+ArrowRight'); await page.keyboard.press('Shift+ArrowRight'); await picked(all.slice(0, 3)); await page.keyboard.press('Escape'); await picked([]); await page.keyboard.press('Control+a'); await picked(all);
+  await page.keyboard.press('3'); await stars('3333'); await page.click('#pickStars [data-v="3"]'); await stars('0000'); await page.click('#pickNone'); await picked([]);
+  await tile('도마뱀').click(); await page.keyboard.press('5'); await tile('꽃').click(); await page.keyboard.press('2'); await stars('0025');
+}
+
 // 목록에 '봄'과 '겨울'이 든 작업 폴더 하나만 보일 때 시작한다. root: 그 폴더 이름
 async function search(page, root, shot) {
   const small = await narrow(page), tile = n => page.locator('#grid button', { has: page.locator('b', { hasText: n }) }), folder = async () => { if (small) { await page.click('#rail [data-r=folder]'); await page.waitForTimeout(250); } }, back = async () => { if (small) await page.click('#rail [data-r=folder]'); };
@@ -37,6 +54,7 @@ async function search(page, root, shot) {
   await k(page, 'f:date').click(); await k(page, 'o:2025년 12월').click(); await text(page, 'gridInfo', '찾은 사진 1장'); await k(page, 'date#0').fill('2026-03-02'); await k(page, 'date#1').fill('2026-03-02'); await k(page, 'date#1').press('Tab'); await page.waitForFunction(() => document.querySelectorAll('#grid button').length === 1 && document.querySelector('#grid b').textContent === '도마뱀.jpg'); await page.click('#findClear');
   await k(page, 'f:ext').click(); await k(page, 'o:JPG').click(); await text(page, 'gridInfo', '찾은 사진 4장'); await page.click('#findClear'); await k(page, 's:5').click(); await text(page, 'gridInfo', '찾은 사진 1장'); await page.click('#findClear'); await page.fill('#findText', 'macro 꽃'); await text(page, 'gridInfo', '찾은 사진 1장'); await page.click('#findClear'); await page.click('#findBtn'); await text(page, 'gridInfo', '4장');
   await page.selectOption('#gridSort', 'star'); { let l; for (let i = 0; i < 50 && (l = (await names(page)).slice(0, 2)).join() !== '도마뱀.jpg,꽃.jpg'; i++) await page.waitForTimeout(100); assert.deepEqual(l, ['도마뱀.jpg', '꽃.jpg']); } await page.selectOption('#gridSort', 'new');
+  await many(page, small, tile, shot);
   // 두 번 누르면 보정한다
   if (!small) { await tile('도마뱀').dblclick(); await page.waitForFunction(() => document.getElementById('fileName').textContent === '도마뱀.jpg' && !document.body.matches('.wait,.gridOn')); await page.click('#rail [data-r=grid]'); await page.waitForSelector('#grid', { state: 'visible' }); }
   console.log('목록, 정보, 검색 확인 완료');

@@ -5,7 +5,7 @@ self.PhotojamLibrary=(ns,pc,app)=>{ // pc: 이 기기의 폴더. PC 앱의 photo
 const $=id=>document.getElementById(id), body=document.body, narrow=matchMedia('(max-width:699px)'), mid=matchMedia('(max-width:1099px)'), touch=matchMedia('(pointer:coarse)');
 const LOST=['auth','signed-out','cert'], inside=(p,d)=>p===d||p.startsWith(d+'/'), up=p=>p.slice(0,Math.max(0,p.lastIndexOf('/'))), base=p=>p.slice(p.lastIndexOf('/')+1);
 // here, root, pcOn: 마지막으로 고른 폴더와 그 작업 폴더, 그것이 이 기기의 폴더인지. 보이는 사진은 marks가 정한다
-let pcOn=false, root='', here='', all=[], list=[], cur=null, sel=null, target=null;
+let pcOn=false, root='', here='', all=[], list=[], cur=null, sel=null, target=null, from=null, many=false; const picks=new Set();
 const roots={nas:[],pc:[]}, books=new Map(); // 작업 폴더들({dir,at}), 읽었거나 읽는 중인 작업 폴더({key,onPc,root,x,turn,busy,again,err})
 const edited=new Set(), open=new Set(), onBook=[], onDrop=[];
 body.classList.add('lib'); $('libBtn').hidden=false;
@@ -33,7 +33,9 @@ const panel=PhotojamPanel({info,picture:p=>urls.get(p.key)||'',rate,open:p=>star
 let last=null; // 바로 앞에 누른 사진과 자리
 let eager=!app.phone; const feed=()=>info.feed([...all].sort((a,b)=>b.time-a.time).filter(p=>eager||p.ref.pc));
 function reading(n){ $('gridRead').textContent=n?'촬영 정보를 읽는 중이에요. '+n.toLocaleString()+'장 남았어요.'+(search.active()?' 읽는 대로 결과에 더해져요.':''):''; }
-function rate(p,n){ last=null; info.rate(p,n); if(search.active()) refresh(); else { grid.draw(); panel.draw(); } }
+// 여러 장을 골랐으면 고른 사진 모두에 매긴다
+function rate(p,n){ rateAll(picks.size>1&&picks.has(p.key)?picked():[p],n); }
+function rateAll(l,n){ last=null; for(const p of l) info.rate(p,n); if(search.active()) refresh(); else { grid.draw(); panel.draw(); count(); } }
 
 /* 폴더를 차례로 읽어 폴더 나무와 사진 목록을 만든다. 읽는 대로 바로 보여 준다 */
 const nameOf=(onPc,d)=>onPc&&pc.label&&!d.includes('/')?pc.label(d):base(d);
@@ -74,7 +76,8 @@ function refresh(){ clearTimeout(laterT); laterT=0;
   $('gridTitle').textContent=one?use.map(b=>b.x.dirs.get(path)).find(Boolean)?.name||nameOf(onPc,path):on.length?'폴더 '+on.length+'개':'켜 둔 폴더가 없어요'; $('gridTitle').title=on.map(([k])=>k.replace(/^pc:/,'')).join('\n');
   $('gridInfo').textContent=(!on.length?(works().length?'왼쪽 폴더 목록에서 볼 폴더를 켜 주세요':''):some?'찾은 사진 '+list.length.toLocaleString()+'장 (전체 '+all.length.toLocaleString()+'장)':(wait&&!list.length?'':list.length.toLocaleString()+'장')+(wait?' 폴더를 읽는 중이에요':!list.length?' 이 폴더에는 사진이 없어요':''))+(bad?' (열 수 없는 폴더 '+bad+'개)':'');
   fail(used().map(w=>book(w.onPc,w.dir)).find(b=>b?.err)); $('gridTidy').hidden=!root||pcOn&&!pc.show; $('gridTidy').textContent=pcOn?'탐색기에서 열기':'정리'; $('gridTidy').title=(pcOn?'':'이동, 이름 변경, 삭제: ')+here;
-  search.draw(all); tree(); grid.draw(); film.draw(); const p=chosen(); panel.show(p); }
+  if(picks.size>1){ const now=new Set(list.map(p=>p.key)); for(const k of [...picks]) if(!now.has(k)) picks.delete(k); if(picks.size&&!picks.has(sel)) sel=[...picks].pop(); } // 여러 장을 골랐을 때 안 보이게 된 사진은 고른 것에서 뺀다
+  search.draw(all); tree(); grid.draw(); film.draw(); panel.show(chosen()); count(); }
 
 /* 작업 폴더들과, 지금 보는 작업 폴더의 폴더 나무 */
 const button=(cls,text,k,go)=>{ const b=document.createElement('button'); b.type='button'; b.className=cls; b.textContent=text; b.dataset.k=k; b.onclick=go; return b; };
@@ -128,9 +131,9 @@ function photos(host,row){
   const pad=document.createElement('div'), live=new Map(); let q=false, geo={}; host.append(pad);
   const tile=p=>{ const b=document.createElement('button'), s=document.createElement('span'), n=document.createElement('b'), k=document.createElement('i'); b.type='button'; b.title=p.ref.path+(p.size?' ('+(p.size/1048576).toFixed(1)+'MB)':''); n.textContent=p.name; k.textContent=PhotojamInfo.kind(p.name); k.className=PhotojamInfo.raw(p.name)?'raw':''; b.append(s,n,k);
     if(!row){ const e=document.createElement('em'); e.setAttribute('aria-hidden','true'); for(let i=1;i<=5;i++){ const s=document.createElement('s'); s.textContent='★'; s.dataset.v=i; e.append(s); } b.append(e); }
-    mark(b,p); b.onclick=e=>row?start(p):press(p,e); pad.append(b); want(b,p); return b; };
-  const mark=(b,p)=>{ const me=p.key===(row?cur:sel), n=info.stars(p); b.classList.toggle('cur',me); b.classList.toggle('ed',edited.has(p.key)); if(me) b.setAttribute('aria-current','true'); else b.removeAttribute('aria-current');
-    if(!row&&b.dataset.n!==String(n)){ b.dataset.n=n; b.setAttribute('aria-label',p.name+(n?', 별 '+n+'개':'')); for(const s of b.lastChild.children) s.classList.toggle('on',s.dataset.v<=n); } };
+    mark(b,p); b.onclick=e=>row?start(p):press(p,e); if(!row) hold(b,p); pad.append(b); want(b,p); return b; };
+  const mark=(b,p)=>{ const me=p.key===(row?cur:sel), n=info.stars(p), on=!row&&(many||picks.size>1)&&picks.has(p.key); b.classList.toggle('pick',on); b.classList.toggle('cur',me); b.classList.toggle('ed',edited.has(p.key)); if(me) b.setAttribute('aria-current','true'); else b.removeAttribute('aria-current');
+    if(!row&&(b.dataset.n!==String(n)||b.dataset.on!==String(on))){ b.dataset.n=n; b.dataset.on=on; b.setAttribute('aria-label',p.name+(n?', 별 '+n+'개':'')+(on?', 선택함':'')); for(const s of b.lastChild.children) s.classList.toggle('on',s.dataset.v<=n); } };
   function draw(){ q=false; const W=host.clientWidth, H=host.clientHeight; if(!W||!H) return;
     let cols, w, h, gap=row?6:10, step, from, to;
     if(row){ h=H-12; w=h; step=w+gap; pad.style.width=Math.max(0,list.length*step-gap)+'px'; from=Math.floor(host.scrollLeft/step)-3; to=Math.ceil((host.scrollLeft+W)/step)+3; }
@@ -148,21 +151,44 @@ function photos(host,row){
 const grid=photos($('grid'),false), film=photos($('film'),true), where=(k=cur)=>list.findIndex(p=>p.key===k);
 const chosen=()=>{ const k=body.classList.contains('gridOn')?sel:cur; return k?all.find(p=>p.key===k)||null:null; };
 let openT=0;
+/* 여러 장 고르기. picks: 고른 사진들, sel: 그 가운데 정보를 보여 주는 사진, from: 범위 선택을 시작한 사진 */
+const picked=()=>list.filter(p=>picks.has(p.key));
+function count(){ const n=picks.size; $('gridPick').hidden=n<2&&!many; $('pickInfo').textContent=n+'장 선택함'; const l=n&&!$('gridPick').hidden?picked():[], s=l.reduce((m,p)=>Math.min(m,info.stars(p)),l.length?5:0); for(const b of $('pickStars').children) b.classList.toggle('on',b.dataset.v<=s); $('infoMany').hidden=n<2; $('infoMany').textContent=n<2?'':n+'장 선택함. 별점은 모두에 매겨져요.'; }
+function focusOn(p){ if(p) select(p,true); else { sel=null; panel.show(null); grid.draw(); count(); } }
+// 하나 더하거나 뺀다
+function add(p){ if(!picks.size&&sel) picks.add(sel); if(picks.delete(p.key)){ from=p.key; const k=picks.has(sel)?sel:[...picks].pop(); return focusOn(list.find(q=>q.key===k)); } picks.add(p.key); from=p.key; focusOn(p); }
+// from부터 p까지. more: 이미 고른 것에 더한다
+function range(p,more){ let a=where(from); if(a<0) a=where(sel); const b=where(p.key); if(a<0) a=b; from=list[a].key; if(!more) picks.clear(); for(let i=Math.min(a,b);i<=Math.max(a,b);i++) picks.add(list[i].key); focusOn(p); }
+function everything(){ if(!list.length) return; for(const p of list) picks.add(p.key); focusOn(list.find(p=>p.key===sel)||list[0]); }
+function onlyOne(){ if(picks.size<2&&!many) return false; many=false; picks.clear(); if(sel) picks.add(sel); grid.draw(); count(); return true; }
+// 손가락으로는 길게 눌러 여러 장 고르기를 시작하고, 그 뒤로는 누를 때마다 더하거나 뺀다
+function hold(b,p){ let t=0, x=0, y=0; const stop=()=>{ clearTimeout(t); t=0; };
+  b.addEventListener('pointerdown',e=>{ b.held=false; if(e.pointerType==='mouse'||!e.isPrimary) return stop(); x=e.clientX; y=e.clientY; stop(); t=setTimeout(()=>{ b.held=true; last=null; if(!many){ many=true; picks.clear(); sel=null; unselect(); } if(!picks.has(p.key)) add(p); navigator.vibrate?.(15); },450); });
+  b.addEventListener('pointermove',e=>{ if(Math.hypot(e.clientX-x,e.clientY-y)>10) stop(); }); for(const n of ['pointerup','pointercancel','pointerleave']) b.addEventListener(n,stop);
+  b.addEventListener('contextmenu',e=>{ if(t||b.held) e.preventDefault(); }); }
+for(let i=1;i<=5;i++){ const b=button('','★','p'+i,()=>{ const l=picked(); if(l.length) rateAll(l,l.every(p=>info.stars(p)===i)?0:i); }); b.dataset.v=i; b.title=b.ariaLabel='고른 사진에 별 '+i+'개'; $('pickStars').append(b); }
+$('pickAll').onclick=everything; $('pickNone').onclick=onlyOne;
 function start(p){ clearTimeout(openT); app.open(p,urls.get(p.key)||''); }
 // 한 번 누르면 고르고 정보를 보여 준다. 두 번 누르면 보정한다. 첫 번째 누름에 칸이 밀려도 처음 누른 사진을 연다
-function press(p,e){ const v=!touch.matches&&+e.target.dataset?.v; if(v){ last=null; select(p); rate(p,info.stars(p)===v?0:v); return; }
+function press(p,e){ if(e.currentTarget.held){ e.currentTarget.held=false; return; }
+  if(e.shiftKey){ last=null; return range(p,e.ctrlKey||e.metaKey); } if(e.ctrlKey||e.metaKey||many){ last=null; return add(p); }
+  const v=!touch.matches&&+e.target.dataset?.v; if(v){ last=null; select(p,picks.size>1&&picks.has(p.key)); rate(p,info.stars(p)===v?0:v); return; }
   const again=last&&e.detail>0&&e.timeStamp-last.t<450&&Math.hypot(e.clientX-last.x,e.clientY-last.y)<12; if(again){ const q=last.p; last=null; return start(q); }
   last={p,t:e.timeStamp,x:e.clientX,y:e.clientY}; select(p); }
-function select(p){ sel=p.key; body.classList.remove('infoOff'); body.classList.add('picked'); panel.show(p); grid.draw(); if(narrow.matches) requestAnimationFrame(()=>grid.reveal(where(sel))); }
+// keep: 고른 다른 사진들을 그대로 둔다
+function select(p,keep){ sel=p.key; if(!keep){ picks.clear(); picks.add(sel); from=sel; } count(); if(!many||!narrow.matches){ body.classList.remove('infoOff'); body.classList.add('picked'); } // 휴대폰에서 고르는 동안에는 정보가 목록을 가리지 않게 한다
+  panel.show(p); grid.draw(); if(narrow.matches) requestAnimationFrame(()=>grid.reveal(where(sel))); }
 function unselect(){ body.classList.add('infoOff'); body.classList.remove('picked'); grid.draw(); }
 $('infoClose').onclick=unselect;
 // 화살표로 빨리 넘길 때는 멈춘 사진만 받는다
 function step(d){ const i=where(), p=list[i+d]; if(i<0||!p) return i>=0; opened(p.key); clearTimeout(openT); openT=setTimeout(()=>start(p),250); return true; }
-function opened(k){ if(cur===(k||null)) return; cur=k||null; if(cur) sel=cur; body.classList.toggle('filmOn',where()>=0); film.reveal(where()); grid.draw(); panel.show(chosen()); }
-// 목록에서 화살표로 옮기고, Enter로 보정하고, 0~5로 별을 매긴다
-addEventListener('keydown',e=>{ if(!body.classList.contains('gridOn')||document.querySelector('dialog[open]')||e.ctrlKey||e.metaKey||e.altKey||/^(INPUT|SELECT)$/.test(e.target.tagName)) return;
+function opened(k){ if(cur===(k||null)) return; cur=k||null; if(cur){ sel=cur; many=false; picks.clear(); picks.add(sel); from=sel; count(); } body.classList.toggle('filmOn',where()>=0); film.reveal(where()); grid.draw(); panel.show(chosen()); }
+// 목록에서 화살표로 옮기고(Shift와 함께면 범위를 넓히고), Ctrl+A로 모두 고르고, Esc로 하나만 남기고, Enter로 보정하고, 0~5로 별을 매긴다
+addEventListener('keydown',e=>{ if(!body.classList.contains('gridOn')||document.querySelector('dialog[open]')||e.altKey||/^(INPUT|SELECT)$/.test(e.target.tagName)) return;
+  if(e.ctrlKey||e.metaKey){ if(e.key.toLowerCase()==='a'&&!e.shiftKey){ e.preventDefault(); everything(); } return; }
+  if(e.key==='Escape'){ onlyOne(); return; }
   const i=where(sel), p=list[i], go={ArrowLeft:-1,ArrowRight:1,ArrowUp:-grid.cols(),ArrowDown:grid.cols()}[e.key], own=e.target===body||$('grid').contains(e.target)||$('info').contains(e.target);
-  if(go&&own){ e.preventDefault(); const q=i<0?list[0]:list[i+go]; if(q){ select(q); grid.reveal(where(sel)); } }
+  if(go&&own){ e.preventDefault(); const q=i<0?list[0]:list[i+go]; if(q){ e.shiftKey&&i>=0?range(q):select(q); grid.reveal(where(sel)); } }
   else if(e.key==='Enter'&&p&&(e.target===body||$('grid').contains(e.target))){ e.preventDefault(); start(p); } else if(/^[0-5]$/.test(e.key)&&p&&own) rate(p,+e.key); });
 
 /* 화면 바꾸기: 사진 목록과 보정 화면 */
@@ -200,7 +226,8 @@ function wake(w){ if(!works().length) return empty(); setup(); if(!used().length
 // 시놀로지에 연결했거나 끊었을 때
 function linked(i){ roots.nas=i.ready?i.works:[]; if(!i.ready){ for(const b of [...books.values()]) if(!b.onPc){ b.turn++; books.delete(b.key); } if(!pcOn) root=here=''; } wake(i.ready&&i.work?{onPc:false,...i.work}:null); }
 $('info').hidden=false; setSide(side); empty();
-return { info:linked, show, step, opened, closeTree, onTarget:f=>{ target=f; },
+return { info:linked, show, step, opened, closeTree:()=>closeTree()||body.classList.contains('gridOn')&&onlyOne(), picked, // closeTree: 휴대폰의 뒤로 가기
+  onTarget:f=>{ target=f; },
   // 다른 파일이 검색 조건을 더하는 곳 (photo-search.js의 FACETS 참고). f: {id,name,el,on(),test(사진),text(),clear()}
   addFilter:f=>search.add(f), filterChanged:()=>refresh(), photos:()=>[...all], thumb:thumbOf,
   onBook(f){ onBook.push(f); for(const b of books.values()) if(b.x?.done) f(b.key+'/',[...b.x.photos],b.x.bad>0); }, onDrop:f=>{ onDrop.push(f); },

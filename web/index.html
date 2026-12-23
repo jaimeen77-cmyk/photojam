@@ -55,12 +55,13 @@
     <p id="gridRead" class="hint" role="status"></p>
     <p id="gridMsg" role="status"></p>
     <div id="grid" class="photos"></div>
+    <div id="gridPick" hidden><span id="pickInfo" role="status"></span><div id="pickStars" class="stars" role="group" aria-label="고른 사진의 별점"></div><button id="pickAll" type="button">모두 선택</button><button id="pickNone" type="button">선택 해제</button></div>
   </section>
   <section id="info" aria-label="상세 정보" hidden>
     <h2>상세 정보 <button id="infoClose" type="button" aria-label="상세 정보 닫기">×</button></h2>
     <p id="infoNone" class="hint">사진을 누르면 촬영 정보가 나와요.</p>
     <div id="infoBody" hidden><img id="infoImg" alt="" hidden><p id="infoName"></p>
-      <div id="infoTop"><div id="infoStars" class="stars" role="group" aria-label="별점"></div><button id="infoOpen" type="button" class="main">보정하기</button></div>
+      <p id="infoMany" class="hint" role="status" hidden></p><div id="infoTop"><div id="infoStars" class="stars" role="group" aria-label="별점"></div><button id="infoOpen" type="button" class="main">보정하기</button></div>
       <p id="infoNote" class="hint" role="status"></p><dl id="infoFacts" class="facts"></dl><div id="infoMore"></div><p id="infoPath" class="hint"></p></div>
   </section>
   <div id="work">
