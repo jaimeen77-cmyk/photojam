@@ -49,6 +49,6 @@ const tap = async re => {
     await page.click('#save'); await page.selectOption('#target', 'pc'); await page.click('#saveGo'); await page.waitForFunction(() => /갤러리의 포토잼/.test(document.getElementById('saveInfo').textContent)); shot('4-갤러리');
     const files = adb('shell', 'ls', '-l', '/sdcard/Pictures/포토잼').toString(); assert.match(files, /포토잼\.jpg/); console.log('갤러리 확인 완료:', files.trim()); await page.click('#saveCancel');
     assert.ok(!failed, failed);
-  } catch (e) { shot('실패'); picture('실패'); console.error(adb('logcat', '-d', '-t', '300', '*:W').toString()); throw e; }
+  } catch (e) { console.error(e); try { shot('실패'); picture('실패'); console.error(adb('logcat', '-d', '-t', '300', '*:W').toString()); } catch (x) { console.error('기기에서 기록을 가져오지 못함:', x.message); } throw e; } // 기기와 끊겨도 처음 실패한 까닭이 남게 한다
   finally { await device.close(); }
 })().catch(e => { console.error(e); process.exit(1); });
