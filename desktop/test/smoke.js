@@ -2,7 +2,7 @@
 // PHOTOJAM_EXE가 있으면 설치된 앱을, 없으면 이 폴더의 소스를 실행한다.
 const { _electron } = require('playwright-core');
 const assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
-const { nasFlow } = require('./nas-flow.js'), { pcLibrary } = require('./library-flow.js'), masks = require('./mask-flow.js'), tone = require('./tone-flow.js'), retouch = require('./retouch-flow.js'), raw = require('./raw-flow.js'), slider = require('./slider-flow.js'), presets = require('./preset-flow.js'), tabs = require('./tab-flow.js'), panel = require('./panel-flow.js');
+const { nasFlow } = require('./nas-flow.js'), { pcLibrary } = require('./library-flow.js'), masks = require('./mask-flow.js'), tone = require('./tone-flow.js'), retouch = require('./retouch-flow.js'), raw = require('./raw-flow.js'), slider = require('./slider-flow.js'), presets = require('./preset-flow.js'), tabs = require('./tab-flow.js'), panel = require('./panel-flow.js'), person = require('./person-flow.js');
 
 (async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'photojam-')), out = path.join(tmp, '저장 폴더');
@@ -13,6 +13,7 @@ const { nasFlow } = require('./nas-flow.js'), { pcLibrary } = require('./library
   const app = await _electron.launch(exe ? { executablePath: exe, args } : { executablePath: require('electron'), args: [path.join(__dirname, '..'), ...args] });
   try {
     const page = await app.firstWindow();
+    app.process().stderr.on('data', d => { if (/시놀로지 연결/.test(d)) console.log(String(d).trim()); });
     page.on('pageerror', e => console.error(e)); page.on('console', m => console.log('화면:', m.text()));
     await page.waitForFunction(() => document.getElementById('fileName').textContent, null, { timeout: 60000 });
     const shown = await app.evaluate(({ BrowserWindow }) => new Promise(ok => {
@@ -20,8 +21,8 @@ const { nasFlow } = require('./nas-flow.js'), { pcLibrary } = require('./library
     assert.ok(shown, '창이 보여야 한다');
     await app.evaluate(({ dialog }, dir) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [dir] }); }, out);
     // 어디에서 오래 걸리거나 멈췄는지 알 수 있게 걸린 시간을 적는다
-    const steps = { tone, retouch, slider, presets, masks, tabs, panel };
-    for (const k of ['panel.engine', 'panel.pc', 'tone.engine', 'retouch.engine', 'slider.pc', 'tone.pc', 'retouch.pc', 'presets.engine', 'presets.pc', 'masks.engine', 'masks.pc', 'masks.ai', 'tabs.engine', 'tabs.pc']) { const [m, f] = k.split('.'), t = Date.now(); await steps[m][f](page); console.log(`${k}: ${((Date.now() - t) / 1000).toFixed(1)}초`); }
+    const steps = { tone, retouch, slider, presets, masks, tabs, panel, person };
+    for (const k of ['panel.engine', 'panel.pc', 'tone.engine', 'retouch.engine', 'slider.pc', 'tone.pc', 'retouch.pc', 'presets.engine', 'presets.pc', 'masks.engine', 'masks.pc', 'masks.ai', 'tabs.engine', 'tabs.pc', 'person.engine', 'person.pc']) { const [m, f] = k.split('.'), t = Date.now(); await steps[m][f](page); console.log(`${k}: ${((Date.now() - t) / 1000).toFixed(1)}초`); }
     await page.fill('#expN', '1'); await page.press('#expN', 'Tab');
     await page.click('#save'); await page.click('#dirPick');
     await page.waitForFunction(d => document.getElementById('dir').textContent === d, out);

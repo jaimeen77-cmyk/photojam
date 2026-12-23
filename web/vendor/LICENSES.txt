@@ -598,6 +598,12 @@ SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
 CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ ** MediaPipe BlazeFace short range, Face Mesh V2, Selfie Multiclass (models/face.onnx, landmarks.onnx, skin.onnx, ONNX로 바꾸고 가중치를 int8이나 float16으로 줄임) **
+
+Copyright The MediaPipe Authors.
+
+Licensed under the Apache License, Version 2.0. 전문은 이 파일 아래쪽에 있습니다.
+https://github.com/google-ai-edge/mediapipe
 
  ** NAFNet, NAFNet-SIDD-width32 (models/denoise.onnx, 가중치를 int8로 바꿈) **
 

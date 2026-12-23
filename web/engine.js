@@ -58,7 +58,44 @@ vec3 effects(vec3 c, vec2 fuv, vec2 frame){
   return c;
 }
 `;
-// full: 포인트 색상과 효과까지 든 것. 셰이더를 준비하는 시간이 길어지므로, 그 기능을 쓸 때만 만든다
+// 피부 보정. 사진을 얼굴 크기에 맞춘 굵기로 나눠(결, 잔 얼룩, 큰 얼룩, 얼굴빛) 굵기마다 따로 줄인다.
+// uSkin: 피부만 남긴 사진(색×세기, 세기)과 그 축소본. 세기로 나눠 읽으므로 머리카락이나 배경의 색이 섞이지 않는다.
+// uSkinAt: 자리마다 얼굴 피부, 몸 피부, 눈 밑, 미간의 세기. uSkinF: 얼굴 너비(원본 픽셀)를 log2로 담은 값
+// uSkA: 부드럽게, 질감, 모공, 잡티  uSkB: 주근깨, 톤 고르게, 번들거림, 밝기  uSkC: 미간, 다크서클, 몸에도, 켜짐
+const SKIN = `vec3 skTap(vec2 px, float sig){ vec4 s=textureLod(uSkin,uv+px/uSize,max(0.,log2(sig/uSkPx))); return s.rgb/max(s.a,1e-4); }
+vec3 skWide(float sig){ vec4 s=vec4(0); float l=max(0.,log2(sig*.8/uSkPx));
+  for(int i=0;i<14;i++){ vec2 o=disc(i,14.); s+=textureLod(uSkin,uv+o*sig*2.1/uSize,l)*exp(-dot(o,o)*2.2); } return s.rgb/max(s.a,1e-4); }
+float skDark(vec3 c){ return dot(c,LW)-.7*(c.r-c.g); } // 어둡거나 붉을수록 작다
+// 둘레가 거의 다 자기보다 밝은 점이면 (둘레의 색, 점인 정도). 그늘의 경계는 둘레의 한쪽이, 주름과 윤곽선은 마주 보는 양쪽이 어두워서 걸리지 않는다
+vec4 skSpot(vec3 b, float r, float lo, float hi, bool wide){ vec3 s=vec3(0); float n=0., v=skDark(b), ln=0., dv=0., ks[12];
+  for(int i=0;i<12;i++){ float a=float(i)*.5235988; vec4 t=textureLod(uSkin,uv+vec2(cos(a),sin(a))*r/uSize,max(0.,log2(r*.3/uSkPx))); vec3 q=t.rgb/max(t.a,1e-4)*uSkinGain; float k=smoothstep(lo,hi,skDark(q)-v)*step(.05,t.a); s+=q*k; n+=k; ks[i]=k; dv+=(skDark(q)-v)*k; }
+  float di=0.; if(wide) for(int i=0;i<6;i++){ float a=float(i)*1.0471976+.26; di+=skDark(skTap(vec2(cos(a),sin(a))*r*.62,r*.2)*uSkinGain)-v; } // 완만하게 파인 그늘은 가까운 둘레와 차이가 작다
+  for(int i=0;i<6;i++) ln=max(ln,(1.-ks[i])*(1.-ks[i+6]));
+  return vec4(s/max(n,1e-3),smoothstep(.55,.8,n/12.)*(1.-smoothstep(.1,.5,ln))*(wide?smoothstep(.42,.62,di/6./max(dv/max(n,1e-3),1e-4)):1.)); }
+float skNear(vec3 d, float t){ return exp(-dot(d,d)/(t*t)); } // 크게 다른 곳(이목구비의 윤곽)은 남긴다
+vec3 skin(vec3 c0){
+  vec4 m=texture(uSkinAt,uv); float w=max(m.r,min(m.g,textureLod(uSkin,uv,0.).a)*uSkC.z); if(w<.004) return c0;
+  float F=exp2(texture(uSkinF,uv).r*16.), G=uSkinGain; vec3 c=c0*G;
+  vec3 b1=skWide(.007*F)*G, b2=skWide(.02*F)*G, b3=skWide(.055*F)*G, b4=skWide(.2*F)*G;
+  vec3 d0=c-b1, d1=b1-b2, d2=b2-b3; float l2=dot(b2,LW), l4=dot(b4,LW), gl=uSkC.x*m.a;
+  vec3 sp=vec3(0); float sk=0.; // 점을 지운 자리: 둘레의 색과의 차이, 세기
+  if(uSkA.w>0.){ vec4 t=skSpot(b1,.05*F,.012,.035,true); sk=uSkA.w*t.a; sp=(t.rgb-b1)*sk; }
+  if(uSkA.w>0.||uSkB.x>0.){ vec3 b0=skTap(vec2(0),.0035*F)*G; vec4 t=skSpot(b0,.024*F,.006,.02,false); float v=skDark(t.rgb)-skDark(b0), k=t.a*max(uSkB.x,uSkA.w*smoothstep(.05,.12,v)); if(k>sk){ sp=(t.rgb-b1)*k; sk=k; } }
+  d0=mix(d0,clamp(d0,-.012,.012),sk); d2=mix(d2,d1+d2+sp/max(sk,1e-3),sk); d1*=1.-sk;
+  d0*=1.-.3*uSkA.x*skNear(d0,.12); d1*=1.-.92*uSkA.x*skNear(d1,.1); d2*=1.-.5*uSkA.x*skNear(d2,.09);
+  d0*=1.+uSkA.y*(uSkA.y>0.?1.3:.85); d1*=1.+uSkA.y*(uSkA.y>0.?.4:.3);
+  d0-=min(dot(d0,LW),0.)*uSkA.z*.85; d1-=min(dot(d1,LW),0.)*uSkA.z*.4;
+  d2*=1.-.5*uSkB.y; d0*=1.-.5*gl; d1*=1.-.92*gl; d2*=1.-.8*gl;
+  c=b3+d2+d1+d0;
+  vec3 ch=(b4-l4)-(b2-l2);
+  c+=ch*uSkB.y*.75;
+  float dk=uSkC.y*m.b; c+=dk*(max(l4-l2,0.)*.85+ch*.6);
+  float h=max(dot(b1,LW)-l4-.03,0.), hk=uSkB.z*smoothstep(.0,.12,h); c-=h*uSkB.z*.62+max(dot(d0,LW),0.)*hk*.5; float l=dot(c,LW); c=mix(c,l*(b4/max(l4,.02)),hk*.3);
+  c+=c*max(1.-c,0.)*uSkB.w*.55;
+  return mix(c0,max(c,0.)/G,w);
+}
+`;
+// full: 포인트 색상과 효과, 인물수정까지 든 것. 셰이더를 준비하는 시간이 길어지므로, 그 기능을 쓸 때만 만든다
 const FRAG = full => `#version 300 es
 precision highp float; precision highp sampler2D; precision highp sampler2DArray;
 in vec2 vUV; out vec4 o;
@@ -98,6 +135,7 @@ float noise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
   return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
 ${LAB}${full?POINT:''}${FXDEF}${full?FXGLSL:''}float poly(vec4 k, float r2){ return k.x+r2*(k.y+r2*(k.z+r2*k.w)); }
 // 원본 픽셀은 모두 이 함수로 읽는다
+uniform sampler2D uSkin,uSkinAt,uSkinF; uniform vec4 uSkA,uSkB,uSkC; uniform float uSkPx,uSkinGain; // 인물수정(SKIN)
 uniform sampler2D uRes; uniform float uAi; // AI 노이즈 제거: 원본에 더할 차이값과 세기
 // RAW에는 sRGB로 나타낼 수 없는 진한 색이 음수나 1보다 큰 값으로 들어 있다. 프로필을 쓸 때만 살리고, 아니면 자른다
 vec3 fit(vec3 c){ return uProf?c:max(c,0.); }
@@ -128,7 +166,7 @@ vec3 soften(vec2 uv, float r){
   for(int i=1;i<20;i++){ float a=float(i)*2.39996, d=sqrt(float(i)/19.)*r; s+=srcAt(uv+vec2(cos(a),sin(a))*d/uSize,lod); }
   return s/20.;
 }
-void main(){
+${full?SKIN:''}void main(){
   float vNl=uNl, vNc=uNc, vFp=uFp, vFg=uFg;
   vec2 fuv=uCrop.xy+vUV*uCrop.zw, frame=(fuv-.5)*uFrame;
   float hd=length(uSize)*.5;
@@ -185,6 +223,7 @@ void main(){
     float p=vFp*e*smoothstep(0.,.06,c.b-c.g)*smoothstep(-.06,.03,c.r-c.g), g=vFg*e;
     c.rb-=max(c.rb-c.g,0.)*p; c.g-=max(c.g-max(c.r,c.b),0.)*g;
   }
+${full?'  if(uSkC.w>0.){ c=skin(c); L=dot(c,LW); }':''}
   // 텍스처: 선명도보다 굵고 명료도보다 가는 무늬. 큰 경계는 건드리지 않는다
   float tx=0.;
   if(vTex!=0.){ float R=max(px,max(uSize.x,uSize.y)*.0024), l=max(lod,log2(R*.45)), b=0.; for(int i=0;i<14;i++) b+=lum(disc(i,14.)*R/uSize,l); tx=L-b/14.; tx*=exp(-abs(tx)*7.)*vTex*(vTex>0.?1.5:.95); }
@@ -363,6 +402,33 @@ void main(){
   if(uAuto){ vec3 e=lab(toLin(clamp(textureLod(uSrc,vP/uS,uLod).rgb,0.,1.))*uGain)-lab(toLin(clamp(textureLod(uSrc,n/uS,uLod+2.).rgb,0.,1.))*uGain); w*=1.-smoothstep(.05,.11,length(e)); }
   o=vec4(w);
 }`;
+// 인물수정: 얼굴과 피부의 자리(person-find.js가 찾은 것)를 받아, 피부만 남긴 사진과 그 축소본을 만들어 둔다
+const SKFRAG = `#version 300 es
+precision highp float; precision highp sampler2D; in vec2 vUV; out vec4 o; uniform sampler2D uSrc,uAt; uniform float uLod,uHue;
+// 몸 피부의 자리는 성글어서 손가락 사이의 배경이 섞인다. 살빛(uHue: 피부의 붉은 정도)이 없는 픽셀은 뺀다
+void main(){ vec4 m=texture(uAt,vUV); vec3 c=clamp(textureLod(uSrc,vUV,uLod).rgb,0.,1.); float g=uHue>.04?smoothstep(.2,.5,(c.r-c.b)/max(c.r+c.g+c.b,1e-4)/uHue):1., w=max(m.r,m.g*g); o=vec4(c*w,w); }`;
+const SKIN_KEYS=['sm','tx','po','bl','fr','ev','sh','br','gl','dk']; // uSkA, uSkB, uSkC의 순서
+class SkinEngine {
+  constructor(E){ this.E=E; this.at=this.size=this.tex=null; }
+  // at: w×h RGBA8(얼굴, 몸, 눈 밑, 미간), size: sw×sh의 얼굴 너비(원본 픽셀, log2/16), hue: 피부의 붉은 정도
+  set({at,w,h,size,sw,sh,hue=0}){ const gl=this.E.gl; this.reset(); this.hue=hue;
+    this.at=this.E.newTex(13,false); gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,at);
+    this.size=this.E.newTex(14,false); gl.texImage2D(gl.TEXTURE_2D,0,gl.R16F,sw,sh,0,gl.RED,gl.FLOAT,size); }
+  reset(){ const gl=this.E.gl; for(const k of ['at','size','tex']){ if(this[k]) gl.deleteTexture(this[k]); this[k]=null; } }
+  // 지우개처럼 원본 픽셀이 바뀌면 다시 만든다
+  stale(){ if(this.tex) this.E.gl.deleteTexture(this.tex); this.tex=null; }
+  build(){ if(!this.at||this.tex) return; const E=this.E, gl=E.gl, k=Math.min(1,2048/Math.max(E.w,E.h)), w=Math.max(1,Math.round(E.w*k)), h=Math.max(1,Math.round(E.h*k));
+    if(!this.pr){ this.pr=E.program(VERT,SKFRAG); this.l={}; for(const n of ['uSrc','uAt','uLod','uHue','uFlip']) this.l[n]=gl.getUniformLocation(this.pr,n); this.fbo=gl.createFramebuffer(); }
+    this.tex=E.newTex(12,true); this.px=E.w/w; gl.texStorage2D(gl.TEXTURE_2D,1+Math.floor(Math.log2(Math.max(w,h))),E.half?gl.RGBA16F:gl.RGBA8,w,h);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,this.fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,this.tex,0); gl.disable(gl.SCISSOR_TEST); gl.disable(gl.BLEND); gl.viewport(0,0,w,h);
+    gl.useProgram(this.pr); gl.uniform1i(this.l.uSrc,0); gl.uniform1i(this.l.uAt,13); gl.uniform1f(this.l.uFlip,0); gl.uniform1f(this.l.uLod,Math.log2(this.px)); gl.uniform1f(this.l.uHue,this.hue);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,E.src); gl.activeTexture(gl.TEXTURE13); gl.bindTexture(gl.TEXTURE_2D,this.at); gl.drawArrays(gl.TRIANGLES,0,3);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null); gl.activeTexture(gl.TEXTURE12); gl.bindTexture(gl.TEXTURE_2D,this.tex); gl.generateMipmap(gl.TEXTURE_2D); }
+  bind(P,l){ const gl=this.E.gl, v=P.person?.v, on=!!(v&&this.tex), a=on?SKIN_KEYS.map(k=>(v[k]||0)/100):[]; for(const i of [3,4]) if(on) a[i]=1-(1-a[i])**2; // 잡티와 주근깨는 가운데 값에서도 눈에 띄게 준다
+    gl.uniform4f(l.uSkC,a[8]||0,a[9]||0,P.person?.body===0?0:1,on?1:0); if(!on) return;
+    gl.uniform4f(l.uSkA,...a.slice(0,4)); gl.uniform4f(l.uSkB,...a.slice(4,8)); gl.uniform1f(l.uSkPx,this.px); gl.uniform1f(l.uSkinGain,2**(this.E.base/2.3));
+    for(const [u,t] of [[12,this.tex],[13,this.at],[14,this.size]]){ gl.activeTexture(gl.TEXTURE0+u); gl.bindTexture(gl.TEXTURE_2D,t); } }
+}
 const KIND={linear:1,radial:2,color:3,lum:4,brush:5,ai:6};
 class MaskEngine {
   constructor(E) {
@@ -468,13 +534,13 @@ self.PhotoEngine = class {
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
     this.main=[]; this.use(false);
     this.fbo=gl.createFramebuffer(); this.fw=this.fh=0; this.lens=null;
-    this.masks=new MaskEngine(this);
+    this.masks=new MaskEngine(this); this.skin=new SkinEngine(this);
   }
   // 사진을 그리는 셰이더를 고른다
   use(full) {
     if(!this.main[+full]){
-      const gl=this.gl, pr=this.program(VERT,FRAG(full)), loc={}; gl.useProgram(pr); for(const n of ['uSrc','uGF','uCrop','uGl','uH','uFrame','uCen','uSize','uLens','uCaR','uCaB','uVg','uCa','uBase','uFlip','uRes','uAi','uMask','uAdj','uMaskN','uShow','uTone','uCv','uMix','uGrd','uCal','uHsl','uGr','uGb','uPrim','uProf','uTo','uFrom','uHs','uLk','uHsN','uLkN','uPcv','uEye','uEyeK','uEyeN','uSharp','uAis','uFx','uPtN','uPtShow','uPtA','uPtB','uStar','uStarN','uSun',...Object.keys(U)]) loc[n]=gl.getUniformLocation(pr,n);
-      gl.uniform1i(loc.uSrc,0); gl.uniform1i(loc.uGF,1); gl.uniform1i(loc.uGl,6); gl.uniform1i(loc.uMask,3); gl.uniform1i(loc.uRes,7); gl.uniform1i(loc.uTone,8); gl.uniform1i(loc.uHs,9); gl.uniform1i(loc.uLk,10); gl.uniform1i(loc.uPcv,11); gl.uniform1i(loc.uSharp,15);
+      const gl=this.gl, pr=this.program(VERT,FRAG(full)), loc={}; gl.useProgram(pr); for(const n of ['uSrc','uGF','uCrop','uGl','uH','uFrame','uCen','uSize','uLens','uCaR','uCaB','uVg','uCa','uBase','uFlip','uRes','uAi','uMask','uAdj','uMaskN','uShow','uTone','uCv','uMix','uGrd','uCal','uHsl','uGr','uGb','uPrim','uProf','uTo','uFrom','uHs','uLk','uHsN','uLkN','uPcv','uEye','uEyeK','uEyeN','uSharp','uAis','uFx','uPtN','uPtShow','uPtA','uPtB','uStar','uStarN','uSun','uSkin','uSkinAt','uSkinF','uSkA','uSkB','uSkC','uSkPx','uSkinGain',...Object.keys(U)]) loc[n]=gl.getUniformLocation(pr,n);
+      gl.uniform1i(loc.uSrc,0); gl.uniform1i(loc.uGF,1); gl.uniform1i(loc.uGl,6); gl.uniform1i(loc.uMask,3); gl.uniform1i(loc.uRes,7); gl.uniform1i(loc.uTone,8); gl.uniform1i(loc.uHs,9); gl.uniform1i(loc.uLk,10); gl.uniform1i(loc.uPcv,11); gl.uniform1i(loc.uSharp,15); gl.uniform1i(loc.uSkin,12); gl.uniform1i(loc.uSkinAt,13); gl.uniform1i(loc.uSkinF,14);
       this.main[+full]={pr,loc}; }
     ({pr:this.pr,loc:this.loc}=this.main[+full]);
   }
@@ -554,7 +620,7 @@ self.PhotoEngine = class {
     const c=this.newTex(11,false), d=new Float32Array(p.curve.length*4); p.curve.forEach((v,i)=>d[i*4]=v); gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,p.curve.length,1,0,gl.RGBA,gl.FLOAT,d);
     p.tex=[t3(9,p.hs),t3(10,p.look),c]; return p;
   }
-  free(){ const gl=this.gl; this.onFree?.(); this.setProfiles(null); this.dropRes(); this.dropSharp(); this.glints=null; this.lens=this.fringe=this.geoKey=null; if(this.src) gl.deleteTexture(this.src); if(this.gf) gl.deleteTexture(this.gf); this.src=this.gf=null; this.masks.reset(); }
+  free(){ const gl=this.gl; this.onFree?.(); this.setProfiles(null); this.dropRes(); this.dropSharp(); this.glints=null; this.lens=this.fringe=this.geoKey=null; if(this.src) gl.deleteTexture(this.src); if(this.gf) gl.deleteTexture(this.gf); this.src=this.gf=null; this.masks.reset(); this.skin.reset(); }
   // 원본 텍스처의 일부를 읽고 쓴다. 값은 0~1 RGBA. 지우개와 AI 노이즈 제거가 쓰고, 쓴 뒤에는 touchSrc()를 부른다
   peek(tex,x,y,w,h,lv,buf){ const gl=this.gl; this.pfb??=gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER,this.pfb); gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,lv);
     gl.readPixels(x,y,w,h,gl.RGBA,buf instanceof Float32Array?gl.FLOAT:gl.UNSIGNED_BYTE,buf); gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,null,0); gl.bindFramebuffer(gl.FRAMEBUFFER,null); return buf; }
@@ -564,7 +630,7 @@ self.PhotoEngine = class {
     this.poke(this.src,x,y,w,h,this.isRaw&&this.half?d:Uint8Array.from(d,v=>Math.max(0,Math.min(255,v*255+.5)))); }
   touchSrc(){ const gl=this.gl; this.glints=null; if(this.sharp) this.touchSharp(); gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D,this.src); gl.generateMipmap(gl.TEXTURE_2D);
     let lv=0, w=this.w, h=this.h; while(Math.max(w,h)>640){ lv++; w=Math.max(1,w>>1); h=Math.max(1,h>>1); }
-    const d=this.readSrc(0,0,w,h,lv).map(v=>Math.max(0,Math.min(1,v))), L=new Float32Array(w*h); for(let i=0;i<L.length;i++) L[i]=d[i*4]*.2126+d[i*4+1]*.7152+d[i*4+2]*.0722; this.setGuide(L,w,h); this.masks.reset(); }
+    const d=this.readSrc(0,0,w,h,lv).map(v=>Math.max(0,Math.min(1,v))), L=new Float32Array(w*h); for(let i=0;i<L.length;i++) L[i]=d[i*4]*.2126+d[i*4+1]*.7152+d[i*4+2]*.0722; this.setGuide(L,w,h); this.masks.reset(); this.skin.stale(); }
   // AI 노이즈 제거의 차이값. 8비트이고 128이 0, 끝값이 ±scale이다
   startRes(scale){ const gl=this.gl; this.dropRes(); while(gl.getError()); const t=this.newTex(7,true); gl.texStorage2D(gl.TEXTURE_2D,1+Math.floor(Math.log2(Math.max(this.w,this.h))),gl.RGBA8,this.w,this.h);
     if(gl.getError()){ gl.deleteTexture(t); throw new Error('memory'); } this.res=t; this.resScale=scale; this.resOn=false; }
@@ -626,7 +692,7 @@ self.PhotoEngine = class {
     gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D,this.sharpOn?this.sharp:this.src); gl.uniform1f(l.uAis,this.sharpOn?(P.ais||0)/100*self.PhotoSharpen.GAIN:0);
     const y=(P.eyes||[]).slice(0,EYES); gl.uniform1i(l.uEyeN,y.length);
     if(y.length){ gl.uniform4fv(l.uEye,y.flatMap(e=>{ const k=.65+e.size*.0112; return [e.x,e.y,e.rx*k,e.ry*k]; })); gl.uniform1fv(l.uEyeK,y.map(e=>1-e.dark*.009)); }
-    this.masks.bind(P,l,show);
+    this.masks.bind(P,l,show); this.skin.bind(P,l);
   }
   // 톤 커브, 색 혼합, 컬러 그레이딩, 카메라 보정
   colors(P) {
@@ -645,7 +711,7 @@ self.PhotoEngine = class {
     if(P.sra>0){ const [u,v]=this.sunAt(P), out=u<0||v<0||u>1||v>1; gl.uniform3f(l.uSun,...at(u,v),out?0:1); }
     if(P.ml>0){ const s=this.lights().stars.slice(0,STARS).map(q=>[...at(q.x,q.y),q.size,q.k]).filter(q=>q.every(isFinite)); gl.uniform1i(l.uStarN,s.length); if(s.length) gl.uniform4fv(l.uStar,s.flat()); }
   }
-  static needsFull(P){ return P.pts?.length>0||P.glow>0||FXON.some(k=>P[k]>0); }
+  static needsFull(P){ return !!P.person||P.pts?.length>0||P.glow>0||FXON.some(k=>P[k]>0); }
   static needsSoft(P){ return P.glow>0||P.sra>0||P.atm>0||P.my>0||P.lga>0; }
   // 해의 자리(원본의 0~1). 고르지 않았으면 가장 밝은 곳
   sunAt(P){ return P.sun||this.lights().sun; }
@@ -667,7 +733,7 @@ self.PhotoEngine = class {
   prepare(P) {
     if(P.ca&&!this.fringe) this.fringe=this.lens?.r?{r:this.lens.r,b:this.lens.b}:self.PhotoFringe?.(this,P)||{r:ONE,b:ONE};
     if(P.ml>0||P.sra>0) this.lights(); // 그릴 곳을 정한 뒤에 원본을 읽으면 그릴 곳이 풀린다
-    this.masks.build(P.masks); if(!PhotoEngine.needsSoft(P)) return;
+    this.masks.build(P.masks); if(P.person) this.skin.build(); if(!PhotoEngine.needsSoft(P)) return;
     const gl=this.gl, S=320, f=this.frame(P), k=S/Math.max(f.w,f.h), w=Math.max(8,Math.round(f.w*k)), h=Math.max(8,Math.round(f.h*k)), F=this.half;
     if(!this.blur){ const p=this.blur=this.program(VERT,BLUR); gl.useProgram(p); gl.uniform1i(gl.getUniformLocation(p,'uT'),6); this.bl=Object.fromEntries(['uD','uS','uMode','uPick'].map(n=>[n,gl.getUniformLocation(p,n)])); this.gfb=gl.createFramebuffer(); }
     if(this.gw!==w||this.gh!==h){ this.gw=w; this.gh=h;
