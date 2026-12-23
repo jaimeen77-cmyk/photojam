@@ -23,7 +23,7 @@ const KEEP=[...GEO,'lvig','ca','fp','fg','srad','sdet','smask','nl','nd','nc','a
 // 보정을 복사하거나 사전 설정으로 저장할 때 고르는 묶음: 이름, 표시, 값, 처음에 켤지
 const names=s=>DEF[s].map(d=>d[0]), PARTS=[['light','빛 (노출, 대비, 밝은 영역…)',['exp','con','hi','sh','wh','bl'],true],['curve','곡선',['curve',...names('curve')],true],['wb','색온도와 색조',['temp','tint'],true],
   ['color','색 (생동감, 채도, 흑백, 색상 혼합, 색 보정)',['vib','sat','bw','cam','pts',...names('mix'),...names('grade'),...names('calib')],true],['effect','텍스처, 부분 대비, 디헤이즈와 효과',['tex','cla','dhz','sun',...names('effect')],true],['detail','세부 사항과 AI',['sr',...names('detail')],true],['optics','광학',['lens','ca',...names('optics')],true],['mask','마스크',['masks'],true],['crop','자르기와 수평',['rot','flip','angle','crop','pv','ph','pf'],false]];
-const ZERO=()=>({...Object.fromEntries(ALL.map(d=>[d[0],d[5]||0])),rot:0,flip:0,pf:0,lens:0,ca:0,bw:0,sr:0,rd:0,cam:'',curve:null,pts:[],sun:null,crop:{x:0,y:0,w:1,h:1},masks:[],erase:[],eyes:[],person:null,log:[]}); // log: 적용한 순서 (applied.js)
+const ZERO=()=>({...Object.fromEntries(ALL.map(d=>[d[0],d[5]||0])),rot:0,flip:0,pf:0,lens:0,ca:0,bw:0,sr:0,rd:0,cam:'',curve:null,pts:[],sun:null,crop:{x:0,y:0,w:1,h:1},masks:[],erase:[],eyes:[],person:null,pre:null,log:[]}); // pre: 고른 프리셋과 적용 강도 (strength.js), log: 적용한 순서 (applied.js)
 const PRESETS=[['원본',{}],['선명한 풍경',{con:14,hi:-35,sh:28,vib:38,cla:28,shp:30}],['따뜻한 오후',{exp:.15,temp:28,tint:5,hi:-25,sh:15,vib:15,vig:-15}],
   ['맑고 투명',{exp:.35,con:-8,hi:-20,sh:30,wh:15,temp:-8,vib:18}],['필름',{con:-10,hi:-30,bl:35,temp:10,tint:-6,sat:-18,grain:35,vig:-12}],
   ['차분한 톤',{con:-12,hi:-20,sh:18,sat:-32,temp:-6,bl:15}],['깊은 밤',{exp:-.4,con:22,temp:-24,hi:-20,sat:-8,vig:-38}],['흑백',{sat:-100,con:22,cla:22,hi:-15,grain:18}]];
@@ -84,20 +84,20 @@ function drawPresets(){
   const l=presets.tiles(), me=drawPresets.turn=(drawPresets.turn||0)+1, more=()=>{ if(me!==drawPresets.turn||!loaded) return; for(const [b,q] of l.splice(0,3)) one(b,{...ZERO(),...q.v,masks:P.masks,...keep()}); if(l.length) requestAnimationFrame(more); }; requestAnimationFrame(more);
 }
 // 고른 사전 설정의 값이 지금 값과 같으면 표시한다
-function markPresets(){ const cur=presets.cur, on=!!cur&&Object.entries(cur.v).every(([k,v])=>same(v,P[k])); for(const [b,q] of presets.tiles()){ const me=on&&q===cur; b.classList.toggle('on',me); b.setAttribute('aria-pressed',me); } }
+function markPresets(){ const cur=presets.cur, on=!!cur&&Object.entries(cur.v).every(([k,v])=>same(v,P[k])); for(const [b,q] of presets.tiles()){ const me=on&&q===cur||strength.is(P,q.id); b.classList.toggle('on',me); b.setAttribute('aria-pressed',me); } }
 
 /* 보정값과 기록 */
 function sync(){
   for(const [k] of ALL){ $(k).value=P[k]; if($(k+'N')) $(k+'N').value=+P[k].toFixed(2); }
   $('lens').checked=!!P.lens; $('ca').checked=!!P.ca; cams.sync();
   retouch?.sync(); undoable(); $('redo').disabled=at>=hist.length-1;
-  document.querySelectorAll('#presets button').forEach((b,i)=>{ const q={...ZERO(),...PRESETS[i][1]}; const on=!P.curve&&!P.pts.length&&!P.bw&&ALL.every(([k])=>KEEP.includes(k)||q[k]===P[k]); b.classList.toggle('on',on); b.setAttribute('aria-pressed',on); });
+  document.querySelectorAll('#presets button').forEach((b,i)=>{ const q={...ZERO(),...PRESETS[i][1]}; const on=!P.curve&&!P.pts.length&&!P.bw&&ALL.every(([k])=>KEEP.includes(k)||q[k]===P[k])||strength.is(P,'기본|'+PRESETS[i][0]); b.classList.toggle('on',on); b.setAttribute('aria-pressed',on); });
   document.querySelectorAll('#ratios button').forEach((b,i)=>b.classList.toggle('on',RATIOS[i][1]===ratio));
   for(const c of document.querySelectorAll('.chips button')) c.classList.toggle('dot',c.dataset.g>=0&&DEF[c.dataset.s].some(d=>d[6]===+c.dataset.g&&P[d[0]]!==(d[5]||0)));
-  M.sync(); drawCurve(); markPresets(); eyes?.sync(); person?.sync(); panel?.sync(); sharp?.sync(); $('sr').checked=!!P.sr; $('rd').checked=!!P.rd; $('rd').disabled=!E?.isRaw||phone; redo(); marks(); applied?.sync(); paint();
+  M.sync(); drawCurve(); markPresets(); syncStrength(); eyes?.sync(); person?.sync(); panel?.sync(); sharp?.sync(); $('sr').checked=!!P.sr; $('rd').checked=!!P.rd; $('rd').disabled=!E?.isRaw||phone; redo(); marks(); applied?.sync(); paint();
 }
 const shape=()=>JSON.stringify(GEO.map(k=>P[k]));
-function commit(){ if(applied) P.log=applied.order(hist[at].log,P); if(!same(P,hist[at])){ hist=hist.slice(Math.max(0,at-99),at+1); hist.push(clone(P)); at=hist.length-1; remember(); } sync(); }
+function commit(){ if(P.pre&&!strength.any(P)) P.pre=null; if(applied) P.log=applied.order(hist[at].log,P); if(!same(P,hist[at])){ hist=hist.slice(Math.max(0,at-99),at+1); hist.push(clone(P)); at=hist.length-1; remember(); } sync(); }
 function step(d){ const n=at+d; if(n<0||n>=hist.length) return; const g=shape(); at=n; P=clone(hist[at]); remember(); sync(); if(g!==shape()) drawPresets(); }
 
 // 지우개와 AI 노이즈 제거 (retouch.js)
@@ -154,7 +154,14 @@ document.querySelectorAll('[data-reset]').forEach(b=>b.onclick=()=>{ const s=b.d
 $('licBtn').onclick=async()=>{ $('licBox').showModal(); $('licText').textContent||=await fetch('vendor/LICENSES.txt').then(r=>r.text()).catch(()=>'앱 폴더의 vendor/LICENSES.txt에 있어요.'); };
 $('resetAll').onclick=()=>{ P=ZERO(); ratio=0; commit(); drawPresets(); };
 PRESETS.forEach(([t,v])=>{ const b=document.createElement('button'); b.append(document.createElement('canvas'),t); $('presets').append(b);
-  b.onclick=()=>{ const q={...ZERO(),...v,masks:P.masks}; for(const k of KEEP) q[k]=P[k]; P=q; commit(); }; });
+  b.onclick=()=>{ const q={...ZERO(),...v,masks:P.masks}; for(const k of KEEP) q[k]=P[k]; if(t!=='원본') q.pre=strength.start(P,Object.fromEntries(Object.entries(q).filter(([k])=>!KEEP.includes(k))),[],'기본|'+t,t); P=q; commit(); }; });
+
+/* 프리셋 적용 강도 (strength.js) */
+// 딸린 막대(크기, 종류, 방향)와 곡선의 경계처럼 세기가 아닌 값은 섞지 않는다
+const strength=PhotoStrength({zero:ZERO,limit:Object.fromEntries(ALL.map(([k,,a=-100,b=100,st=1])=>[k,[a,b,st]])),fixed:[...Object.values(SUBS).flat(),'att','lgt','cv1','cv2','cv3','crs','gbl','gbal','bw','cam','sun'],skip:[...GEO,'lvig','ca','sr','rd']});
+function syncStrength(){ const p=P.pre, r=$('presetAmt'), n=$('presetAmtN'); r.disabled=n.disabled=!p; r.value=n.value=p?p.amt:100; $('presetAmtOf').textContent=p?p.name:''; $('presetAmtRow').classList.toggle('off',!p); }
+{ const r=$('presetAmt'), n=$('presetAmtN'), set=(v,done)=>{ const was=hist[at]; if(!was?.pre) return; Object.assign(P,strength.set(clone(was),v)); if(!done){ n.value=v; return paint(); } if(v===was.pre.amt) P.pre=was.pre; commit(); };
+  r.oninput=()=>{ if(Math.abs(r.value-100)<3&&(r.matches(':active')||$('presetAmtRow').classList.contains('drag'))) r.value=100; set(+r.value); }; r.onchange=()=>set(+r.value,true); n.onchange=()=>set(Math.max(0,Math.min(200,Math.round(parseFloat(n.value))||0)),true); n.onfocus=()=>n.select(); PhotoSlider($('presetAmtRow'),r,()=>set(100,true)); }
 
 /* 사전 설정과 보정 복사 (xmp.js, presets.js) */
 const drawCurve=PhotoCurve({get:()=>P,paint,commit});
@@ -171,10 +178,10 @@ const uid=()=>Math.random().toString(36).slice(2,10); let applying=false;
 // whole: 붙여넣기. 복사한 사진의 마스크로 바꾼다. 사전 설정은 직접 만든 마스크를 두고 사전 설정이 넣은 것만 바꾼다
 async function applySet(p,whole){ if(applying||!loaded) return false; applying=true; const shot=seq;
   try{ let r=null, fail=false; if(p.masks?.length){ if(cropping) go('edit'); try{ r=await refit(p.masks); if(!r) return false; }catch(e){ console.error(e); if(shot!==seq) return false; fail=true; } if(shot!==seq) return false; }
-    const g=shape(); Object.assign(P,structuredClone(p.v)); if(p.wb) Object.assign(P,PhotoAutoWB(E,P));
+    const g=shape(), was=clone(P), v=structuredClone(p.v); Object.assign(P,v); if(p.wb){ const w=PhotoAutoWB(E,P); Object.assign(P,w); Object.assign(v,w); }
     const up=p.up&&UP[p.up](), far=!!up&&(Math.abs(up.angle)>6||Math.abs(up.pv)>15||Math.abs(up.ph)>15); if(up&&!far) Object.assign(P,up); // 많이 기울이는 결과는 잘못 짚었을 때가 많다
     if(whole&&p.masks&&!fail) P.masks=r?r.out:[]; else if(r) P.masks=[...P.masks.filter(m=>!m.pre),...r.out.map(m=>({...m,pre:true}))].slice(0,16);
-    commit(); if(g!==shape()) drawPresets();
+    P.pre=whole?null:strength.start(was,v,r?P.masks.filter(m=>m.pre):[],p.id,p.name); commit(); if(g!==shape()) drawPresets();
     say((whole?'보정을 붙여넣었어요.':'')+(fail?' 마스크는 만들지 못했어요.':r?.lost.length?' 이 사진에서 찾지 못해 마스크를 뺐어요: '+r.lost.join(', ')+'.':'')+(far?' 자동 수평은 사진이 많이 바뀌어서 넣지 않았어요.':''),fail||far||r?.lost.length?7000:whole?2500:0); return true; }
   finally{ applying=false; } }
 const presets=PhotojamPresets({loaded:()=>loaded,P:()=>P,parts:PARTS,apply:applySet,store:{get,put},say,mark:()=>markPresets(),drawn:()=>{ markPresets(); drawPresets(); },

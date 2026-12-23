@@ -106,6 +106,7 @@
         <div class="row"><button id="copyBtn" type="button" title="보정 복사 (Ctrl+Shift+C)">보정 복사</button><button id="pasteBtn" type="button" title="보정 붙여넣기 (Ctrl+Shift+V)" disabled>붙여넣기</button></div>
         <div class="row"><button id="presetSave" type="button">지금 보정 저장</button><button id="presetLoad" type="button" title="라이트룸 사전 설정(.xmp) 불러오기">불러오기</button></div>
         <input id="xmpFile" type="file" accept=".xmp" multiple hidden>
+        <div id="presetAmtRow" class="s off"><label for="presetAmt">적용 강도 <span id="presetAmtOf"></span></label><input id="presetAmtN" type="number" aria-label="적용 강도 값 (%)" min="0" max="200" step="1" inputmode="numeric" value="100" disabled><input id="presetAmt" type="range" min="0" max="200" step="1" value="100" disabled></div>
         <div id="presetInfo" hidden><b id="presetName"></b><p id="presetNote" class="hint"></p><div class="row"><button id="presetEdit" type="button">이름 바꾸기</button><button id="presetDel" type="button" class="danger">삭제</button></div></div>
         <div id="mine"></div>
         <h3>기본</h3><div id="presets" class="presets"></div></section>
@@ -335,6 +336,7 @@
 <script src="masks.js"></script>
 <script src="xmp.js"></script>
 <script src="curve.js"></script>
+<script src="strength.js"></script>
 <script src="presets.js"></script>
 <script src="applied.js"></script>
 <script src="app.js"></script>
