@@ -166,27 +166,45 @@ function lensInfo(){ const l=E.lens, ok=!!(l&&(l.d||l.v)); $('lens').disabled=!o
 
 /* 카메라 프로필. PC에서는 깔려 있는 라이트룸에서 찾고, 직접 넣은 파일은 이 기기에 기억한다 */
 const cams={
-  raw:'', list:[], seen:new Map(), // raw: 지금 RAW를 찍은 카메라, list: 그 카메라의 프로필 {name, ev, buf}
+  raw:'', list:[], seen:new Map(), lent:'', from:null, // raw: 지금 사진을 찍은 카메라, list: 쓸 수 있는 프로필 {name, model, ev, buf}, lent: 프로필을 빌려 온 카메라, from: JPEG에 입혀져 있다고 보는 프로필
+  async of(camera){ // 이 카메라의 프로필을 모은다
+    const m=PhotoProfile.key(camera); if(!m) return []; if(this.seen.has(m)) return this.seen.get(m); const all=[], add=b=>{ try{ const p=PhotoProfile.head(b); if(PhotoProfile.key(p.model)===m&&!all.some(q=>q.name===p.name)) all.push(p); }catch(e){ console.error(e); } };
+    for(const k of await keys()) if(String(k).startsWith('dcp:'+m+':')){ const b=await get(k); if(b) add(b); }
+    for(const b of await pc?.profiles(camera).catch(e=>{ console.error(e); return []; })||[]) add(new Uint8Array(b).buffer);
+    if(all.length) this.seen.set(m,all); return all;
+  },
+  start(d,camera){ this.d=d; this.raw=camera; this.list=[]; this.lent=''; this.from=null; this.need=false; return this.turn={}; },
   async load(d){
-    this.raw=d?.cam?d.camera:''; this.list=[]; const m=PhotoProfile.key(this.raw), me=this.turn={}; if(!m){ E.setProfiles(null); return; }
-    if(!this.seen.has(m)){ const all=[], add=b=>{ try{ const p=PhotoProfile.head(b); if(PhotoProfile.key(p.model)===m&&!all.some(q=>q.name===p.name)) all.push(p); }catch(e){ console.error(e); } };
-      for(const k of await keys()) if(String(k).startsWith('dcp:'+m+':')){ const b=await get(k); if(b) add(b); }
-      for(const b of await pc?.profiles(d.camera).catch(e=>{ console.error(e); return []; })||[]) add(new Uint8Array(b).buffer);
-      this.seen.set(m,all); }
-    if(me!==this.turn) return; this.list=this.seen.get(m); const lift=PhotoProfile.lift(this.list);
-    E.setProfiles(new Map(this.list.map(p=>[p.name,()=>PhotoProfile.develop(PhotoProfile.parse(p.buf),d.cam,lift)]))); this.d=d;
+    const me=this.start(d,d?.cam?d.camera:''); if(!this.raw){ E.setProfiles(null); return; }
+    const all=await this.of(this.raw); if(me!==this.turn) return; this.list=all; const lift=PhotoProfile.lift(all);
+    E.setProfiles(new Map(all.map(p=>[p.name,()=>PhotoProfile.develop(PhotoProfile.parse(p.buf),d.cam,lift)])));
+  },
+  // RAW가 아닌 사진: 이미 입혀진 색을 풀고 고른 프로필을 입힌다. 자기 카메라에 없는 프로필은 소니 a1 II(없으면 기기에 넣어 둔 다른 카메라)의 것을 빌린다
+  async photo(f){
+    const me=this.start(f,''), {camera,look}=PhotoLook.read(await f.slice(0,262144).arrayBuffer()), style=l=>l.filter(p=>/^Camera /.test(p.name)); // Adobe 표준은 RAW의 색을 처음 만드는 프로필이라 뺀다
+    const own=style(await this.of(camera)), kept=(await keys()).filter(k=>String(k).startsWith('dcp:')).map(k=>k.split(':')[1]); let more=[]; for(const c of ['Sony ILCE-1M2',...kept]) if((more=style(await this.of(c))).length) break;
+    if(me!==this.turn) return; this.raw=camera; const src=PhotoLook.from(own.length?own:more,look); if(!src.p){ this.need=own.length+more.length>0; return E.setProfiles(null); }
+    this.list=[...own,...more.filter(p=>!PhotoProfile.find(own,p.name))]; this.lent=this.list.length>own.length?more[0].model:''; this.from=src;
+    E.setProfiles(new Map(this.list.map(p=>[p.name,()=>PhotoProfile.swap(PhotoProfile.parse(src.p.buf),PhotoProfile.parse(p.buf))])));
   },
   async add(files){
     const got=[]; let bad=0; for(const f of files) try{ const b=await f.arrayBuffer(), p=PhotoProfile.head(b); await put('dcp:'+PhotoProfile.key(p.model)+':'+p.name,b); got.push(p); }catch{ bad++; }
     if(!got.length) return say('카메라 프로필(.dcp)로 읽을 수 없는 파일이에요.',6000); this.seen.clear(); const here=got.filter(p=>PhotoProfile.key(p.model)===PhotoProfile.key(this.raw)).length;
-    if(this.raw) await this.load(this.d); sync(); drawPresets(); say('프로필 '+got.length+'개를 넣었어요.'+(bad?' 읽을 수 없는 파일 '+bad+'개는 뺐어요.':'')+(this.raw&&!here?' 지금 사진의 카메라('+this.raw+')용은 아니에요.':''),6000);
+    if(this.d) await (this.d instanceof Blob?this.photo(this.d):this.load(this.d)); sync(); drawPresets(); say('프로필 '+got.length+'개를 넣었어요.'+(bad?' 읽을 수 없는 파일 '+bad+'개는 뺐어요.':'')+(this.d?.cam&&!here?' 지금 사진의 카메라('+this.raw+')용은 아니에요.':''),6000);
   },
   sync(){
-    const s=$('cam'), L=PhotoProfile, now=E?.isRaw&&P.cam?L.find(this.list,P.cam):null, pair=n=>n.replace(/ v\d+$/,''), show=this.list.filter(p=>p===now||!this.list.some(q=>q!==p&&q!==now&&pair(q.name)===pair(p.name)&&q.name>p.name)&&!(now&&pair(now.name)===pair(p.name)));
+    const s=$('cam'), L=PhotoProfile, now=E&&P.cam?L.find(this.list,P.cam):null, pair=n=>n.replace(/ v\d+$/,''), show=this.list.filter(p=>p===now||!this.list.some(q=>q!==p&&q!==now&&pair(q.name)===pair(p.name)&&q.name>p.name)&&!(now&&pair(now.name)===pair(p.name)));
     const lost=P.cam&&!now&&loaded, rank=n=>/^Camera /.test(n)?0:/^Adobe/.test(n)?1:2;
-    s.replaceChildren(new Option('포토잼 기본',''),...show.sort((a,b)=>rank(a.name)-rank(b.name)||a.name.localeCompare(b.name)).map(p=>new Option(L.label(p.name),p.name))); if(lost) s.append(new Option(L.label(P.cam)+' (없음)',P.cam));
+    s.replaceChildren(new Option(E&&!E.isRaw&&loaded?'원래 색':'포토잼 기본',''),...show.sort((a,b)=>rank(a.name)-rank(b.name)||a.name.localeCompare(b.name)).map(p=>new Option(L.label(p.name),p.name))); if(lost) s.append(new Option(L.label(P.cam)+' (없음)',P.cam));
     s.value=now?now.name:P.cam; s.disabled=!this.list.length&&!lost;
-    $('camInfo').textContent=!loaded?'':!E.isRaw?'프로필은 RAW 사진에만 쓸 수 있어요.'+(P.cam?' "'+L.label(P.cam)+'"는 적용되지 않았어요.':''):lost?'이 카메라에는 "'+L.label(P.cam)+'" 프로필이 없어서 포토잼 기본 색으로 보여요.':this.list.length?'':pc?'이 PC의 라이트룸에서 이 카메라의 프로필을 찾지 못했어요.':'라이트룸이 깔린 PC에서 이 카메라의 프로필 파일(.dcp)을 옮겨 와 추가해 주세요.';
+    $('camInfo').textContent=!loaded?'':lost?(!E.isRaw&&/^Adobe /.test(P.cam)?'"'+L.label(P.cam)+'"은 RAW 사진에만 쓸 수 있어서 적용하지 않았어요.':'이 '+(E.isRaw?'카메라에는':'사진에 쓸')+' "'+L.label(P.cam)+'" 프로필이 없어서 '+(E.isRaw?'포토잼 기본 색으로':'원래 색으로')+' 보여요.')
+      :this.list.length?E.isRaw?'':this.about():this.need?'RAW가 아닌 사진에 쓰려면 표준 프로필(Camera ST 또는 Camera Standard)도 추가해 주세요.':pc?'이 PC의 라이트룸에서 '+(E.isRaw?'이 카메라':'소니 카메라')+'의 프로필을 찾지 못했어요.':'라이트룸이 깔린 PC에서 '+(E.isRaw?'이 카메라':'소니 카메라')+'의 프로필 파일(.dcp)을 옮겨 와 추가해 주세요.';
+  },
+  // JPEG에 쓸 때 RAW와 다른 점을 알린다
+  about(){
+    const {p,sure,mono}=this.from, n='"'+PhotoProfile.label(p.name)+'"'; return (mono?'흑백으로 찍은 사진이라 색은 되살릴 수 없어요. ':'')
+      +(sure?n+'로 찍은 사진이라, 그 색을 풀고 고른 프로필을 입혀요.':'찍을 때의 색 설정을 '+(mono?'':'알 수 없어서 ')+n+'로 보고 바꿔요.')+' RAW에 쓴 것과 비슷하지만 똑같지는 않고, 하얗게 날아간 곳은 되살아나지 않아요.'
+      +(this.lent?' 이 카메라에 없는 프로필은 '+this.lent.replace(/^Sony ILCE-1M2$/,'소니 a1 II')+'의 것을 써요.':'');
   },
 };
 $('cam').onchange=()=>{ P.cam=$('cam').value; commit(); drawPresets(); };
@@ -318,7 +336,7 @@ async function openFile(f,keep,params,from=null){
       catch(e){ if(half) throw new Error('memory'); half=true; d=await develop(id,f,true); if(me!==seq) return; E.setRaw16(d.px,d.w,d.h,d.lens,d.cam); }
       await cams.load(d); if(me!==seq) return;
       note=(d.camera?d.camera+' ':'')+'RAW, '+d.w+'×'+d.h+(d.halved?' (이 기기에 맞춰 가로세로 절반 크기로 열었어요)':'');
-    } else { const b=await bitmap(f); if(me!==seq) return b.close?.(); cams.load(null); E.setImage(b); b.close?.(); if(E.shrunk) note='이 기기에서 다룰 수 있는 크기인 '+E.w+'×'+E.h+'로 줄여서 열었어요'; }
+    } else { const b=await bitmap(f); if(me!==seq) return b.close?.(); E.setImage(b); b.close?.(); await cams.photo(f); if(me!==seq) return; if(E.shrunk) note='이 기기에서 다룰 수 있는 크기인 '+E.w+'×'+E.h+'로 줄여서 열었어요'; }
   }catch(e){ if(me!==seq) return; console.error(e);
     const heic=/\.(heic|heif)$/i.test(f.name||'');
     say(e.message==='raw-tool'?'RAW 해석기를 불러오지 못했어요. 다시 열어 보세요.':heic?'이 브라우저는 HEIC 사진을 열지 못해요. Safari로 열거나 JPEG로 바꿔 주세요.':raw?'이 RAW 파일은 아직 열 수 없어요 ('+e.message+')':'이 파일은 사진으로 열 수 없어요.');

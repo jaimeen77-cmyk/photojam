@@ -19,6 +19,7 @@ uniform sampler2DArray uMask; uniform vec4 uAdj[${MASKS*4}]; uniform int uMaskN,
 uniform float uBase,uExp,uCon,uHi,uSh,uWh,uBl,uTemp,uTint,uSat,uVib,uCla,uShp,uVig,uGrain;
 // 카메라 프로필(profile.js). uTo: sRGB → ProPhoto, uHs: 색조·채도·밝기 표, uLk: 노출 뒤에 쓰는 표, uPcv: 톤 곡선. 표의 크기(채도, 색조, 밝기)가 0이면 없는 표다
 uniform bool uProf; uniform mat3 uTo,uFrom; uniform highp sampler3D uHs,uLk; uniform vec4 uHsN,uLkN; uniform sampler2D uPcv;
+uniform bool uLut; // JPEG에 쓰는 프로필: uHs에 색을 옮길 양이 들어 있다 (PhotoProfile.swap)
 uniform float uSrad,uSdet,uSmask,uNl,uNd,uNc,uFp,uFg,uGlow;
 uniform float uTex,uDhz,uVmid,uVrnd,uVfe,uGsz,uGfr,uCst;
 uniform sampler2D uTone; // 톤 커브: rgb는 채널별, a는 전체
@@ -68,6 +69,7 @@ vec3 table(vec3 c, highp sampler3D t, vec4 n){
 float pcurve(float x){ return texture(uPcv,vec2((sqrt(clamp(x,0.,1.))*1023.+.5)/1024.,.5)).r; }
 // 가장 큰 값과 작은 값만 곡선에 넣고 가운데 값은 비율대로 두어 색조를 지킨다
 vec3 ptone(vec3 c){ float a=max(c.r,max(c.g,c.b)), b=min(c.r,min(c.g,c.b)), A=pcurve(a), B=pcurve(b); return a>b?B+(A-B)*(c-b)/(a-b):vec3(A); }
+vec3 swap(vec3 c){ c=clamp(c,0.,1.); float n=float(textureSize(uHs,0).x); return clamp(c+textureLod(uHs,(c*(n-1.)+.5)/n,0.).rgb,0.,1.); }
 vec2 uv, uvR, uvB; // 원본에서의 자리(0~1). 빨강과 파랑은 색수차만큼 다르다
 vec3 at(vec2 d, float lod){ vec3 c=srcAt(uv+d,lod); if(uCa){ c.r=srcAt(uvR+d,lod).r; c.b=srcAt(uvB+d,lod).b; } return c; }
 float lum(vec2 d, float lod){ return dot(at(d,lod),LW); }
@@ -140,13 +142,14 @@ void main(){
   if(vTex!=0.){ float R=max(px,max(uSize.x,uSize.y)*.0024), l=max(lod,log2(R*.45)), b=0.; for(int i=0;i<14;i++) b+=lum(disc(i,14.)*R/uSize,l); tx=L-b/14.; tx*=exp(-abs(tx)*7.)*vTex*(vTex>0.?1.5:.95); }
   vec2 ab=texture(uGF,uv).rg;
   float base=clamp(ab.x*L+ab.y,0.,1.);
+  float bs=base; if(uLut){ c=swap(c); bs=dot(swap(vec3(base)),LW); }
   vec3 lin=uProf?sign(c)*toLin(abs(c)):toLin(c);
   vec3 wb=vec3(exp2(vTemp*.55+vTint*.12),exp2(-vTint*.28),exp2(-vTemp*.55+vTint*.12));
   lin*=wb/dot(wb,LW);
   if(uCal) lin=fit(uPrim*lin);
   if(uProf){ lin=clamp(uTo*lin,0.,1.); if(uHsN.x>0.) lin=table(lin,uHs,uHsN); }
   float ev=uBase+vExp+log2(max(poly(uVg,r2),.05)), gain=exp2(ev);
-  float bl=toLin(vec3(base)).x*gain; bl=toGam(vec3(uProf?pcurve(bl):bl)).x;
+  float bl=toLin(vec3(bs)).x*gain; bl=toGam(vec3(uProf?pcurve(bl):bl)).x;
   float st=vSh*1.5*(1.-smoothstep(0.,.6,bl))+vHi*1.4*smoothstep(.42,1.,bl);
   lin*=gain*exp2(st);
   lin=shoulder(lin,1.-.45*clamp(ev+max(vSh,0.)*.2,0.,1.));
@@ -408,7 +411,7 @@ self.PhotoEngine = class {
     gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
-    this.loc={}; for(const n of ['uSrc','uGF','uCrop','uGl','uH','uFrame','uCen','uSize','uLens','uCaR','uCaB','uVg','uCa','uBase','uFlip','uRes','uAi','uMask','uAdj','uMaskN','uShow','uTone','uCv','uMix','uGrd','uCal','uHsl','uGr','uGb','uPrim','uProf','uTo','uFrom','uHs','uLk','uHsN','uLkN','uPcv','uEye','uEyeK','uEyeN',...Object.keys(U)]) this.loc[n]=gl.getUniformLocation(pr,n);
+    this.loc={}; for(const n of ['uSrc','uGF','uCrop','uGl','uH','uFrame','uCen','uSize','uLens','uCaR','uCaB','uVg','uCa','uBase','uFlip','uRes','uAi','uMask','uAdj','uMaskN','uShow','uTone','uCv','uMix','uGrd','uCal','uHsl','uGr','uGb','uPrim','uProf','uLut','uTo','uFrom','uHs','uLk','uHsN','uLkN','uPcv','uEye','uEyeK','uEyeN',...Object.keys(U)]) this.loc[n]=gl.getUniformLocation(pr,n);
     gl.uniform1i(this.loc.uSrc,0); gl.uniform1i(this.loc.uGF,1); gl.uniform1i(this.loc.uGl,6); gl.uniform1i(this.loc.uMask,3); gl.uniform1i(this.loc.uRes,7); gl.uniform1i(this.loc.uTone,8); gl.uniform1i(this.loc.uHs,9); gl.uniform1i(this.loc.uLk,10); gl.uniform1i(this.loc.uPcv,11);
     this.fbo=gl.createFramebuffer(); this.fw=this.fh=0; this.lens=null;
     this.masks=new MaskEngine(this);
@@ -480,12 +483,14 @@ self.PhotoEngine = class {
     return [.2104542553*l+.793617785*m-.0040720468*t,1.9779984951*l-2.428592205*m+.4505937099*t,.0259040371*l+.7827717662*m-.808675766*t].map(q=>+q.toFixed(4));
   }
   static pack(px,w,h){ return pack(px,w,h); }
-  // 이 사진에 쓸 수 있는 프로필들. list: Map(이름 → PhotoProfile.develop의 결과). 표는 처음 쓸 때 올린다
+  // 이 사진에 쓸 수 있는 프로필들. list: Map(이름 → RAW는 PhotoProfile.develop, 그 밖의 사진은 swap의 결과). 표는 처음 쓸 때 올린다
   setProfiles(list){ const gl=this.gl; for(const p of this.profs?.values()||[]) for(const t of p?.tex||[]) gl.deleteTexture(t); this.profs=list; }
   profile(name){
-    let p=name&&this.isRaw&&this.profs?self.PhotoProfile.pick(this.profs,name):null; if(!p||p.tex) return p||null; const gl=this.gl, t3=(unit,m)=>{ if(!m) return null; const t=gl.createTexture(), d=new Float32Array(m.h*m.s*m.v*4); for(let i=0;i<d.length/4;i++) for(let c=0;c<3;c++) d[i*4+c]=m.data[i*3+c];
+    let p=name&&this.profs?self.PhotoProfile.pick(this.profs,name):null; if(!p||p.tex) return p||null; const gl=this.gl, t3=(unit,m)=>{ if(!m) return null; const t=gl.createTexture(), d=new Float32Array(m.h*m.s*m.v*4); for(let i=0;i<d.length/4;i++) for(let c=0;c<3;c++) d[i*4+c]=m.data[i*3+c];
       gl.activeTexture(gl.TEXTURE0+unit); gl.bindTexture(gl.TEXTURE_3D,t); gl.texImage3D(gl.TEXTURE_3D,0,gl.RGBA16F,m.s,m.h,m.v,0,gl.RGBA,gl.FLOAT,d);
       for(const [k,v] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.REPEAT],[gl.TEXTURE_WRAP_R,gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_3D,k,v); return t; };
+    if(p.lut){ const t=gl.createTexture(), n=p.n; gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_3D,t); gl.texImage3D(gl.TEXTURE_3D,0,gl.RGBA16F,n,n,n,0,gl.RGBA,gl.FLOAT,p.lut);
+      for(const k of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_3D,k,gl.LINEAR); for(const k of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T,gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D,k,gl.CLAMP_TO_EDGE); p.tex=[t]; return p; }
     const c=this.newTex(11,false), d=new Float32Array(p.curve.length*4); p.curve.forEach((v,i)=>d[i*4]=v); gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,p.curve.length,1,0,gl.RGBA,gl.FLOAT,d);
     p.tex=[t3(9,p.hs),t3(10,p.look),c]; return p;
   }
@@ -543,7 +548,8 @@ self.PhotoEngine = class {
     gl.useProgram(this.pr); gl.uniformMatrix3fv(l.uH,true,f.H); gl.uniform2f(l.uCen,f.cx,f.cy);
     v('uLens',f.L); v('uVg',f.V); v('uCaR',ca?.r||ONE); v('uCaB',ca?.b||ONE); gl.uniform1i(l.uCa,ca?1:0);
     gl.uniform4f(l.uCrop,crop.x,crop.y,crop.w,crop.h); gl.uniform2f(l.uFrame,f.w,f.h); gl.uniform2f(l.uSize,this.w,this.h);
-    const pr=this.profile(P.cam), n=(m,e)=>m?[m.s,m.h,m.v,e?1:0]:[0,0,0,0]; gl.uniform1i(l.uProf,pr?1:0);
+    const any=this.profile(P.cam), pr=any?.lut?null:any, n=(m,e)=>m?[m.s,m.h,m.v,e?1:0]:[0,0,0,0]; gl.uniform1i(l.uProf,pr?1:0); gl.uniform1i(l.uLut,any?.lut?1:0);
+    if(any?.lut){ gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_3D,any.tex[0]); }
     if(pr){ gl.uniformMatrix3fv(l.uTo,true,pr.to); gl.uniformMatrix3fv(l.uFrom,true,pr.from); v('uHsN',n(pr.hs,pr.hsEnc)); v('uLkN',n(pr.look,pr.lookEnc)); [gl.TEXTURE_3D,gl.TEXTURE_3D,gl.TEXTURE_2D].forEach((k,i)=>{ gl.activeTexture(gl.TEXTURE9+i); gl.bindTexture(k,pr.tex[i]); }); }
     gl.uniform1f(l.uBase,pr?pr.ev:this.base); gl.uniform1f(l.uFlip,flip?1:0);
     for(const k in U) gl.uniform1f(l[k],(P[U[k][0]]??U[k][2]??0)*U[k][1]);
