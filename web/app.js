@@ -105,7 +105,7 @@ for(const [sec,list] of Object.entries(DEF)){
     r.onchange=()=>commit();
     n.onchange=()=>{ const v=Math.max(min,Math.min(max,parseFloat(n.value)||0)); P[k]=v; commit(); };
     n.onfocus=()=>n.select();
-    d.querySelector('label').ondblclick=r.ondblclick=()=>{ P[k]=def; commit(); };
+    PhotoSlider(d,r,()=>{ P[k]=def; commit(); });
   }
 }
 document.querySelectorAll('[data-reset]').forEach(b=>b.onclick=()=>{ const s=b.dataset.reset; for(const d of DEF[s]) P[d[0]]=d[5]||0; if(s==='optics') P.lens=P.ca=0;
@@ -185,6 +185,7 @@ $('before').onpointerdown=e=>{ $('before').setPointerCapture(e.pointerId); hold(
 $('before').onkeydown=e=>{ if(e.key===' '||e.key==='Enter') hold(true); }; $('before').onkeyup=$('before').onblur=()=>hold(false); $('before').oncontextmenu=e=>e.preventDefault();
 
 /* 탭 */
+PhotoPager($('panel'),$('pager'));
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{ body.dataset.tab=b.dataset.t; tab(); });
 const narrow=matchMedia('(max-width:699px)');
 function tab(){ const t=body.dataset.tab; document.querySelectorAll('#tabs button').forEach(b=>{ b.classList.toggle('on',b.dataset.t===t); b.setAttribute('aria-pressed',b.dataset.t===t); if(b.dataset.t===t&&narrow.matches) b.scrollIntoView({inline:'center',block:'nearest'}); }); $('panel').scrollTop=0; setCrop(narrow.matches&&t==='crop'); setMask(narrow.matches&&t==='mask'); if(narrow.matches) retouch?.erase(t==='erase'); if(t==='preset') drawPresets(); }

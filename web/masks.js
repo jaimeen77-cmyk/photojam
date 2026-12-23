@@ -106,7 +106,7 @@ self.PhotojamMasks=function(app){
     d.innerHTML=`<label for="${id}">${label}</label><input id="${id}N" type="number" aria-label="${label} 값" min="${min}" max="${max}" step="${st}" inputmode="${phone&&min<0?'text':'decimal'}"><input id="${id}" type="range" min="${min}" max="${max}" step="${st}">`; host.append(d);
     const r=d.lastChild, n=r.previousSibling, show=()=>{ r.value=get(); n.value=+(+get()).toFixed(2); };
     r.oninput=()=>{ let v=+r.value; if(min<0&&Math.abs(v)<(max-min)*.008) v=0; set(v); n.value=v; app.paint(); }; r.onchange=()=>done(); n.onfocus=()=>n.select();
-    n.onchange=()=>{ const v=parseFloat(n.value); set(clamp(min,isNaN(v)?zero:v,max)); show(); done(); }; d.querySelector('label').ondblclick=r.ondblclick=()=>{ set(zero); show(); done(); }; return show; };
+    n.onchange=()=>{ const v=parseFloat(n.value); set(clamp(min,isNaN(v)?zero:v,max)); show(); done(); }; PhotoSlider(d,r,()=>{ set(zero); show(); done(); }); return show; };
   const shows=[row($('maskAdj'),'m_amt','마스크 세기',0,200,1,()=>mask()?.amt??100,v=>mask().amt=v,100,app.commit)];
   for(const [k,t,min=-100,max=100,st=1] of ADJ) shows.push(row($('maskAdj'),'m_'+k,t,min,max,st,()=>mask()?.adj[k]||0,v=>{ const m=mask(); if(v) m.adj[k]=v; else delete m.adj[k]; if(see){ see=false; $('maskSee').checked=false; } },0,app.commit));
   const tools={};
