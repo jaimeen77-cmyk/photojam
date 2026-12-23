@@ -46,7 +46,9 @@ jobs:
           mkdir -p "$ANDROID_AVD_HOME"
           echo no | avdmanager create avd -n pp -k "$IMAGE" -d pixel_5
           nohup "$ANDROID_HOME/emulator/emulator" -avd pp -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > emulator.log 2>&1 &
-          timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -50 emulator.log; exit 1; }
+          # adb 연결이 켜지는 도중 끊길 수 있어 다시 묻는다
+          for _ in $(seq 150); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 3; done
+          adb devices -l; [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] || { tail -20 emulator.log; exit 1; }
           sleep 90
           python3 android/test-play-protect.py shots apks/without.apk apks/with.apk apks/public.apk apks/without.apk
       - uses: actions/upload-artifact@v7
