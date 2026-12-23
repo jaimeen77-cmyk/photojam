@@ -1,4 +1,4 @@
-// 지우개와 AI 노이즈 제거 확인. engine: 지우고 되돌린 픽셀과 실제 모델의 노이즈 제거. pc, phone: 화면에서 칠하고, 취소하고, 다시 연다.
+// 지우개와 AI 노이즈 제거 확인. engine: 지우고 되돌린 픽셀과 실제 모델의 노이즈 제거. pc, phone: 화면에서 여러 번 칠한 뒤 지우기를 눌러 지우고, 취소한다.
 const assert = require('node:assert/strict'), fold = require('./fold.js');
 
 async function engine(page) {
@@ -18,29 +18,51 @@ async function engine(page) {
     await PhotoDenoise.run(E, (...a) => er.before('under', ...a), { tile: 256 }); E.touchRes(); er.layAll(); E.touchRes();
     const soft = px({ ai: 100 }); out.soft = [dev(soft, 210, 150), dev(soft, 120, 150)]; out.keep = at(soft, 120, 150).map((v, c) => v - at(gone, 120, 150)[c]); out.off = diff(gone, px({ ai: 0 }));
     const blob = await PhotoDenoise.pack(E, (...a) => er.before('res', ...a)); await er.want([]); out.undone = diff(first, px()); const bare = px({ ai: 100 });
-    await PhotoDenoise.unpack(E, blob); E.touchRes(); out.cache = diff(bare, px({ ai: 100 })); out.gl = E.gl.getError(); return out;
+    await PhotoDenoise.unpack(E, blob); E.touchRes(); out.cache = diff(bare, px({ ai: 100 }));
+    // 한 물체를 여러 번 칠하면 한 항목으로, 떨어진 곳은 따로. 붓 크기가 달라도 된다. 가까운 두 물체는 서로를 옮겨 오지 않는다
+    const l = er.join([{ id: 'a', r: 12 / W, p: [200 / W, .5, 200 / W, .52] }, { id: 'far', r: 6 / W, p: [.1, .1] }, { id: 'b', r: 16 / W, p: [222 / W, .5] }, { id: 'c', r: 12 / W, p: [210 / W, 128 / H, 210 / W, 172 / H] }, { id: 'x', r: 12 / W, p: [190 / W, 135 / H, 230 / W, 165 / H] }, { id: 'y', r: 12 / W, p: [190 / W, 165 / H, 230 / W, 135 / H] }]);
+    out.join = l.map(e => [e.id, e.more?.length || 0]); const big = l.find(e => e.id === 'a'); await er.want([big]); const many = px(); out.many = at(many, 210, 150, 20); out.manyFar = diff(first.slice(0, W * 80 * 4), many.slice(0, W * 80 * 4)); await er.want([]); out.manyUndone = diff(first, px());
+    const two = raw.slice(); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (Math.hypot(x - 280, y - 150) < 22) for (let c = 0; c < 3; c++) two[(y * W + x) * 3 + c] = raw[(y * W + x - 70) * 3 + c];
+    E.setRaw16(two, W, H); er.reset(); const pair = er.join([{ id: 'l', r: 29 / W, p: [.5, .5] }, { id: 'r', r: 29 / W, p: [280 / W, .5] }]); out.pair = pair.length; await er.want(pair); const none = px(); out.red = 0; for (let y = 110; y < 190; y++) for (let x = 170; x < 320; x++) { const o = (y * W + x) * 4; if (none[o] > none[o + 2] + 40) out.red++; }
+    out.fail2 = fail; out.gl = E.gl.getError(); return out;
   });
   console.log('지우개와 AI 노이즈 제거:', JSON.stringify(r));
   assert.equal(r.fail, ''); assert.ok(r.base > .2, '어두운 RAW');
   assert.ok(r.ball[0] - r.ball[2] > 60, '지우기 전에는 빨간 공이 있다'); r.hole.forEach((v, c) => assert.ok(Math.abs(v - r.near[c]) < 12, '주변 색으로 채운다'));
   assert.ok(r.grain[0] > r.grain[1] * .5 && r.grain[0] < r.grain[1] * 1.6, '채운 곳의 노이즈가 주변과 비슷하다'); assert.equal(r.far, 0, '다른 곳은 그대로다');
   assert.ok(r.hidden <= 1 && r.shown <= 1 && r.undone <= 1, '원본 비교와 실행 취소는 원본으로 돌아온다'); assert.ok(r.soft[0] < r.grain[1] * .5 && r.soft[1] < r.grain[1] * .5, '노이즈가 줄어든다');
-  r.keep.forEach(v => assert.ok(Math.abs(v) < 3, '밝기와 색은 그대로다')); assert.ok(r.off <= 1); assert.ok(r.cache <= 1, '기억해 둔 결과가 같다'); assert.equal(r.gl, 0, 'WebGL 오류가 없다');
+  r.keep.forEach(v => assert.ok(Math.abs(v) < 3, '밝기와 색은 그대로다')); assert.ok(r.off <= 1); assert.ok(r.cache <= 1, '기억해 둔 결과가 같다'); assert.deepEqual(r.join, [['a', 4], ['far', 0]], '닿은 획만 묶는다'); r.many.forEach((v, c) => assert.ok(Math.abs(v - r.near[c]) < 12, '여러 획으로 칠한 공도 지워진다')); assert.equal(r.manyFar, 0); assert.ok(r.manyUndone <= 1); assert.equal(r.pair, 2); assert.equal(r.red, 0, '옆 물체를 옮겨 오지 않는다'); assert.equal(r.fail2, ''); assert.equal(r.gl, 0, 'WebGL 오류가 없다');
 }
 
 const calm = page => page.waitForFunction(() => !document.getElementById('eraseInfo').textContent, null, { timeout: 90000 });
-async function stroke(page) { const b = await (await page.$('#view')).boundingBox(), go = (x, y) => page.mouse.move(b.x + b.width * x, b.y + b.height * y, { steps: 3 });
-  await go(.45, .4); await page.mouse.down(); await go(.49, .42); await page.mouse.up(); await page.waitForTimeout(150); }
+const on = (page, id) => page.isEnabled('#' + id), shot = (page, n) => process.env.PHOTOJAM_SHOTS && page.screenshot({ path: require('node:path').join(process.env.PHOTOJAM_SHOTS, n + '.png') });
+// 칠한 표시를 숨기고 사진 가운데만 찍는다
+async function view(page) { const b = await (await page.$('#view')).boundingBox(), hide = v => page.evaluate(v => { document.getElementById('paint').style.visibility = v; }, v); await page.mouse.move(b.x + 2, b.y + 2); await hide('hidden');
+  const p = await page.screenshot({ clip: { x: b.x + b.width * .35, y: b.y + b.height * .3, width: b.width * .35, height: b.height * .3 } }); await hide(''); return p.toString('base64'); }
+async function stroke(page, a = [.45, .4], c = [.49, .42]) { const b = await (await page.$('#view')).boundingBox(), go = ([x, y]) => page.mouse.move(b.x + b.width * x, b.y + b.height * y, { steps: 3 });
+  await go(a); await page.mouse.down(); await go(c); await page.mouse.up(); await page.waitForTimeout(150); }
+// 칠하기만 하면 사진은 그대로이고, 지우기를 눌러야 한꺼번에 지워진다. ok: 그 화면에서 보이는 지우기 단추
+async function paint(page, ok, press) {
+  assert.ok(await page.isVisible(ok), '지우기가 보인다'); assert.equal(await page.isVisible(ok === '#eraseGo' ? '#eraseOk' : '#eraseGo'), false, '지우기는 하나만 보인다'); assert.equal(await page.isEnabled(ok), false, '칠한 것이 없으면 누를 수 없다');
+  const was = await view(page), dot = () => page.locator('#tabs [data-t=erase].has').count(); await stroke(page); await stroke(page, [.6, .5], [.63, .5]); await page.waitForTimeout(400);
+  assert.ok(await view(page) === was, '칠하기만 하면 그대로'); assert.equal(await dot(), 0); assert.ok(await page.isEnabled(ok)); await shot(page, ok === '#eraseGo' ? '60-PC 칠한 뒤' : '60-휴대폰 칠한 뒤');
+  await page.click('#undo'); await page.click('#eraseUndo'); assert.equal(await page.isEnabled(ok), false, '칠한 것부터 하나씩 뺀다'); await stroke(page); await stroke(page, [.6, .5], [.63, .5]);
+  await page.click('#tabs [data-t=edit]'); assert.match(await page.textContent('#msg'), /아직 지우지 않았어요/); await page.click('#save'); assert.match(await page.textContent('#saveInfo'), /아직 지우지 않은/); await page.click('#saveCancel'); await page.click('#tabs [data-t=erase]'); assert.ok(await page.isEnabled(ok), '탭을 옮겨도 칠한 것은 남는다');
+  await press(); assert.equal(await page.isEnabled(ok), false); await calm(page); await page.waitForTimeout(300); assert.ok(await view(page) !== was, '지우기를 누르면 지워진다'); assert.equal(await dot(), 1); await shot(page, ok === '#eraseGo' ? '61-PC 지운 뒤' : '61-휴대폰 지운 뒤');
+  await page.click('#undo'); assert.equal(await on(page, 'eraseUndo'), false, '한 번에 지운 것은 한 번에 취소된다'); await page.click('#redo'); assert.equal(await on(page, 'eraseUndo'), true); await calm(page);
+}
 async function pc(page) {
-  await page.keyboard.press('e'); assert.equal(await page.getAttribute('#eraseBtn', 'aria-pressed'), 'true'); await stroke(page); assert.equal(await page.isEnabled('#eraseUndo'), true); await calm(page);
-  await page.click('#eraseUndo'); assert.equal(await page.isEnabled('#eraseUndo'), false); await page.click('#undo'); assert.equal(await page.isEnabled('#eraseUndo'), true); await calm(page);
+  await page.keyboard.press('e'); assert.equal(await page.getAttribute('#eraseBtn', 'aria-pressed'), 'true'); await paint(page, '#eraseGo', () => page.keyboard.press('Enter'));
+  await page.click('#eraseClear'); assert.equal(await page.isEnabled('#eraseUndo'), false); await page.click('#undo'); assert.equal(await page.isEnabled('#eraseUndo'), true); await calm(page);
   await page.keyboard.press('r'); assert.equal(await page.getAttribute('#eraseBtn', 'aria-pressed'), 'false', '자르기를 켜면 지우개가 꺼진다'); await page.keyboard.press('r'); assert.equal(await page.getAttribute('#tabs [data-t=edit]', 'aria-pressed'), 'true', '다시 누르면 보정 탭으로');
   await page.click('#aiGo'); assert.ok(await page.isVisible('#aiStop')); await page.waitForTimeout(500); await page.click('#aiStop'); await page.waitForFunction(() => document.getElementById('aiN').value === '0' && !document.getElementById('aiGo').checked, null, { timeout: 20000 });
   await page.click('#resetAll'); await page.keyboard.press('e'); assert.equal(await page.isEnabled('#eraseUndo'), false); await page.keyboard.press('Escape');
   await page.click('#licBtn'); await page.waitForFunction(() => /NAFNet/.test(document.getElementById('licText').textContent)); await page.click('#licBox .main');
 }
 async function phone(page) {
-  await page.tap('#tabs [data-t=erase]'); assert.ok(await page.isVisible('#eraseSize')); await stroke(page); assert.equal(await page.isEnabled('#eraseUndo'), true); await calm(page); await page.tap('#eraseClear');
+  await page.tap('#tabs [data-t=erase]'); assert.ok(await page.isVisible('#eraseSize')); await paint(page, '#eraseOk', () => page.tap('#eraseOk')); await page.tap('#eraseClear');
+  const seen = () => page.evaluate(() => { const b = document.getElementById('eraseOk'), r = b.getBoundingClientRect(); return r.height >= 44 && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === b; }), size = page.viewportSize();
+  await stroke(page); assert.ok(await seen(), '지우기가 가려지지 않는다'); await page.setViewportSize({ width: size.height, height: size.width }); await page.waitForTimeout(300); assert.ok(await seen(), '눕혀도 보인다'); await shot(page, '62-휴대폰 눕혀 지우기'); await page.setViewportSize(size); await page.waitForTimeout(300); await page.tap('#eraseClear');
   await fold.only(page, 'detail'); assert.ok(await page.isVisible('#aiGo')); await fold.only(page, 'basic'); assert.equal(await page.evaluate(() => document.body.classList.contains('erasing')), false);
 }
 module.exports = { engine, pc, phone };
