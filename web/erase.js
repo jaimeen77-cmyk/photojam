@@ -27,6 +27,11 @@ function noiseOf(px,w,h,use){
     if(n>B*B*.8) for(let c=0;c<3;c++) s[c].push(Math.sqrt(a[c]/n/1.25)); }
   return s.map(a=>a.length?a.sort((p,q)=>p-q)[Math.floor(a.length*.2)]:0);
 }
+// 표준편차가 1인 노이즈 네 겹. RAW를 현상한 사진처럼 이웃한 픽셀끼리 조금 닮게 만든다
+function specks(w,h,rnd){ return [0,1,2,3].map(()=>{
+  const a=Float32Array.from({length:w*h},()=>(rnd()+rnd()+rnd()-1.5)*2), t=a.slice();
+  for(let y=0;y<h;y++) for(let x=1;x<w-1;x++){ const i=y*w+x; t[i]=(a[i-1]+a[i]*2+a[i+1])/2.4495; }
+  for(let y=1;y<h-1;y++) for(let x=0;x<w;x++){ const i=y*w+x; a[i]=(t[i-w]+t[i]*2+t[i+w])/2.4495; } return a; }); }
 
 self.PhotoErase = class {
   constructor(E,{small,done,fail,busy}){ Object.assign(this,{E,small,done,fail,busy,on:[],fills:new Map(),list:[],gen:0,hidden:false}); }
@@ -61,23 +66,24 @@ self.PhotoErase = class {
     let top=0; for(let i=0;i<n;i++) if(!mask[i]) top=Math.max(top,img[i],img[n+i],img[2*n+i]); const k=Math.max(1,Math.min(2**(E.base/2.4),1/Math.max(top,.01)));
     for(let i=0;i<img.length;i++) img[i]=Math.min(1,img[i]*k);
     // 노이즈가 많은 사진은 노이즈를 먼저 걷어 낸다. 그대로 넣으면 모델이 노이즈를 어색한 무늬로 흉내 낸다. 걷어 낸 만큼은 push에서 되살린다
-    let clean=false, pic=img;
+    let sig=null, pic=img;
     if(sx<2){ const px=new Float32Array(n*4); for(let i=0;i<n;i++) for(let c=0;c<3;c++) px[i*4+c]=img[c*n+i]; const v=noiseOf(px,N,N,q=>!mask[q]);
-      if(Math.max(...v)>.012){ clean=true; pic=Object.values(await photoAI.run('denoise',{inp:{data:img,dims:[1,3,N,N]}}))[0].data; for(let i=0;i<pic.length;i++) pic[i]=Math.max(0,Math.min(1,pic[i])); } }
+      if(Math.max(...v)>.012){ const was=img.slice(); pic=Object.values(await photoAI.run('denoise',{inp:{data:img,dims:[1,3,N,N]}}))[0].data; for(let i=0;i<pic.length;i++) pic[i]=Math.max(0,Math.min(1,pic[i]));
+        sig=[0,1,2].map(c=>{ let v=0, m=0; for(let i=0;i<n;i++) if(!mask[i]){ v+=(was[c*n+i]-pic[c*n+i])**2; m++; } return Math.sqrt(v/m)/k; }); } }
     const out=Object.values(await photoAI.run('erase',{image:{data:pic,dims:[1,3,N,N]},mask:{data:mask,dims:[1,1,N,N]},...fourier(N/8)}))[0].data;
     const cx=Math.max(0,Math.floor((b.x-x0)/sx)-3), cy=Math.max(0,Math.floor((b.y-y0)/sy)-3), cw=Math.min(N,Math.ceil((b.x+b.w-x0)/sx)+3)-cx, ch=Math.min(N,Math.ceil((b.y+b.h-y0)/sy)+3)-cy, px=new Uint8Array(cw*ch*3);
     for(let j=0;j<ch;j++) for(let i=0;i<cw;i++) for(let c=0;c<3;c++) px[(j*cw+i)*3+c]=Math.max(0,Math.min(255,out[c*n+(cy+j)*N+cx+i]*255+.5));
-    return {w:cw,h:ch,px,k,clean,x:(x0+cx*sx)/E.w,y:(y0+cy*sy)/E.h,sx:sx/E.w,sy:sy/E.h}; // 자리는 0~1이라 휴대폰의 절반 크기에서도 맞는다
+    return {w:cw,h:ch,px,k,sig,x:(x0+cx*sx)/E.w,y:(y0+cy*sy)/E.h,sx:sx/E.w,sy:sy/E.h}; // 자리는 0~1이라 휴대폰의 절반 크기에서도 맞는다
   }
   push(e){
     const E=this.E, F=this.fills.get(e.id), {R,f}=this.geo(e), b=this.box(e,R+f+20), n=b.w*b.h, under=E.readSrc(b.x,b.y,b.w,b.h), over=under.slice(), d=field(E,e,b.x,b.y,1,1,b.w,b.h,R+f+1);
-    const sx=F.sx*E.w, sy=F.sy*E.h, sig=noiseOf(under,b.w,b.h,q=>d[q]>R+f), own=1/Math.max(1,sx,sy), a=new Float32Array(n), grain=new Int8Array(n*3);
+    const sx=F.sx*E.w, sy=F.sy*E.h, own=1/Math.max(1,sx,sy), a=new Float32Array(n), grain=new Int8Array(n*3);
     let s=1; for(const c of e.id) s=Math.imul(s,31)+c.charCodeAt(0)|0; const rnd=()=>{ s=s+0x6D2B79F5|0; let t=Math.imul(s^s>>>15,1|s); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; };
     // 줄여서 채운 곳은 노이즈가 사라져 매끈하므로 주변만큼 되살린다
-    const amp=sig.map(v=>v*(F.clean?1:Math.sqrt(Math.max(.25,1-own*own)))), G=v=>Math.max(0,Math.min(v,1e9));
+    const amp=F.sig||noiseOf(under,b.w,b.h,q=>d[q]>R+f).map(v=>v*Math.sqrt(Math.max(.25,1-own*own))), G=v=>Math.max(0,v), ns=specks(b.w,b.h,rnd);
     for(let j=0,i=0;j<b.h;j++) for(let q=0;q<b.w;q++,i++){ const t=a[i]=smooth((R+f-d[i])/f); if(!t) continue;
-      const u=G((b.x+q+.5-F.x*E.w)/sx-.5), v=G((b.y+j+.5-F.y*E.h)/sy-.5), x=Math.min(F.w-1,Math.floor(u)), y=Math.min(F.h-1,Math.floor(v)), x1=Math.min(F.w-1,x+1), y1=Math.min(F.h-1,y+1), fx=Math.min(1,u-x), fy=Math.min(1,v-y), g=(rnd()+rnd()+rnd()+rnd()-2)*1.732;
-      for(let c=0;c<3;c++){ const p=(X,Y)=>F.px[(Y*F.w+X)*3+c], z=((p(x,y)*(1-fx)+p(x1,y)*fx)*(1-fy)+(p(x,y1)*(1-fx)+p(x1,y1)*fx)*fy)/255/F.k, r=(g*.7+(rnd()+rnd()+rnd()+rnd()-2)*1.237)*amp[c];
+      const u=G((b.x+q+.5-F.x*E.w)/sx-.5), v=G((b.y+j+.5-F.y*E.h)/sy-.5), x=Math.min(F.w-1,Math.floor(u)), y=Math.min(F.h-1,Math.floor(v)), x1=Math.min(F.w-1,x+1), y1=Math.min(F.h-1,y+1), fx=Math.min(1,u-x), fy=Math.min(1,v-y);
+      for(let c=0;c<3;c++){ const p=(X,Y)=>F.px[(Y*F.w+X)*3+c], z=((p(x,y)*(1-fx)+p(x1,y)*fx)*(1-fy)+(p(x,y1)*(1-fx)+p(x1,y1)*fx)*fy)/255/F.k, r=(ns[3][i]*.5+ns[c][i]*.866)*amp[c];
         over[i*4+c]=Math.max(0,under[i*4+c]*(1-t)+(z+r)*t); grain[i*3+c]=Math.max(-127,Math.min(127,r*2e3)); } }
     const it={...b,id:e.id,a,grain,under:this.tight(under),over:this.tight(over)}; this.on.push(it); E.writeSrc(b.x,b.y,b.w,b.h,over); if(E.resOn) this.lay(it);
   }
