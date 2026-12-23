@@ -56,7 +56,16 @@ async function pc(page) {
   const b = await (await page.$('#stage')).boundingBox(), go = (x, y) => page.mouse.move(b.x + b.width * x, b.y + b.height * y, { steps: 5 });
   await go(.4, .25); await page.mouse.down(); await go(.42, .7); await page.mouse.up(); assert.ok(+await value(page, 'angle') > 1, '안내선으로 기울기가 바뀐다'); assert.equal(await page.locator('#guides path').count(), 1);
   await page.click('[data-m=off]'); assert.equal(await value(page, 'angle'), '0'); assert.ok(await page.isVisible('#cropBox')); await page.fill('#pvN', '20'); await page.press('#pvN', 'Tab'); await page.click('#rotR'); assert.deepEqual([await value(page, 'pv'), await value(page, 'ph')], ['0', '20'], '돌리면 원근도 함께 돈다');
-  await page.click('[data-reset=crop]'); await page.click('#cropDone'); assert.equal(await page.isVisible('#cropBox'), false); await page.click('#resetAll');
+  await page.click('[data-reset=crop]'); await page.click('#cropDone'); assert.equal(await page.isVisible('#cropBox'), false);
+  // Enter로 자르기 완료: 탭, 비율 단추, 틀, 막대, 숫자 칸을 만진 뒤에도 된다. 이어서 눌러도 자르기로 되돌아가지 않는다
+  const inCrop = () => page.isVisible('#cropBox'), crop = () => page.click('#tabs [data-t=crop]'), enter = async why => { await page.keyboard.press('Enter'); assert.equal(await inCrop(), false, 'Enter: ' + why); };
+  await crop(); await enter('탭을 누른 뒤'); await page.keyboard.press('Enter'); assert.equal(await inCrop(), false, '한 번 더 눌러도 그대로');
+  await crop(); await page.click('#ratios button:nth-child(3)'); await enter('비율을 고른 뒤'); assert.ok(await page.locator('#tabs [data-t=crop].has').count(), '자른 것이 남는다');
+  await crop(); await page.click('[data-reset=crop]'); await page.waitForTimeout(300); { const q = await (await page.$('#cropBox')).boundingBox(), x = q.x + q.width, y = q.y + q.height; await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x - 80, y - 40, { steps: 5 }); await page.mouse.up(); } await enter('틀을 끈 뒤'); assert.ok(await page.locator('#tabs [data-t=crop].has').count());
+  await crop(); await page.click('#angle', { position: { x: 60, y: 15 } }); await enter('막대를 만진 뒤');
+  await crop(); await page.fill('#angleN', '3'); await enter('숫자를 적은 뒤'); assert.equal(await value(page, 'angle'), '3', '적은 숫자가 남는다');
+  await crop(); await page.focus('#rotR'); await page.keyboard.press('Tab'); await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Enter'); assert.ok(await inCrop(), 'Tab으로 고른 단추는 그 단추를 누른다');
+  await page.click('[data-reset=crop]'); await page.click('#cropDone'); await page.click('#resetAll');
 }
 async function phone(page) {
   for (const t of ['detail', 'optics', 'crop']) { await (t === 'crop' ? page.tap('#tabs [data-t=crop]') : fold.only(page, t)); assert.ok(await page.isVisible(`section[data-s=${t}] .s >> nth=0`), t); }
@@ -70,6 +79,7 @@ async function phone(page) {
   await send('touchStart', x, y); for (let i = 1; i <= 5; i++) await send('touchMove', x - 16 * i, y - 8 * i); await send('touchEnd');
   const cut = await frame(); assert.ok(Math.abs(whole.width - cut.width - 80) < 3 && Math.abs(whole.height - cut.height - 40) < 3, '손가락으로 틀이 줄어든다'); await shot('54-휴대폰 자르기');
   await page.setViewportSize({ width: size.height, height: size.width }); await page.waitForTimeout(300); assert.ok(await seen(), '눕혀도 자르기 완료가 보인다'); await shot('55-휴대폰 눕혀 자르기'); await page.setViewportSize(size); await page.waitForTimeout(300);
+  await page.fill('#angleN', '2'); await page.press('#angleN', 'Enter'); assert.ok(await page.isVisible('#cropBox'), '휴대폰 자판의 확인은 숫자만 정한다'); await page.fill('#angleN', '0'); await page.press('#angleN', 'Tab');
   await page.tap('#cropOk'); assert.equal(await page.isVisible('#cropBox'), false); assert.equal(await page.isVisible('#cropOk'), false); assert.ok(await page.isVisible('#before')); await shot('56-휴대폰 자른 뒤');
   assert.ok(await page.locator('#tabs [data-t=crop].has').count(), '자른 것이 남는다'); await page.tap('#tabs [data-t=crop]'); await page.tap('[data-reset=crop]');
   await page.tap('[data-m=level]'); await fold.only(page, 'basic'); await page.tap('#auto'); await page.tap('#undo');

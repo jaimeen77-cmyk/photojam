@@ -444,17 +444,20 @@ $('saveGo').onclick=async()=>{
 cap?.addListener?.('App','backButton',()=>{ if(ns?.back()||faces?.back()) return; if($('licBox').open) $('licBox').close(); else if($('partBox').open) $('partBox').close(); else if($('saveBox').open) $('saveBox').close(); else if(applied?.close()||lib?.closeTree()) return; else if(TOOLS.includes(body.dataset.tab)&&!body.classList.contains('gridOn')) go('edit'); else if(lib?.show(true)) return; else cap.nativePromise('App','minimizeApp',{}); });
 const undo=()=>retouch?.back()||step(-1); // 칠해 두고 아직 안 지운 획이 있으면 그것부터 뺀다
 $('undo').onclick=undo; $('redo').onclick=()=>step(1);
+let tabbed=false; addEventListener('keydown',e=>{ if(e.key==='Tab') tabbed=true; },true); addEventListener('pointerdown',()=>{ tabbed=false; },true); // 초점을 Tab으로 옮겼는지
 addEventListener('keydown',e=>{ if(document.querySelector('dialog[open]')) return; const m=e.ctrlKey||e.metaKey, k=e.key.toLowerCase();
   if(m&&k==='z'){ e.preventDefault(); e.shiftKey?step(1):undo(); } else if(m&&k==='y'){ e.preventDefault(); step(1); }
   else if(m&&e.shiftKey&&e.code==='KeyC'){ e.preventDefault(); if(!body.classList.contains('gridOn')) presets.copy(); } else if(m&&e.shiftKey&&e.code==='KeyV'){ e.preventDefault(); if(!body.classList.contains('gridOn')) presets.paste(); }
   else if(m&&k==='o'){ e.preventDefault(); $('open').click(); } else if(m&&k==='s'){ e.preventDefault(); $('save').click(); }
+  // 자르기 완료. 방금 누른 단추나 막대에 초점이 남아 있어도 끝낸다. Tab으로 고른 단추만 그 단추를 누른다. 휴대폰 자판의 확인은 숫자만 정한다
+  else if(e.key==='Enter'&&cropping&&!m&&!body.classList.contains('gridOn')&&!(tabbed&&e.target.tagName==='BUTTON')&&!(e.target.type==='number'&&matchMedia('(pointer:coarse)').matches)){ e.preventDefault(); if(e.repeat) return; document.activeElement?.blur(); go('edit'); }
   else if(e.target.type==='number'||m) return;
   else if(!cropping&&!body.classList.contains('gridOn')&&retouch?.key(e)) e.preventDefault();
   else if(e.code==='KeyG'&&lib) $('libBtn').click(); else if(body.classList.contains('gridOn')) return;
   else if((e.key==='ArrowLeft'||e.key==='ArrowRight')&&!/^(INPUT|SELECT)$/.test(e.target.tagName)&&!cropping){ if(lib?.step(e.key==='ArrowLeft'?-1:1)) e.preventDefault(); }
   else if(e.key==='\\'||e.key==='₩') hold(true); else if(KEYS[e.code]) go(body.dataset.tab===KEYS[e.code]?'edit':KEYS[e.code]);
   else if(e.key==='Escape'&&panel?.aim.on) panel.aim.stop();
-  else if(e.key==='Escape'&&(retouch?.erasing||eyes?.on)||e.key==='Enter'&&cropping&&e.target===body) go('edit'); });
+  else if(e.key==='Escape'&&(retouch?.erasing||eyes?.on)) go('edit'); });
 addEventListener('keyup',e=>{ if(e.key==='\\'||e.key==='₩') hold(false); });
 
 (async()=>{
