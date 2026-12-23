@@ -11,6 +11,8 @@ function within(root, p) {
   if (rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel)) throw new Error('denied');
   return f;
 }
+// 추가한 작업 폴더 가운데 하나 안이면 된다
+function any(roots, p) { for (const r of roots) try { return within(r, p); } catch {} throw new Error('denied'); }
 async function scan(dir) {
   const l = await fs.promises.readdir(dir, { withFileTypes: true }), at = show(dir), folders = [], items = [];
   for (const e of l) if (e.isDirectory() && !/^[.$@#]|^System Volume Information$/.test(e.name)) folders.push({ id: at + '/' + e.name, name: e.name });
@@ -49,4 +51,4 @@ async function thumb(file, native) {
   if (process.platform === 'win32') try { const i = await native.createThumbnailFromPath(file, { width: 320, height: 320 }); if (!i.isEmpty()) return { data: i.toJPEG(85), turn: 0 }; } catch {}
   return PLAIN.test(file) ? { data: await fs.promises.readFile(file), turn: 0 } : null;
 }
-module.exports = { scan, thumb, preview, within, show, real };
+module.exports = { scan, thumb, preview, within, any, show, real };

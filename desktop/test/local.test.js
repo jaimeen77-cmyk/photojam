@@ -1,11 +1,12 @@
 // PC 작업 폴더: 폴더 밖 막기, 목록, RAW 안의 작은 그림
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
-const { scan, thumb, preview, within, show } = require('../local.js');
+const { scan, thumb, preview, within, any, show } = require('../local.js');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'photojam-')), jpeg = Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.alloc(40000)]);
 test('고른 폴더 밖은 읽지 않는다', () => {
   const r = show(tmp); assert.equal(within(r, r + '/a/b.jpg'), path.join(tmp, 'a', 'b.jpg')); assert.equal(within(r, r), path.resolve(tmp)); assert.ok(within(r, r + '/..사진/a.jpg'));
   for (const p of [r + '/../x', r + 'x/a.jpg', '/', '']) assert.throws(() => within(r, p), /denied/, p);
 });
+test('추가한 작업 폴더 가운데 하나 안이면 읽는다', () => { assert.equal(any(['/a', '/b'], '/b/c.jpg'), path.resolve('/b/c.jpg')); for (const l of [[], ['/a']]) assert.throws(() => any(l, '/b/c.jpg'), /denied/); });
 test('하위 폴더와 사진만 준다', async () => {
   fs.mkdirSync(path.join(tmp, '봄')); fs.mkdirSync(path.join(tmp, '.숨김')); fs.writeFileSync(path.join(tmp, 'a.JPG'), 'abc'); fs.writeFileSync(path.join(tmp, '메모.txt'), 'x');
   const r = await scan(tmp); assert.deepEqual(r.folders, [{ id: show(tmp) + '/봄', name: '봄' }]); assert.deepEqual(r.items.map(i => [i.name, i.size, i.ref]), [['a.JPG', 3, { path: show(tmp) + '/a.JPG', pc: true }]]); assert.ok(r.items[0].time > 1e9);

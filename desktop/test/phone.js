@@ -27,6 +27,7 @@ const ROOT = path.join(__dirname, '../..'), WWW = path.join(ROOT, 'www');
   const store = path.join(tmp, 'store'), real = p => { assert.ok(!p.includes('..')); return path.join(store, p); }, photo = path.join(ROOT, 'web/sample.jpg'); fs.mkdirSync(real('primary/DCIM/바다'), { recursive: true }); fs.copyFileSync(photo, real('primary/DCIM/바다/섬.jpg'));
   const disk = {
     pick: () => ({ tree: 'content://tree', dir: 'primary/DCIM' }),
+    drop: o => { assert.equal(o.tree, 'content://tree'); return {}; },
     scan: o => ({ list: fs.readdirSync(real(o.path), { withFileTypes: true }).map(e => { const s = fs.statSync(path.join(real(o.path), e.name)); return { path: o.path + '/' + e.name, name: e.name, dir: e.isDirectory(), size: s.size, time: s.mtimeMs / 1000 }; }) }),
     thumb: () => ({ data: fs.readFileSync(photo).toString('base64') }),
     open: o => { const f = 'open' + ++n; fs.copyFileSync(real(o.path), path.join(cache, f)); return { file: f }; },
@@ -45,9 +46,8 @@ const ROOT = path.join(__dirname, '../..'), WWW = path.join(ROOT, 'www');
     await page.goto(`http://127.0.0.1:${web.address().port}/`); await page.waitForFunction(() => document.getElementById('fileName').textContent && !document.getElementById('msg').textContent, null, { timeout: 60000 });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= 360 && document.getElementById('save').getBoundingClientRect().right <= 360), '위쪽 단추가 화면을 넘지 않는다');
     assert.ok(await page.isVisible('#lib'), '처음 켜면 폴더창이 보인다'); assert.ok(await page.evaluate(() => { const b = document.getElementById('update'); b.hidden = false; const c = b.querySelector('.main'), r = c.getBoundingClientRect(), ok = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === c; b.hidden = true; return ok; }), '폴더창이 업데이트 단추를 가리지 않는다'); await page.waitForTimeout(250); if (process.env.PHOTOJAM_SHOTS) await page.screenshot({ path: path.join(process.env.PHOTOJAM_SHOTS, '0-처음.png') }); await page.mouse.click(350, 400); assert.ok(!await page.isVisible('#lib'));
-    await nasFlow(page, tmp, { stored: async () => { const text = await page.evaluate(() => localStorage.getItem('photojam-nas')); return { text, must: true, secret: JSON.parse(text).secret }; } });
+    await nasFlow(page, tmp, { library: () => phoneLibrary(page, async k => process.env.PHOTOJAM_SHOTS && page.screenshot({ path: path.join(process.env.PHOTOJAM_SHOTS, k + '.png') }), go => go(), async p => fs.statSync(real('primary/DCIM/' + p)).size), stored: async () => { const text = await page.evaluate(() => localStorage.getItem('photojam-nas')); return { text, must: true, secret: JSON.parse(text).secret }; } });
     assert.ok(/\/sharing\//.test(sent[0]), '링크를 다른 앱으로 보낸다');
-    await phoneLibrary(page, async k => process.env.PHOTOJAM_SHOTS && page.screenshot({ path: path.join(process.env.PHOTOJAM_SHOTS, k + '.png') }), go => go(), async p => fs.statSync(real('primary/DCIM/' + p)).size);
     if (process.env.PHOTOJAM_SHOTS) { await page.setViewportSize({ width: 800, height: 360 }); await page.waitForTimeout(400); await page.screenshot({ path: path.join(process.env.PHOTOJAM_SHOTS, '43-가로.png') }); }
     assert.deepEqual(fs.readdirSync(cache), [], '임시 파일이 남지 않는다');
     console.log('휴대폰 화면 확인 완료');
