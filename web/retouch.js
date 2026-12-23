@@ -24,7 +24,7 @@ self.PhotoRetouch = ({E,get,edit,place,changed,say,store,phone,active}) => {
     x.globalCompositeOperation='destination-in'; x.fillStyle='#0007'; x.fillRect(0,0,w,h); x.globalCompositeOperation='source-over';
     if(erasing&&hover){ x.lineWidth=1.5; for(const [c,o] of [['#000a',1],['#fff',0]]){ x.strokeStyle=c; x.beginPath(); x.arc(...hover,size()/2+o,0,7); x.stroke(); } }
   }
-  function erase(on){ on=on&&active(); if(on===erasing) return; erasing=on; stroke=hover=null; body.classList.toggle('erasing',on); for(const b of [$('eraseBtn'),$('eraseTool')]){ b.classList.toggle('on',on); b.setAttribute('aria-pressed',on); } lay(); if(on) document.querySelector('[data-s=erase]').scrollIntoView({block:'nearest'}); }
+  function erase(on){ on=on&&active(); if(on===erasing) return; erasing=on; stroke=hover=null; body.classList.toggle('erasing',on); $('eraseBtn').classList.toggle('on',on); $('eraseBtn').setAttribute('aria-pressed',on); lay(); }
   // 사진 위의 포인터. true를 돌려주면 app.js가 사진을 옮기지 않는다
   const pointer={
     down(e,count){ if(!erasing||e.button>0) return false; if(count>1){ stroke=null; hover=null; lay(); return false; } // 두 손가락은 확대와 이동
@@ -36,7 +36,7 @@ self.PhotoRetouch = ({E,get,edit,place,changed,say,store,phone,active}) => {
       if(hit&&e.type!=='pointercancel') edit(P=>{ P.erase=[...P.erase,{id,r,p}]; }); lay(); },
   };
   $('view').addEventListener('pointerleave',()=>{ if(!stroke){ hover=null; lay(); } });
-  $('eraseBtn').onclick=$('eraseTool').onclick=()=>erase(!erasing);
+  $('eraseBtn').onclick=()=>erase(!erasing);
   $('eraseSize').oninput=()=>{ $('eraseSizeN').textContent=size(); if(erasing){ hover=[stage.clientWidth/2,stage.clientHeight/2]; lay(); } };
   $('eraseSize').onchange=()=>{ hover=null; lay(); };
   PhotoSlider($('eraseSize').parentElement,$('eraseSize'),()=>{ $('eraseSize').value=$('eraseSize').defaultValue; $('eraseSizeN').textContent=size(); hover=null; lay(); });
@@ -87,7 +87,7 @@ self.PhotoRetouch = ({E,get,edit,place,changed,say,store,phone,active}) => {
     before:on=>eraser.hide(on),
     // 저장하기 전에 남은 계산이 끝나기를 기다린다
     async settle(tell){ await opened; while(eraser.loop||job){ tell(job?'AI 노이즈 제거가 끝나기를 기다리고 있어요. ':'지운 곳을 채우고 있어요.',job?$('aiBar').value:null); await Promise.race([eraser.loop,job?.done,new Promise(r=>setTimeout(r,300))].filter(Boolean)); } },
-    key(e){ if(e.code==='KeyE'){ erase(!erasing); return true; } if(!erasing) return false; if(e.key==='Escape'){ erase(false); return true; }
+    key(e){ if(!erasing) return false;
       if(e.key==='['||e.key===']'){ const s=$('eraseSize'); s.value=size()*(e.key===']'?1.2:1/1.2); $('eraseSizeN').textContent=size(); lay(); return true; } return false; },
   };
 };

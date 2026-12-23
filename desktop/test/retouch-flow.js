@@ -34,13 +34,13 @@ async function stroke(page) { const b = await (await page.$('#view')).boundingBo
 async function pc(page) {
   await page.keyboard.press('e'); assert.equal(await page.getAttribute('#eraseBtn', 'aria-pressed'), 'true'); await stroke(page); assert.equal(await page.isEnabled('#eraseUndo'), true); await calm(page);
   await page.click('#eraseUndo'); assert.equal(await page.isEnabled('#eraseUndo'), false); await page.click('#undo'); assert.equal(await page.isEnabled('#eraseUndo'), true); await calm(page);
-  await page.keyboard.press('r'); assert.equal(await page.getAttribute('#eraseBtn', 'aria-pressed'), 'false', '자르기를 켜면 지우개가 꺼진다'); await page.keyboard.press('r');
+  await page.keyboard.press('r'); assert.equal(await page.getAttribute('#eraseBtn', 'aria-pressed'), 'false', '자르기를 켜면 지우개가 꺼진다'); await page.keyboard.press('r'); assert.equal(await page.getAttribute('#tabs [data-t=edit]', 'aria-pressed'), 'true', '다시 누르면 보정 탭으로');
   await page.click('#aiGo'); assert.ok(await page.isVisible('#aiStop')); await page.waitForTimeout(500); await page.click('#aiStop'); await page.waitForFunction(() => document.getElementById('aiN').value === '0' && !document.getElementById('aiGo').hidden, null, { timeout: 20000 });
-  await page.click('#resetAll'); assert.equal(await page.isEnabled('#eraseUndo'), false);
+  await page.click('#resetAll'); await page.keyboard.press('e'); assert.equal(await page.isEnabled('#eraseUndo'), false); await page.keyboard.press('Escape');
   await page.click('#licBtn'); await page.waitForFunction(() => /NAFNet/.test(document.getElementById('licText').textContent)); await page.click('#licBox .main');
 }
 async function phone(page) {
   await page.tap('#tabs [data-t=erase]'); assert.ok(await page.isVisible('#eraseSize')); await stroke(page); assert.equal(await page.isEnabled('#eraseUndo'), true); await calm(page); await page.tap('#eraseClear');
-  await page.tap('#tabs [data-t=detail]'); assert.ok(await page.isVisible('#aiGo')); await page.tap('#tabs [data-t=light]'); assert.equal(await page.evaluate(() => document.body.classList.contains('erasing')), false);
+  await page.tap('#tabs [data-t=edit]'); await page.tap('#secs [data-sec=detail]'); assert.ok(await page.isVisible('#aiGo')); await page.tap('#secs [data-sec=light]'); assert.equal(await page.evaluate(() => document.body.classList.contains('erasing')), false);
 }
 module.exports = { engine, pc, phone };

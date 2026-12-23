@@ -161,8 +161,8 @@ self.PhotojamMasks=function(app){
 
   return {
     get on(){ return on; },
-    show(v){ if(on===v) return; on=v; pending=asking=null; more=false; at=null; body.classList.toggle('masking',v); $('maskBtn').classList.toggle('on',v); if(v&&!mask()&&list().length){ sel=list()[0].id; part=list()[0].parts.at(-1)?.id; see=!Object.values(list()[0].adj).some(Boolean); } render(); app.paint(); },
-    sync(){ const m=mask(); if(!m) sel=part=null; else if(!piece()) part=m.parts.at(-1)?.id||null; if(on) render(); $('maskBtn').textContent=list().length?'마스크 '+list().length:'마스크'; },
+    show(v){ if(on===v) return; on=v; pending=asking=null; more=false; at=null; body.classList.toggle('masking',v); if(v&&!mask()&&list().length){ sel=list()[0].id; part=list()[0].parts.at(-1)?.id; see=!Object.values(list()[0].adj).some(Boolean); } render(); app.paint(); },
+    sync(){ const m=mask(); if(!m) sel=part=null; else if(!piece()) part=m.parts.at(-1)?.id||null; if(on) render(); },
     reset(){ sel=part=pending=asking=null; more=false; first=live=null; if(on&&list().length){ sel=list()[0].id; see=false; } },
     overlay:()=>on&&see&&sel?list().findIndex(m=>m.id===sel):-1, lay,
   };
