@@ -64,11 +64,36 @@ async function pc(page) {
   await go(page, 'edit'); await page.click('#resetAll'); await page.locator('#curve').scrollIntoViewIfNeeded(); const q = await (await page.$('#curve')).boundingBox(), at = [q.x + q.width / 2, q.y + q.height / 2]; await page.mouse.move(...at); await page.mouse.down(); await page.mouse.move(at[0], at[1] - 40, { steps: 4 }); await page.mouse.up(); assert.equal(await page.locator('#curve circle').count(), 3);
   await page.waitForTimeout(400); await page.mouse.dblclick(at[0], at[1] - 40); assert.equal(await page.locator('#curve circle').count(), 2); await page.click('#resetAll');
 }
+
+// 적용 강도: 0은 고르기 전, 100은 프리셋 그대로, 200은 두 배. 손으로 고친 값은 건드리지 않는다
+const amount = async (page, n) => { await page.fill('#presetAmtN', String(n)); await page.press('#presetAmtN', 'Tab'); }, look = (page, ...k) => page.evaluate(k => k.map(k => document.getElementById(k + 'N').value), k);
+async function strength(page) {
+  const base = (name, t) => page.locator('#presets button', { hasText: name }).click(t);
+  await go(page, 'edit'); await page.click('#resetAll'); await go(page, 'preset'); assert.ok(await page.isDisabled('#presetAmt'), '고른 프리셋이 없으면 쓸 수 없다');
+  await go(page, 'edit'); await page.fill('#expN', '1'); await page.press('#expN', 'Tab'); await go(page, 'preset'); await base('선명한 풍경');
+  assert.deepEqual([await page.isDisabled('#presetAmt'), await page.textContent('#presetAmtOf'), await page.inputValue('#presetAmtN')], [false, '선명한 풍경', '100']);
+  await amount(page, 50); assert.deepEqual(await look(page, 'con', 'hi', 'vib', 'exp'), ['7', '-17', '19', '0.5']); assert.equal(await page.locator('#presets button.on').textContent(), '선명한 풍경', '강도를 바꿔도 고른 표시가 남는다');
+  await amount(page, 200); assert.deepEqual(await look(page, 'con', 'hi', 'vib', 'exp'), ['28', '-70', '76', '0']); await amount(page, 0); assert.deepEqual(await look(page, 'con', 'hi', 'vib', 'exp'), ['0', '0', '0', '1'], '0은 고르기 전');
+  await page.click('#undo'); assert.deepEqual([await page.inputValue('#presetAmtN'), ...await look(page, 'con')], ['200', '28'], '실행 취소하면 강도도 돌아온다');
+  // 끄는 동안에도 바뀌고, 놓으면 기록이 하나만 생긴다. 두 번 누르면 100으로
+  await amount(page, 100); await page.locator('#presetAmtRow').scrollIntoViewIfNeeded(); const q = await page.locator('#presetAmt').boundingBox(), y = q.y + q.height / 2; await page.mouse.move(q.x + q.width / 2, y); await page.mouse.down(); await page.mouse.move(q.x + q.width * .3, y, { steps: 5 }); await page.mouse.move(q.x + q.width * .25, y, { steps: 3 }); await page.mouse.up();
+  const v = +await page.inputValue('#presetAmtN'); assert.ok(v > 35 && v < 60, '끌어서 줄이기 ' + v); await page.click('#undo'); assert.equal(await page.inputValue('#presetAmtN'), '100'); await page.click('#redo'); await page.dblclick('#presetAmtRow label'); await page.focus('#presetAmt'); await page.keyboard.press('ArrowLeft'); assert.equal(await page.inputValue('#presetAmtN'), '99', '화살표로 1씩'); await page.click('#undo'); assert.equal(await page.inputValue('#presetAmtN'), '100');
+  // 손으로 고친 대비는 그대로. 다른 프리셋을 이어서 골라도 0은 처음 고르기 전이다
+  await go(page, 'edit'); await page.fill('#conN', '33'); await page.press('#conN', 'Tab'); await go(page, 'preset'); await amount(page, 50); assert.deepEqual(await look(page, 'con', 'vib'), ['33', '19']);
+  await base('따뜻한 오후'); await base('따뜻한 오후'); assert.deepEqual([await page.inputValue('#presetAmtN'), ...await look(page, 'temp', 'vib')], ['100', '28', '15']); await amount(page, 0); assert.deepEqual(await look(page, 'temp', 'vib', 'exp', 'con'), ['0', '0', '1', '33']);
+  await base('원본'); assert.ok(await page.isDisabled('#presetAmt'));
+  // 라이트룸 사전 설정: 곡선과 색 보정도 약해지고, 마스크의 세기도 따라간다
+  await page.setInputFiles('#xmpFile', files([['1.xmp', FULL], ['3.xmp', MASK]])); await said(page, '2개를 불러왔어요'); await tile(page, '바다').click(); await page.waitForSelector('#presetInfo:not([hidden])'); await amount(page, 50);
+  assert.deepEqual(await look(page, 'temp', 'exp', 'tex', 'hue1', 'g0h', 'g0s'), ['-6', '0.15', '10', '8', '220', '4']); assert.equal(await tile(page, '바다').getAttribute('aria-pressed'), 'true'); await go(page, 'edit'); assert.equal(await page.locator('#curve circle').count(), 3); await go(page, 'preset');
+  await amount(page, 0); await go(page, 'edit'); assert.equal(await page.locator('#curve circle').count(), 2); await go(page, 'preset'); await tile(page, '마스크').click(); await page.waitForFunction(() => document.getElementById('presetAmtOf').textContent === '마스크', null, { timeout: 90000 }); await amount(page, 150);
+  await go(page, 'mask'); await page.locator('#maskList .mk button').first().click(); assert.equal(await page.inputValue('#m_amtN'), '150', '마스크 세기'); await go(page, 'edit'); await page.click('#resetAll'); await go(page, 'preset'); assert.ok(await page.isDisabled('#presetAmt'));
+  for (const t of ['바다', '마스크']) { await tile(page, t).click(); await page.waitForFunction(t => document.getElementById('presetName').textContent === t, t, { timeout: 60000 }); await page.click('#presetDel'); await page.click('#presetDel'); } await go(page, 'edit'); await page.click('#resetAll');
+}
 async function phone(page) {
-  await page.tap('#tabs [data-t=preset]'); await page.setInputFiles('#xmpFile', files([['1.xmp', FULL]])); await tile(page, '바다').tap(); await page.waitForSelector('#presetInfo:not([hidden])'); if (process.env.PHOTOJAM_SHOTS) await page.screenshot({ path: path.join(process.env.PHOTOJAM_SHOTS, '사전설정.png') });
+  await page.tap('#tabs [data-t=preset]'); await page.setInputFiles('#xmpFile', files([['1.xmp', FULL]])); await tile(page, '바다').tap(); await page.waitForSelector('#presetInfo:not([hidden])'); await amount(page, 50); assert.deepEqual(await look(page, 'temp', 'tex'), ['-6', '10']); assert.ok(await page.evaluate(() => { const r = document.getElementById('presetAmtRow').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }), '강도 막대가 화면 안에 있다'); if (process.env.PHOTOJAM_SHOTS) await page.screenshot({ path: path.join(process.env.PHOTOJAM_SHOTS, '사전설정.png') }); await amount(page, 100);
   await page.tap('#copyBtn'); assert.ok(await page.evaluate(() => { const b = document.getElementById('partBox').getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight; })); await page.tap('#partGo');
   await folds.only(page, 'mix'); await page.tap('[data-s=mix] .chips [data-g="1"]'); assert.equal(await value(page, 'hue1'), '15'); await folds.only(page, 'curve'); assert.ok(await page.isVisible('#curve')); if (process.env.PHOTOJAM_SHOTS) { await page.locator('#curve').scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(process.env.PHOTOJAM_SHOTS, '커브.png') }); }
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '옆으로 넘치지 않는다');
   await page.tap('#tabs [data-t=preset]'); await page.tap('#presetDel'); await page.tap('#presetDel'); await page.tap('#presets button:first-child'); await folds.only(page, 'basic'); assert.equal(await value(page, 'exp'), '0'); await page.evaluate(() => document.getElementById('resetAll').click());
 }
-module.exports = { engine, pc, phone };
+module.exports = { engine, pc, strength, phone };
