@@ -70,4 +70,4 @@ async function phone(page) {
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.getElementById('panel').scrollWidth <= document.getElementById('panel').clientWidth), '옆으로 넘치지 않는다');
   await page.evaluate(() => document.querySelector('#personSets button:last-child').click()); await back(page); await page.tap('#tabs [data-t=edit]');
 }
-module.exports = { engine, pc, phone };
+module.exports = { engine, pc, phone, draw };

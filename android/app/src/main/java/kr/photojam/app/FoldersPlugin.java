@@ -151,14 +151,15 @@ public class FoldersPlugin extends Plugin {
     public void thumb(PluginCall call) {
         work(call, () -> {
             Uri file = document(call, "path");
+            int size = Math.max(64, Math.min(2048, call.getInt("size", 360)));
             Bitmap b;
             try {
                 b = ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver(), file), (d, info, s) -> {
                     d.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
-                    d.setTargetSampleSize(Math.max(1, Math.max(info.getSize().getWidth(), info.getSize().getHeight()) / 360));
+                    d.setTargetSampleSize(Math.max(1, Math.max(info.getSize().getWidth(), info.getSize().getHeight()) / size));
                 });
             } catch (IOException e) {
-                b = DocumentsContract.getDocumentThumbnail(resolver(), file, new Point(360, 360), null);
+                b = DocumentsContract.getDocumentThumbnail(resolver(), file, new Point(size, size), null);
             }
             if (b == null) throw new IOException("thumb");
             ByteArrayOutputStream out = new ByteArrayOutputStream();

@@ -16,7 +16,7 @@ return { info, name:'휴대폰', show:null,
   async drop(dir){ const now=load().dir===dir, l=dirs(), old=l.find(d=>d.dir===dir)?.tree; set({dirs:l.filter(d=>d.dir!==dir),...(now&&{dir:'',on:false})}); await call('drop',{tree:old}).catch(console.error); },
   async scan(path){ const {list}=await call('scan',{path}), l=list.filter(f=>!/^\./.test(f.name));
     return { folders:l.filter(f=>f.dir).map(f=>({id:f.path,name:f.name})), items:l.filter(f=>!f.dir&&PHOTO.test(f.name)).map(f=>({name:f.name,size:f.size,time:f.time,ref:{path:f.path,pc:true}})) }; },
-  async thumb(path){ const {data}=await call('thumb',{path}); return new Blob([Uint8Array.from(atob(data),c=>c.charCodeAt(0))],{type:'image/jpeg'}); },
+  async thumb(path,big){ const {data}=await call('thumb',big?{path,size:1280}:{path}); return new Blob([Uint8Array.from(atob(data),c=>c.charCodeAt(0))],{type:'image/jpeg'}); },
   async part(path,at,n){ const {data}=await call('part',{path,at,n}); return Uint8Array.from(atob(data),c=>c.charCodeAt(0)); },
   async open(path){ const {file}=await call('open',{path}); try{ const r=await fetch(cap.convertFileSrc(file)); if(!r.ok) throw new Error('file'); return {name:path.split('/').pop(),data:await r.blob()}; } finally{ discard(file); } },
   async save(name,b,dir){ const file=await stage(b); try{ return (await call('save',{path:dir,name,mime:b.type,file})).path.split('/').pop(); } finally{ discard(file); } }
