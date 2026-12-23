@@ -10,6 +10,7 @@
 </head>
 <body data-tab="light">
 <header>
+  <button id="treeBtn" class="icon" aria-label="폴더창" title="폴더창"><svg viewBox="0 0 24 24"><path d="M4 6.500h16M4 12h16M4 17.500h16"/></svg></button>
   <h1>포토잼</h1>
   <p id="fileName"></p>
   <button id="libBtn" hidden title="사진 목록 (G)"><svg viewBox="0 0 24 24"><path d="M4 4h6.500v6.500H4zM13.500 4H20v6.500h-6.500zM4 13.500h6.500V20H4zM13.500 13.500H20V20h-6.500z"/></svg><span>사진 목록</span></button>
@@ -23,11 +24,12 @@
 <main>
   <section id="lib" aria-label="작업 폴더">
     <h2>작업 폴더 <button id="libPick" type="button">변경</button></h2>
-    <div id="libSetup"><p>작업할 폴더를 고르면 그 안의 폴더와 사진이 모두 보여요.</p><button id="libNas" type="button" class="main">시놀로지 폴더 고르기</button><button id="libPc" type="button" hidden>PC 폴더 고르기</button></div>
+    <div id="libSrc" role="group" aria-label="폴더가 있는 곳"><button id="srcNas" type="button">시놀로지</button><button id="srcPc" type="button"></button></div>
+    <div id="libSetup"><p></p><button id="libStart" type="button" class="main"></button></div>
     <div id="tree"></div>
   </section>
   <section id="gridView" aria-label="사진 목록">
-    <div id="gridBar"><button id="treeBtn" type="button">폴더</button><div><h2 id="gridTitle"></h2><p id="gridInfo" role="status"></p></div>
+    <div id="gridBar"><div><h2 id="gridTitle"></h2><p id="gridInfo" role="status"></p></div>
       <select id="gridSort" aria-label="정렬"><option value="new">최신순</option><option value="old">오래된순</option><option value="name">이름순</option></select>
       <button id="gridTidy" type="button">정리</button><button id="gridAgain" type="button" title="폴더 다시 읽기">새로고침</button></div>
     <p id="gridMsg" role="status"></p>
@@ -122,6 +124,7 @@
 <script src="engine.js"></script>
 <script src="synology-core.js"></script>
 <script src="nas-android.js"></script>
+<script src="folders-android.js"></script>
 <script src="nas.js"></script>
 <script src="library.js"></script>
 <script src="app.js"></script>

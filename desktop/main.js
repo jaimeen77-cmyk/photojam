@@ -41,7 +41,7 @@ handle('save', async (name, data) => { saved = await saveNew(folder(), name, Buf
 handle('reveal', () => { if (saved) shell.showItemInFolder(saved); });
 
 /* PC에 있는 작업 폴더. 사용자가 창에서 고른 폴더 안만 다룬다. on이 false면 시놀로지 작업 폴더를 쓰는 중이다 */
-const mine = p => { if (!cfg.local) throw new Error('denied'); return local.within(cfg.local.dir, p); };
+const mine = p => { if (!cfg.local?.dir) throw new Error('denied'); return local.within(cfg.local.dir, p); };
 const localInfo = () => ({ dir: cfg.local?.dir || '', at: cfg.local?.at || '', on: !!cfg.local?.on, saveDir: !!cfg.saveDir });
 handle('local-info', localInfo);
 handle('local-pick', async () => {
@@ -50,7 +50,7 @@ handle('local-pick', async () => {
   const dir = local.show(r.filePaths[0]); setCfg({ local: { dir, at: dir, on: true } }); return localInfo();
 });
 handle('local-at', at => { mine(at); setCfg({ local: { ...cfg.local, at: String(at) } }); });
-handle('local-off', () => { if (cfg.local) setCfg({ local: { ...cfg.local, on: false } }); });
+handle('local-on', on => { if (cfg.local) setCfg({ local: { ...cfg.local, on: !!on } }); });
 handle('local-scan', dir => local.scan(mine(dir)));
 handle('local-thumb', p => local.thumb(mine(p), nativeImage));
 handle('local-open', p => readPhoto(mine(p)));

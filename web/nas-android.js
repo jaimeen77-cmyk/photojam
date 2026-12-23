@@ -25,5 +25,6 @@ const transport=(base,pin)=>({
 });
 const nas=nasService({ load:()=>{ try{ return JSON.parse(localStorage.getItem(KEY)); }catch{ return null; } }, save:n=>localStorage.setItem(KEY,JSON.stringify(n)), canKeep:()=>true, transport, device:'PhotoJam Android',
   seal:async v=>(await call('seal',{text:JSON.stringify(v)})).sealed, unseal:async s=>JSON.parse((await call('unseal',{sealed:s})).text), onProgress:(got,total)=>listen?.(got,total) });
+nas.stage=stage; // 휴대폰 폴더에 저장할 때도 쓴다 (folders-android.js)
 return {...nas,onProgress:f=>{ listen=f; }};
 };
