@@ -109,7 +109,8 @@ else {
     protocol.handle('app', async req => {
       const p = path.normalize(path.join(WWW, decodeURIComponent(new URL(req.url).pathname)));
       if (!p.startsWith(WWW + path.sep)) return new Response('', { status: 403 });
-      try { const r = await net.fetch(pathToFileURL(p).href); const h = new Headers(r.headers); h.set('Content-Security-Policy', CSP); return new Response(r.body, { status: r.status, headers: h }); }
+      try { const r = await net.fetch(pathToFileURL(p).href); const h = new Headers(r.headers); h.set('Content-Security-Policy', CSP); h.set('Cross-Origin-Opener-Policy', 'same-origin'); h.set('Cross-Origin-Embedder-Policy', 'require-corp'); // 뒤의 둘은 AI 계산에 여러 코어를 쓰려면 필요하다
+        return new Response(r.body, { status: r.status, headers: h }); }
       catch { return new Response('', { status: 404 }); }
     });
     createWindow();

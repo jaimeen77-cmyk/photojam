@@ -9,6 +9,9 @@ case "$1" in app) OUT=www ;; desktop) OUT=desktop/www ;; web) OUT=dist-web ;; *)
 rm -rf "./$OUT"
 cp -R web "$OUT"
 cp node_modules/@colorhythm/libraw-wasm/dist/libraw.wasm "$OUT/vendor/"
+mkdir -p "$OUT/vendor/ort" "$OUT/vendor/models"
+for f in ort.webgpu.min.mjs ort-wasm-simd-threaded.asyncify.mjs ort-wasm-simd-threaded.asyncify.wasm; do cp "node_modules/onnxruntime-web/dist/$f" "$OUT/vendor/ort/"; done
+cp models/*.onnx "$OUT/vendor/models/"
 npx esbuild src/raw-worker.js --bundle --format=iife --external:module \
   --define:import.meta.url=self.location.href --outfile="$OUT/raw-worker.js" --log-level=warning
 if [ "$OUT" != dist-web ]; then
