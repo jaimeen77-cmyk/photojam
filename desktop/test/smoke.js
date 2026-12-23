@@ -2,7 +2,7 @@
 // PHOTOJAM_EXE가 있으면 설치된 앱을, 없으면 이 폴더의 소스를 실행한다.
 const { _electron } = require('playwright-core');
 const assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
-const { nasFlow } = require('./nas-flow.js'), { pcLibrary } = require('./library-flow.js');
+const { nasFlow } = require('./nas-flow.js'), { pcLibrary } = require('./library-flow.js'), masks = require('./mask-flow.js');
 
 (async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'photojam-')), out = path.join(tmp, '저장 폴더');
@@ -19,6 +19,7 @@ const { nasFlow } = require('./nas-flow.js'), { pcLibrary } = require('./library
       const w = BrowserWindow.getAllWindows()[0]; if (w.isVisible()) ok(true); else { w.once('show', () => ok(true)); setTimeout(() => ok(false), 15000); } }));
     assert.ok(shown, '창이 보여야 한다');
     await app.evaluate(({ dialog }, dir) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [dir] }); }, out);
+    await masks.engine(page); await masks.pc(page);
     await page.fill('#expN', '1'); await page.press('#expN', 'Tab');
     await page.click('#save'); await page.click('#dirPick');
     await page.waitForFunction(d => document.getElementById('dir').textContent === d, out);

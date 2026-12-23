@@ -38,6 +38,7 @@
   <div id="work">
   <section id="stage" aria-label="사진">
     <canvas id="view"></canvas>
+    <svg id="maskLayer" hidden aria-label="마스크 손잡이"></svg>
     <img id="peek" alt="" hidden>
     <div id="cropBox" hidden><i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i></div>
     <p id="msg" role="status">사진을 준비하고 있어요</p>
@@ -45,13 +46,14 @@
       <button id="before" title="누르는 동안 원본 보기 (\)">원본 비교</button>
       <button id="zoom" title="맞춤과 100% 전환">100%</button>
       <button id="cropBtn" class="wide" title="자르기 (R)">자르기</button>
+      <button id="maskBtn" class="wide" title="마스크 (M)">마스크</button>
     </div>
   </section>
   <div id="film" class="photos" aria-label="같은 폴더의 사진"></div>
   </div>
   <aside>
     <nav id="tabs">
-      <button data-t="preset">프리셋</button><button data-t="light">빛</button><button data-t="color">색</button><button data-t="effect">효과</button><button data-t="crop">자르기</button>
+      <button data-t="preset">프리셋</button><button data-t="light">빛</button><button data-t="color">색</button><button data-t="effect">효과</button><button data-t="crop">자르기</button><button data-t="mask">마스크</button>
     </nav>
     <div id="panel">
       <canvas id="hist" width="512" height="120" role="img" aria-label="히스토그램"></canvas>
@@ -64,6 +66,23 @@
         <div class="sliders"></div>
         <div class="row"><button id="rotL">왼쪽 회전</button><button id="rotR">오른쪽 회전</button><button id="flip">좌우 반전</button></div>
         <button id="cropDone" class="main wide">자르기 완료</button>
+      </section>
+      <section data-s="mask"><h2>마스크</h2>
+        <div id="maskList"></div>
+        <button id="maskNew" type="button">새 마스크</button>
+        <div id="maskKinds"><p id="maskKindsTitle"></p><div></div></div>
+        <p id="maskHint" role="status"></p>
+        <div id="maskEdit" hidden>
+          <div id="maskTool">
+            <div id="brushMode" class="row"><button id="brushAdd" type="button">칠하기</button><button id="brushEr" type="button" title="Alt를 누르고 있어도 지워져요">지우기</button></div>
+            <label id="brushAutoRow" class="check"><input id="brushAuto" type="checkbox">비슷한 색에만 칠하기 (자동 마스크)</label>
+            <button id="pickMore" type="button">색 더 고르기</button>
+          </div>
+          <label class="check"><input id="maskSee" type="checkbox">고른 영역을 빨갛게 표시</label>
+          <h2>이 마스크의 보정 <button id="maskReset" type="button">초기화</button></h2>
+          <div id="maskAdj"></div>
+        </div>
+        <button id="maskDone" type="button" class="main wide">마스크 완료</button>
       </section>
       <button id="resetAll">모든 보정 초기화</button>
     </div>
@@ -143,6 +162,7 @@
 <script src="folders-android.js"></script>
 <script src="nas.js"></script>
 <script src="library.js"></script>
+<script src="masks.js"></script>
 <script src="app.js"></script>
 <script src="update.js"></script>
 </body>
