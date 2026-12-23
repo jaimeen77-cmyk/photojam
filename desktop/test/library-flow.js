@@ -1,12 +1,12 @@
 // 작업 폴더 화면: 폴더 나무, 하위 폴더까지 모은 사진 목록, 골라서 보정하고 원본이 있는 폴더에 저장하기
-const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path');
+const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), fold = require('./fold.js');
 const text = (page, id, t) => page.waitForFunction(([id, t]) => document.getElementById(id).textContent.includes(t), [id, t], { timeout: 60000 }).catch(async e => { throw new Error(`#${id}: "${t}" 대신 "${await page.textContent('#' + id)}"\n` + e.message); });
 const tile = (page, p) => page.locator(`#grid button[title^="${p}"]`), node = (page, n) => page.locator('#tree .nm', { has: page.locator('span', { hasText: new RegExp('^' + n + '$') }) });
 const opened = (page, n) => page.waitForFunction(n => document.getElementById('fileName').textContent === n && !document.body.matches('.wait,.gridOn'), n, { timeout: 60000 });
 const narrow = page => page.evaluate(() => matchMedia('(max-width:699px)').matches);
 const folder = async (page, n) => { if (await narrow(page)) await page.click('#treeBtn'); await node(page, n).click(); await text(page, 'gridTitle', n); };
 const toGrid = async page => { await page.click('#libBtn'); await page.waitForSelector('#grid', { state: 'visible' }); };
-const exp = async (page, v) => { await page.fill('#expN', v); await page.press('#expN', 'Tab'); };
+const exp = async (page, v) => { await fold.only(page, 'basic'); await page.fill('#expN', v); await page.press('#expN', 'Tab'); };
 
 async function nasLibrary(page, s, shot, kept) {
   const photo = s.files.get('/photo/여행 2026/IMG_0010.jpg'), deep = '/photo/여행 2026/첫째 날/바다';
@@ -58,7 +58,7 @@ async function pcLibrary(page, app, tmp) {
   const n = 2 + (process.env.PHOTOJAM_RAWS ? fs.readdirSync(process.env.PHOTOJAM_RAWS).length : 0);
   await app.evaluate(({ dialog }, d) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [d] }); }, root);
   if (await page.isVisible('#grid')) await page.click('#libBtn'); // 보정 화면에서
-  await page.setViewportSize({ width: 900, height: 700 }); assert.ok(!await page.isVisible('#lib')); await page.click('#treeBtn'); assert.ok(await page.isVisible('#addPc'), '좁은 창에서도 폴더창을 열 수 있다'); await page.waitForTimeout(250); await page.mouse.click(880, 400); assert.ok(!await page.isVisible('#lib')); await page.setViewportSize({ width: 1400, height: 900 });
+  await page.setViewportSize({ width: 900, height: 700 }); assert.ok(!await page.isVisible('#lib')); await page.click('#treeBtn'); assert.ok(await page.isVisible('#addPc'), '좁은 창에서도 폴더창을 열 수 있다'); await page.evaluate(() => Promise.all(document.getElementById('lib').getAnimations().map(a => a.finished))); await page.mouse.click(880, 400); assert.ok(!await page.isVisible('#lib')); await page.setViewportSize({ width: 1400, height: 900 });
   await page.click('#addPc'); await text(page, 'gridInfo', n + '장'); await page.waitForFunction(n => document.querySelectorAll('#grid img').length === n, n, { timeout: 60000 }); await shot('30-PC 목록');
   await folder(page, '2026'); await text(page, 'gridInfo', n - 1 + '장'); await tile(page, u(sub) + '/눈.jpg').click(); await opened(page, '눈.jpg'); await exp(page, '-1');
   await page.click('#save'); await page.selectOption('#target', 'src'); await page.waitForFunction(d => document.getElementById('dir').textContent === d, u(sub)); await page.click('#saveGo'); await text(page, 'saveInfo', '저장했어요'); await page.click('#saveCancel');

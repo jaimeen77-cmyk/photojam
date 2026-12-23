@@ -1,4 +1,4 @@
-const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path');
+const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), fold = require('./fold.js');
 const { fakeNas, selfSigned } = require('./fake-nas.js'), { nasLibrary } = require('./library-flow.js');
 const SHOT = process.env.PHOTOJAM_SHOTS; // 폴더를 주면 화면을 찍어 둔다
 
@@ -15,7 +15,7 @@ async function nasFlow(page, tmp, { host = '127.0.0.1', stored, library }) {
     await page.locator('#nasGrid').evaluate(g => { g.scrollTop = g.scrollHeight; }); await page.waitForFunction(() => document.querySelectorAll('#nasGrid .p').length > 100);
     const name = raw ? path.basename(raw) : '있던 사진.jpg';
     await page.locator('#nasGrid .p', { hasText: name }).click(); await page.waitForFunction(n => document.getElementById('fileName').textContent === n, name, { timeout: 90000 }); await page.waitForTimeout(500); await shot('4-열림');
-    await page.fill('#expN', '1'); await page.press('#expN', 'Tab'); await page.click('#save'); await page.selectOption('#target', 'nas');
+    await fold.only(page, 'basic'); await page.fill('#expN', '1'); await page.press('#expN', 'Tab'); await page.click('#save'); await page.selectOption('#target', 'nas');
     await page.click('#nasGrid .f[title=photo]'); await page.waitForSelector('#nasGrid .f[title=보정]'); await shot('5-폴더'); await page.fill('#nasNewName', '새 폴더'); await page.click('#nasMake'); await page.waitForFunction(() => document.querySelector('#nasPath button:last-child').textContent === '새 폴더'); assert.ok(s.dirs.has('/photo/새 폴더')); await page.click('#nasPath button:nth-child(2)');
     await page.click('#nasGrid .f[title=보정]'); await page.waitForFunction(() => document.querySelectorAll('#nasPath button').length === 3); await page.click('#nasPick');
     await page.waitForFunction(() => document.getElementById('dir').textContent === '/photo/보정');
