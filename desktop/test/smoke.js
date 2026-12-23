@@ -13,6 +13,7 @@ const { nasFlow } = require('./nas-flow.js'), { pcLibrary } = require('./library
   const app = await _electron.launch(exe ? { executablePath: exe, args } : { executablePath: require('electron'), args: [path.join(__dirname, '..'), ...args] });
   try {
     const page = await app.firstWindow();
+    app.process().stderr.on('data', d => { if (/시놀로지 연결/.test(d)) console.log(String(d).trim()); });
     page.on('pageerror', e => console.error(e)); page.on('console', m => console.log('화면:', m.text()));
     await page.waitForFunction(() => document.getElementById('fileName').textContent, null, { timeout: 60000 });
     const shown = await app.evaluate(({ BrowserWindow }) => new Promise(ok => {

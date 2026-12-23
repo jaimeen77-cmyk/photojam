@@ -95,6 +95,13 @@ test('연결을 끊으면 돌던 요청이 다시 로그인하지 않는다', as
   const work = Array.from({ length: 12 }, () => c.browse('team', 5).catch(e => e.code)); await new Promise(ok => setTimeout(ok, 3)); await c.logout(); await Promise.all(work);
   assert.equal(s.sid, ''); assert.equal(s.logins, 1); await assert.rejects(c.browse('files'), code('signed-out'));
 });
+test('쓰던 연결을 시놀로지가 막 닫았으면 새 연결로 한 번 더 보낸다', async t => {
+  // 연결마다 첫 요청에만 답하고, 둘째 요청이 오면 답 없이 끊는다. dead면 새 연결도 끊는다
+  let dead = false, seen = 0; const web = require('node:net').createServer(s => { let n = 0; s.on('error', () => {}); s.on('data', d => { if (!/^POST/.test(d)) return; seen++; if (dead || n++) return s.destroy(); s.write('HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: keep-alive\r\n\r\nok'); }); });
+  await new Promise(k => web.listen(0, '127.0.0.1', k)); const url = 'http://127.0.0.1:' + web.address().port, c = transport(url), go = () => c.send({ method: 'POST', url, body: [Buffer.from('a')], idle: 5000 }); t.after(() => { c.close(); web.close(); });
+  assert.equal((await go()).text(), 'ok'); await new Promise(k => setTimeout(k, 30)); assert.equal((await go()).text(), 'ok'); assert.equal(seen, 3);
+  dead = true; await new Promise(k => setTimeout(k, 30)); await assert.rejects(go(), code('network')); assert.equal(seen, 5, '새 연결까지 끊기면 더 보내지 않는다');
+});
 test('시놀로지가 아닌 곳과 꺼진 곳', async t => {
   const web = require('node:http').createServer((q, r) => r.end('<html>')); await new Promise(k => web.listen(0, '127.0.0.1', k)); t.after(() => web.close()); const port = web.address().port;
   await assert.rejects(new Nas({ address: 'http://127.0.0.1:' + port }).login(), code('not-synology')); await assert.rejects(new Nas({ address: 'https://127.0.0.1:' + port }).login(), code('not-https'));
