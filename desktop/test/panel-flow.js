@@ -34,7 +34,7 @@ async function engine(page) {
   for (const k in r.fx) { assert.ok(r.fx[k] > .15, k + ' 효과가 보인다 ' + r.fx[k]); assert.ok(r.save[k] < .3, k + ' 저장한 사진이 화면과 같다 ' + r.save[k]); }
   assert.equal(r.first, 0, '불빛을 찾는 첫 그림도 같다'); assert.ok(r.stars >= 5, '불빛 ' + r.stars); assert.ok(Math.abs(r.sun[0] - .7) < .06 && Math.abs(r.sun[1] - .15) < .08, '해 ' + r.sun); assert.ok(r.bw <= 1, '흑백');
   const [r0, r1, r2] = r.rays; assert.ok(r1[0] > r1[1] && r1[1] > r1[2] && r2[0] > r2[1] && r2[1] > r2[2], '해에 가까울수록 밝다 ' + JSON.stringify(r.rays));
-  assert.ok(r1[0] > r0[0] + 20 && r2[0] > r1[0] + 10, '양이 클수록 해 둘레가 밝다'); assert.ok(r1[2] < r0[2] - 5 && r2[2] < r1[2] - 5, '빛이 안 닿는 곳은 어두워진다');
+  assert.ok(r1[0] > r0[0] + 20 && r2[0] > r1[0] + 10, '양이 클수록 해 둘레가 밝다'); assert.ok(r1[2] < r0[2] - 10 && r2[2] < r1[2] - 15, '빛이 안 닿는 곳은 어두워진다');
   const d = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i]))); assert.ok(d(r.point[0], r.point[1]) > 20 && d(r.point[2], r.point[3]) <= 1, '포인트 색상 ' + JSON.stringify(r.point));
   assert.ok(r.ai[1] > r.ai[0] * 1.15 && r.ai[2] === 0, 'AI 선명 ' + r.ai); assert.ok(r.big[0] === 320 && r.big[1] === 240 && r.big[2] < 4, '슈퍼 해상도 ' + r.big); assert.equal(r.gl, 0, 'WebGL 오류가 없다');
 }
