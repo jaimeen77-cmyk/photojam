@@ -12,15 +12,14 @@ if(pc){
   pc.onReady(ready); pc.ready().then(ready).catch(console.error);
 }
 
-// 안드로이드: 누르면 받고, 설치는 안드로이드 설치 화면에서 한 번 더 누른다 (UpdaterPlugin.java)
+// 안드로이드: 누르면 브라우저가 설치 파일을 받고, 받은 파일을 눌러 설치한다 (UpdaterPlugin.java)
 else if(cap){
-  const call=m=>cap.nativePromise('Updater',m,{});
-  cap.addListener?.('Updater','progress',d=>{ if(go.disabled) text.textContent='새 버전을 받는 중이에요 '+d.percent+'%'; });
+  const call=(m,o={})=>cap.nativePromise('Updater',m,o);
   go.textContent='업데이트';
-  go.onclick=async()=>{ go.disabled=true; later.hidden=true; text.textContent='새 버전을 받는 중이에요';
-    try{ await call('install'); text.textContent='설치 화면에서 업데이트를 눌러 주세요.'; go.textContent='설치 화면 다시 열기'; }
-    catch(e){ console.error(e); text.textContent='새 버전을 받지 못했어요. 인터넷 연결과 저장 공간을 확인해 주세요.'; go.textContent='다시 시도'; }
-    go.disabled=false; later.hidden=false; };
-  call('check').then(r=>{ if(r.version){ text.textContent='새 버전('+r.version+')이 나왔어요.'; bar.hidden=false; } }).catch(e=>console.warn('업데이트 확인 실패',e?.message));
+  call('check').then(({version})=>{ if(!version) return;
+    text.textContent='새 버전('+version+')이 나왔어요.'; bar.hidden=false;
+    go.onclick=()=>call('download',{version}).then(()=>{ text.textContent='브라우저에서 받은 photojam-'+version+'.apk를 눌러 설치해 주세요.'; go.textContent='다시 받기'; },
+      e=>{ console.error(e); text.textContent='브라우저를 열지 못했어요. 브라우저가 설치되어 있는지 확인해 주세요.'; go.textContent='다시 시도'; });
+  }).catch(e=>console.warn('업데이트 확인 실패',e?.message));
 }
 }

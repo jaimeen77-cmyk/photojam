@@ -68,7 +68,7 @@ GitHub에 올리면 `.github/workflows/build.yml`이 두 앱을 만들고 확인
 1. `desktop/package.json`과 `desktop/package-lock.json`의 버전을 올립니다. 안드로이드 앱도 이 버전을 씁니다. (`cd desktop && npm version 0.4.0 --no-git-tag-version`)
 2. 기본 브랜치에 합칩니다. `build.yml`이 두 앱을 만들고 업데이트까지 시험한 뒤, 아직 공개하지 않은 버전이면 [photojam-release](https://github.com/jaimeen77-cmyk/photojam-release/releases)에 올립니다.
 
-앱은 켜질 때 이 공개 저장소를 확인합니다. 윈도우 앱은 새 버전을 미리 받아 두고 앱을 닫을 때 설치하며, 안드로이드 앱은 새 버전을 알려 주고 누르면 받아서 설치 화면을 엽니다. 업데이트 기능은 0.3.0부터 있습니다.
+앱은 켜질 때 이 공개 저장소를 확인합니다. 윈도우 앱은 새 버전을 미리 받아 두고 앱을 닫을 때 설치하며, 안드로이드 앱은 새 버전을 알려 주고 누르면 브라우저로 설치 파일을 받습니다. 받은 파일은 직접 눌러 설치합니다. 앱이 직접 설치하는 권한(`REQUEST_INSTALL_PACKAGES`)은 Play 프로텍트가 앱을 막을 수 있어 쓰지 않습니다. 업데이트 기능은 0.3.0부터 있습니다.
 
 이 저장소의 Actions secrets에 두 값이 필요합니다. 값은 `build.yml`의 `ready`와 `release` 작업에서만 쓰며, 코드나 설치 파일에는 들어가지 않습니다.
 
