@@ -2,7 +2,7 @@
 // PHOTOJAM_EXE가 있으면 설치된 앱을, 없으면 이 폴더의 소스를 실행한다.
 const { _electron } = require('playwright-core');
 const assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
-const { nasFlow } = require('./nas-flow.js'), { pcLibrary } = require('./library-flow.js'), masks = require('./mask-flow.js'), tone = require('./tone-flow.js'), retouch = require('./retouch-flow.js'), slider = require('./slider-flow.js'), tabs = require('./tab-flow.js');
+const { nasFlow } = require('./nas-flow.js'), { pcLibrary } = require('./library-flow.js'), masks = require('./mask-flow.js'), tone = require('./tone-flow.js'), retouch = require('./retouch-flow.js'), raw = require('./raw-flow.js'), slider = require('./slider-flow.js'), presets = require('./preset-flow.js'), tabs = require('./tab-flow.js');
 
 (async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'photojam-')), out = path.join(tmp, '저장 폴더');
@@ -19,7 +19,7 @@ const { nasFlow } = require('./nas-flow.js'), { pcLibrary } = require('./library
       const w = BrowserWindow.getAllWindows()[0]; if (w.isVisible()) ok(true); else { w.once('show', () => ok(true)); setTimeout(() => ok(false), 15000); } }));
     assert.ok(shown, '창이 보여야 한다');
     await app.evaluate(({ dialog }, dir) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [dir] }); }, out);
-    await tone.engine(page); await retouch.engine(page); await slider.pc(page); await tone.pc(page); await retouch.pc(page); await masks.engine(page); await masks.pc(page); await masks.ai(page); await tabs.engine(page); await tabs.pc(page);
+    await tone.engine(page); await retouch.engine(page); await slider.pc(page); await tone.pc(page); await retouch.pc(page); await presets.engine(page); await presets.pc(page); await masks.engine(page); await masks.pc(page); await masks.ai(page); await tabs.engine(page); await tabs.pc(page);
     await page.fill('#expN', '1'); await page.press('#expN', 'Tab');
     await page.click('#save'); await page.click('#dirPick');
     await page.waitForFunction(d => document.getElementById('dir').textContent === d, out);
@@ -33,6 +33,7 @@ const { nasFlow } = require('./nas-flow.js'), { pcLibrary } = require('./library
     await page.click('#saveCancel');
     await nasFlow(page, tmp, { library: () => pcLibrary(page, app, tmp), stored: async () => { // 설정 파일에 비밀번호가 그대로 있으면 안 된다
       const text = fs.readFileSync(path.join(await app.evaluate(({ app }) => app.getPath('userData')), 'settings.json'), 'utf8'); return { text, must: process.platform === 'win32', secret: JSON.parse(text).nas.secret }; } });
+    await raw.pc(page, app, tmp);
     console.log('확인 완료:', files.join(', '));
   } finally { await app.close(); }
 })().catch(e => { console.error(e); process.exit(1); });
