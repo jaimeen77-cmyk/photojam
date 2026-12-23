@@ -22,6 +22,16 @@ main{flex:1;min-height:0;display:flex;position:relative}
 #msg:empty{display:none}
 #tools{position:absolute;left:0;right:0;bottom:12px;display:flex;justify-content:center;gap:8px;pointer-events:none}
 #tools button{pointer-events:auto;background:#111c}#tools button.on{background:#f0f0f0;color:#111}
+/* 보정 전후 비교 (compare.js) */
+#was{position:absolute;left:0;top:0;pointer-events:none}.wait :is(#was,#cmpLine,.tag){display:none}
+[data-cmp=pair] #was{z-index:1;pointer-events:auto;box-shadow:0 0 0 1px #000}[data-cmp=pair] :is(#msg,#tools,.tag){z-index:1}
+.tag{position:absolute;padding:3px 9px;border-radius:6px;background:#111c;font-size:13px;pointer-events:none}
+#cmpLine{position:absolute;width:28px;margin-left:-14px;cursor:ew-resize;touch-action:none;outline:0}#cmpLine::before{content:"";position:absolute;left:13px;top:0;bottom:0;width:2px;background:#fff;box-shadow:0 0 3px #000}
+#cmpLine i{position:absolute;left:50%;top:50%;width:36px;height:36px;margin:-18px;border-radius:50%;display:grid;place-items:center;background:#fff;color:#111;box-shadow:0 0 5px #0009}#cmpLine:focus-visible i{outline:3px solid var(--jam)}
+@media(pointer:coarse){#cmpLine{width:44px;margin-left:-22px}#cmpLine::before{left:21px}}
+:is(#tools .cmp,#cmpLine) svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#tools .cmp{display:flex;align-items:center;gap:6px}#stage{container-type:inline-size}@container(max-width:560px){#tools .cmp span{display:none}#tools .cmp{padding:0 10px}#tools{gap:6px}}.crop #tools .cmp{display:none}
+@container(max-width:420px){#tools{gap:4px}#tools button:not(#cropOk,#eraseOk){padding:0 7px;font-size:14px}#tools .cmp{min-width:40px;justify-content:center}}
 #cropOk,#eraseOk{display:none}
 /* 손가락으로 쓰거나 좁은 화면: 자르기 완료와 지우기가 옆 칸의 스크롤 아래로 숨지 않게 사진 위에 둔다 */
 @media(max-width:699px),(pointer:coarse){.crop #tools button:not(#cropOk),#panel #cropDone{display:none}.crop #tools #cropOk{display:block;background:var(--jam);padding:0 28px}
