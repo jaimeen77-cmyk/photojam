@@ -11,6 +11,7 @@ self.PhotoRawCache=(limit,fileCost=true)=>{ // limit: 바이트. fileCost: 원�
     put(id,file,d){ const old=find(id); if(old) list.splice(list.indexOf(old),1); list.push({ids:old?.ids||new Set([id]),file,d}); trim(); },
     // 폴더에 있는 자리로도 찾게 한다. 그러면 파일을 다시 읽거나 받지 않아도 된다
     link(id,also){ for(const e of list) e.ids.delete(also); find(id)?.ids.add(also); },
+    has:id=>!!find(id), fits:n=>!list.length||n*cost(list.at(-1))<=limit, // fits: 가장 최근 것만 한 사진이 n장 들어가는지
     clear(){ list.length=0; }, get size(){ return list.length; },
   };
 };

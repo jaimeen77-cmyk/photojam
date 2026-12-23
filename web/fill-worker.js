@@ -111,5 +111,26 @@ self.fillHole=function(a,m,w,h,seed=1){
   for(const i of hole) for(let c=0;c<3;c++) a[i*3+c]=Math.max(0,Math.min(1,u[i*3+c]));
   return src;
 };
-if(typeof WorkerGlobalScope!=='undefined') onmessage=({data:{a,m,w,h,seed}})=>{ try{ const src=fillHole(a,m,w,h,seed); postMessage({a,src},[a.buffer,src.buffer]); }catch(e){ postMessage({error:String(e?.message||e)}); } };
+// 생성형 지우기의 마무리. AI가 그린 작은 그림 b(W×H, 칸 하나가 a의 z칸)를 a의 빈 곳에 늘려 넣으면 흐리므로,
+// 그림에서 닮은 자리를 사진의 아는 곳에서 찾아 그곳의 잔결(늘린 그림과의 차이)만 옮겨 얹는다. 모양은 AI가, 질감은 사진이 정한다
+self.addDetail=function(a,m,w,h,b,W,H,z,seed=1){
+  const rnd=random(seed), n=W*H, Q=2, hole=new Uint8Array(n), up=(x,y,c)=>{ const u=Math.max(0,Math.min(W-1,(x+.5)/z-.5)), v=Math.max(0,Math.min(H-1,(y+.5)/z-.5)), i=Math.floor(u), j=Math.floor(v), I=Math.min(W-1,i+1), J=Math.min(H-1,j+1), p=u-i, q=v-j;
+    return (b[(j*W+i)*3+c]*(1-p)+b[(j*W+I)*3+c]*p)*(1-q)+(b[(J*W+i)*3+c]*(1-p)+b[(J*W+I)*3+c]*p)*q; };
+  for(let y=0;y<h;y++) for(let x=0;x<w;x++) if(m[y*w+x]) hole[Math.min(H-1,y/z|0)*W+Math.min(W-1,x/z|0)]=1;
+  const off=[], ok=new Uint8Array(n), full=[], todo=[], at=new Int32Array(n).fill(-1), cost=new Float32Array(n).fill(1e9); for(let j=-Q;j<=Q;j++) for(let i=-Q;i<=Q;i++) off.push([i,j]);
+  for(let y=0;y<H;y++) for(let x=0;x<W;x++){ const i=y*W+x; if(hole[i]) todo.push(i); if(x>=Q&&y>=Q&&x<W-Q&&y<H-Q&&off.every(([p,q])=>!hole[i+q*W+p])){ ok[i]=1; full.push(i); } }
+  if(z>1.05&&full.length){
+    const dist=(i,s,best)=>{ const x=i%W, y=i/W|0; let v=0; for(const [p,q] of off){ const A=(Math.max(0,Math.min(H-1,y+q))*W+Math.max(0,Math.min(W-1,x+p)))*3, C=(s+q*W+p)*3, r=b[A]-b[C], g=b[A+1]-b[C+1], l=b[A+2]-b[C+2]; v+=r*r+g*g+l*l; if(v>=best) return best; } return v; };
+    for(const i of todo){ at[i]=full[rnd()*full.length|0]; cost[i]=dist(i,at[i],1e9); }
+    for(let t=0;t<6;t++){ const e=t&1?1:-1; for(let k=0;k<todo.length;k++){ const i=todo[t&1?todo.length-1-k:k];
+      const test=(s,ease)=>{ if(s<0||s>=n||!ok[s]||s===at[i]) return; const lim=cost[i]*ease+(ease>1?1e-3:0), v=dist(i,s,lim); if(v<lim){ at[i]=s; cost[i]=v; } };
+      if(t<5) for(let r=Math.max(W,H);r>=1;r/=2){ const x=at[i]%W+Math.round((rnd()*2-1)*r), y=(at[i]/W|0)+Math.round((rnd()*2-1)*r); if(x>=0&&y>=0&&x<W&&y<H) test(y*W+x,1); }
+      for(const q of [i+e,i+e*W]) if(at[q]>=0) test(at[q]-(q-i),1.15); } } // 이웃과 같은 곳에서 옮겨 오면 잔결이 끊기지 않는다
+  }
+  for(let y=0;y<h;y++) for(let x=0;x<w;x++){ const i=y*w+x; if(!m[i]) continue; const k=Math.min(H-1,y/z|0)*W+Math.min(W-1,x/z|0), s=at[k];
+    let X=-1, Y=-1; if(s>=0){ X=x+Math.round((s%W-k%W)*z); Y=y+Math.round(((s/W|0)-(k/W|0))*z); if(X<0||Y<0||X>=w||Y>=h||m[Y*w+X]) X=-1; }
+    for(let c=0;c<3;c++) a[i*3+c]=Math.max(0,Math.min(1,up(x,y,c)+(X<0?0:a[(Y*w+X)*3+c]-up(X,Y,c)))); }
+};
+if(typeof WorkerGlobalScope!=='undefined') onmessage=({data:{a,m,w,h,seed,ai}})=>{ try{ if(ai){ addDetail(a,m,w,h,ai.b,ai.w,ai.h,ai.z,seed); return postMessage({a},[a.buffer]); }
+  const src=fillHole(a,m,w,h,seed); postMessage({a,src},[a.buffer,src.buffer]); }catch(e){ postMessage({error:String(e?.message||e)}); } };
 }

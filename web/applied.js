@@ -1,4 +1,4 @@
-// 적용한 보정 목록: 기본값에서 바뀐 것을 한 줄씩 보여 주고, 고른 것만 없앤다. 처음 적용한 것이 맨 아래에 있고 새로 적용한 것이 위로 쌓인다.
+// 적용한 보정 목록(왼쪽의 작업 단추를 누르면 폴더창 자리에 크게 나온다): 기본값에서 바뀐 것을 한 줄씩 보여 주고, 고른 것만 없앤다. 처음 적용한 것이 맨 아래에 있고 새로 적용한 것이 위로 쌓인다.
 // 적용한 순서는 P.log(줄 이름의 목록)에 두어서 실행 취소와 다시 열기에서도 그대로다. 줄은 P에서 바로 만들므로 P.log가 없거나 모자라도 된다
 {
 const TONE=['어두운 영역','중간 톤','밝은 영역','전체'], CURVE={m:'곡선',r:'곡선: 빨강',g:'곡선: 녹색',b:'곡선: 파랑'};
@@ -11,8 +11,8 @@ const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 // 막대에 딸려 있지만 화면에서는 따로 놓인 값들
 const WITH={atm:['att'],lga:['lgt'],sra:['sun']};
 
-// defs: 막대(app.js의 DEF), subs: 막대에 딸려서 함께 한 줄이 되는 막대들, unturn(P): 돌린 것을 되돌리기, flip(P): 좌우 반전, camera(이름): 프로필의 표시 이름
-self.PhotoApplied = ({E,get,zero,defs,subs,unturn,flip,camera,person,place,loaded,commit}) => {
+// defs: 막대(app.js의 DEF), subs: 막대에 딸려서 함께 한 줄이 되는 막대들, unturn(P): 돌린 것을 되돌리기, flip(P): 좌우 반전, camera(이름): 프로필의 표시 이름, opened(): 열거나 닫았을 때
+self.PhotoApplied = ({E,get,zero,defs,subs,unturn,flip,camera,person,place,loaded,commit,opened}) => {
   const $=id=>document.getElementById(id), box=$('applied'), list=$('appliedList'), svg=$('spotLayer'), body=document.body, Z=zero(), kids=k=>[...subs[k]||[],...WITH[k]||[]], under=new Set(Object.keys(subs).flatMap(kids));
   const sliders=Object.values(defs).flat().filter(([k])=>!/^g\d[hsl]$/.test(k)&&!['pv','ph'].includes(k)&&!under.has(k));
   let shown='', spot=null, rows=[];
@@ -33,7 +33,7 @@ self.PhotoApplied = ({E,get,zero,defs,subs,unturn,flip,camera,person,place,loade
     if(P.rot) add('rot','회전',(P.rot>2?-90:P.rot*90)+'°',unturn); if(P.flip) add('flip','좌우 반전','',flip);
     if(far('pv','ph','pf')) add('tilt','원근','',reset('pv','ph','pf')); if(far('crop')) add('crop','자르기','',reset('crop'));
     P.masks.forEach(m=>add('mask.'+m.id,m.name,m.off?'꺼짐':'',P=>{ P.masks=P.masks.filter(q=>q.id!==m.id); }));
-    P.erase.forEach((e,i)=>add('erase.'+e.id,'지우개 '+(i+1),'',P=>{ P.erase=P.erase.filter(q=>q.id!==e.id); },[{r:e.r,p:e.p},...e.more||[]]));
+    P.erase.forEach((e,i)=>add('erase.'+e.id,(e.ai?'생성형 지우기 ':'지우개 ')+(i+1),'',P=>{ P.erase=P.erase.filter(q=>q.id!==e.id); },[{r:e.r,p:e.p},...e.more||[]]));
     P.eyes.forEach((e,i)=>add('eye.'+e.id,'적목현상 '+(i+1),'',P=>{ P.eyes=P.eyes.filter(q=>q.id!==e.id); },[{r:Math.max(e.rx,e.ry)*PhotoRedEye.grow(e),p:[e.x,e.y]}]));
     for(const [k,name,value] of person.rows(P)) add('person.'+k,'인물수정: '+name,value==null?'':num(value),()=>person.drop(k));
     return out;
@@ -64,8 +64,8 @@ self.PhotoApplied = ({E,get,zero,defs,subs,unturn,flip,camera,person,place,loade
       return `<path d="M${q.map(a=>a.map(n=>n.toFixed(2)).join(' ')).join('L')}" stroke-width="${w.toFixed(1)}"/>`; }).join('');
   }
 
-  const open=on=>{ body.classList.toggle('appliedOn',on); $('appliedBtn').setAttribute('aria-expanded',on); if(!on) point(null); };
+  const open=on=>{ body.classList.toggle('appliedOn',on); $('appliedBtn').setAttribute('aria-expanded',on); if(!on) point(null); opened?.(); };
   $('appliedBtn').onclick=()=>open(!body.classList.contains('appliedOn')); $('appliedClose').onclick=()=>{ open(false); $('appliedBtn').focus(); };
-  return { order, sync, lay, close(){ if(!body.classList.contains('appliedOn')||!$('appliedClose').offsetParent) return false; open(false); return true; } };
+  return { order, sync, lay, open, close(){ if(!body.classList.contains('appliedOn')||!$('appliedClose').offsetParent) return false; open(false); return true; } };
 };
 }

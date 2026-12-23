@@ -57,4 +57,27 @@ async function part(file, at, n) {
   try { const b = Buffer.alloc(Math.max(1, Math.min(4 << 20, Math.floor(n)))), { bytesRead } = await f.read(b, 0, b.length, Math.max(0, Math.floor(at))); return b.subarray(0, bytesRead); }
   finally { await f.close(); }
 }
-module.exports = { scan, thumb, part, preview, within, any, show, real };
+// 사진을 dir로 옮긴다. 같은 이름이 있으면 옮기지 않고, 새 자리에 온전히 들어간 것을 확인한 뒤에만 원본을 지운다
+const fail = code => Object.assign(new Error(code), { code });
+async function move(file, dir) {
+  const to = path.join(dir, path.basename(file)), was = await fs.promises.stat(file); if (!was.isFile()) throw fail('ENOENT');
+  if (path.resolve(path.dirname(file)) === path.resolve(dir)) throw fail('same-dir');
+  await (await fs.promises.open(to, 'wx')).close(); // 이름을 먼저 맡아 두어, 그 사이 생긴 파일도 덮어쓰지 않는다
+  const undo = async e => { if ((await fs.promises.stat(file).catch(() => null))?.size === was.size) await fs.promises.unlink(to).catch(() => {}); throw e; }; // 원본이 그대로 있을 때만 새 자리를 치운다
+  try { await fs.promises.rename(file, to); return path.basename(to); } catch (e) { if (e.code !== 'EXDEV') return undo(e); }
+  try { // 다른 드라이브로는 복사하고 확인한 뒤에 원본을 지운다
+    await fs.promises.copyFile(file, to); await fs.promises.utimes(to, was.atime, was.mtime); if ((await fs.promises.stat(to)).size !== was.size) throw fail('short');
+    await fs.promises.unlink(file); return path.basename(to);
+  } catch (e) { return undo(e); }
+}
+// 휴지통으로 보낸다. 휴지통이 없는 드라이브면 지우지 않고 실패한다(윈도우의 일렉트론이 그렇게 한다)
+async function trash(file, shell) {
+  if (!(await fs.promises.stat(file)).isFile()) throw fail('ENOENT');
+  await shell.trashItem(file).catch(e => { console.error(e.message); throw fail('trash'); });
+  if (await fs.promises.stat(file).then(() => true, () => false)) throw fail('trash');
+  return true;
+}
+// 실패한 까닭을 화면에 넘길 말로
+const why = e => ({ ENOENT: 'gone', EEXIST: 'exists', EPERM: 'locked', EACCES: 'locked', EBUSY: 'locked', EROFS: 'locked', ENOSPC: 'full', trash: 'trash', 'same-dir': 'same-dir' })[e.code] || 'failed';
+const isPhoto = p => PHOTO.test(p);
+module.exports = { move, trash, why, isPhoto, scan, thumb, part, preview, within, any, show, real };

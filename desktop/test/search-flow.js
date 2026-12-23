@@ -1,4 +1,5 @@
 // 사진 목록: 왼쪽 단추, 폴더 켜고 끄기, 별점, 상세 정보, 위치, 검색 조건
+const { fromGrid } = require('./applied-flow.js');
 const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), { jpeg } = require('./exif-make.js');
 const photo = fs.readFileSync(path.join(__dirname, '../../web/sample.jpg')), A1 = { make: 'SONY', cam: 'ILCE-1M2', lens: 'FE 100mm F2.8 Macro GM OSS', sec: [1, 250], f: [28, 10], mm: [100, 1], mm35: 100, ev: [7, 10], meter: 5, wb: 0, flash: 16, iso: 3200 };
 const LUMIX = { make: 'Panasonic', cam: 'DMC-GX85', maker: 'LUMIX G 25/F1.7', sec: [1, 60], f: [17, 10], mm: [25, 1], ev: [0, 10], meter: 3, wb: 0, flash: 9, iso: 200 };
@@ -59,6 +60,7 @@ async function search(page, root, shot) {
   await many(page, small, tile, shot);
   // 두 번 누르면 보정한다
   if (!small) { await tile('도마뱀').dblclick(); await page.waitForFunction(() => document.getElementById('fileName').textContent === '도마뱀.jpg' && !document.body.matches('.wait,.gridOn')); await page.click('#rail [data-r=grid]'); await page.waitForSelector('#grid', { state: 'visible' }); }
+  await fromGrid(page, '꽃.jpg');
   console.log('목록, 정보, 검색 확인 완료');
 }
 // NAS의 사진: 앞부분만 받고, 휴대폰에서는 검색 창을 열기 전에는 고른 사진만 읽는다

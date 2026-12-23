@@ -1,7 +1,7 @@
 # ONNX 모델의 용량을 줄인다: 큰 가중치를 채널별 int8로 저장하고, 앱이 읽을 때 Cast와 Mul로 float에 되돌린다.
 # 계산은 그대로 float라서 WebGPU와 WASM 모두에서 같은 연산만 쓴다.
 #   pip install onnx numpy onnxruntime
-#   python scripts/shrink-model.py 원본.onnx models/이름.onnx
+#   python scripts/shrink-model.py 원본.onnx models/이름.onnx [끝에서 float16으로 둘 합성곱의 수]
 import os
 import sys
 import tempfile
@@ -11,6 +11,7 @@ import onnxruntime as ort
 from onnx import helper, numpy_helper, TensorProto
 
 src, dst = sys.argv[1:3]
+tail = int(sys.argv[3]) if len(sys.argv) > 3 else 0
 
 # 상수 계산을 미리 끝내 노드를 줄인다
 opt = ort.SessionOptions()
@@ -25,7 +26,8 @@ for n in g.node:
         uses.setdefault(name, []).append((n, i))
 
 big = lambda n: n.op_type.startswith("Conv") or n.op_type == "Gemm" and any(a.name == "transB" and a.i for a in n.attribute)
-first = {n.input[1] for n in [n for n in g.node if n.op_type.startswith("Conv")][:6]}
+convs = [n.input[1] for n in g.node if n.op_type.startswith("Conv")]
+first = {*convs[:6], *convs[len(convs) - tail:]}
 keep, head, seen, same = [], [], {}, {}
 for t in g.initializer:
     a = numpy_helper.to_array(t)
@@ -38,7 +40,7 @@ for t in g.initializer:
             seen[key] = t.name
             keep.append(t)
         continue
-    # 앞쪽 합성곱은 오차가 끝까지 번지므로 float16으로 둔다
+    # 앞쪽 합성곱은 오차가 끝까지 번지므로 float16으로 둔다. 끝쪽은 그림에 바로 드러나서, 고른 하늘에 격자무늬가 보이는 모델에서만 둔다
     if t.name in first:
         keep.append(numpy_helper.from_array(a.astype(np.float16), t.name + "_h"))
         head.append(helper.make_node("Cast", [t.name + "_h"], [t.name], to=TensorProto.FLOAT))

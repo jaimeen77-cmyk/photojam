@@ -605,6 +605,13 @@ Copyright The MediaPipe Authors.
 Licensed under the Apache License, Version 2.0. 전문은 이 파일 아래쪽에 있습니다.
 https://github.com/google-ai-edge/mediapipe
 
+ ** LaMa, Big-LaMa (models/erase.onnx, ONNX로 바꾸고 가중치를 int8이나 float16으로 줄임) **
+
+Copyright 2021 Samsung Research
+
+Licensed under the Apache License, Version 2.0. 전문은 이 파일 아래쪽에 있습니다.
+https://github.com/advimman/lama
+
  ** AuraFace v1 (models/who.onnx, glintr100.onnx의 가중치를 int8이나 float16으로 줄임) **
 
 Copyright fal.

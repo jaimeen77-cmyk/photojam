@@ -22,6 +22,16 @@ main{flex:1;min-height:0;display:flex;position:relative}
 #msg:empty{display:none}
 #tools{position:absolute;left:0;right:0;bottom:12px;display:flex;justify-content:center;gap:8px;pointer-events:none}
 #tools button{pointer-events:auto;background:#111c}#tools button.on{background:#f0f0f0;color:#111}
+/* 보정 전후 비교 (compare.js) */
+#was{position:absolute;left:0;top:0;pointer-events:none}.wait :is(#was,#cmpLine,.tag){display:none}
+[data-cmp=pair] #was{z-index:1;pointer-events:auto;box-shadow:0 0 0 1px #000}[data-cmp=pair] :is(#msg,#tools,.tag){z-index:1}
+.tag{position:absolute;padding:3px 9px;border-radius:6px;background:#111c;font-size:13px;pointer-events:none}
+#cmpLine{position:absolute;width:28px;margin-left:-14px;cursor:ew-resize;touch-action:none;outline:0}#cmpLine::before{content:"";position:absolute;left:13px;top:0;bottom:0;width:2px;background:#fff;box-shadow:0 0 3px #000}
+#cmpLine i{position:absolute;left:50%;top:50%;width:36px;height:36px;margin:-18px;border-radius:50%;display:grid;place-items:center;background:#fff;color:#111;box-shadow:0 0 5px #0009}#cmpLine:focus-visible i{outline:3px solid var(--jam)}
+@media(pointer:coarse){#cmpLine{width:44px;margin-left:-22px}#cmpLine::before{left:21px}}
+:is(#tools .cmp,#cmpLine) svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#tools .cmp{display:flex;align-items:center;gap:6px}#stage{container-type:inline-size}@container(max-width:560px){#tools .cmp span{display:none}#tools .cmp{padding:0 10px}#tools{gap:6px}}.crop #tools .cmp{display:none}
+@container(max-width:420px){#tools{gap:4px}#tools button:not(#cropOk,#eraseOk){padding:0 7px;font-size:14px}#tools .cmp{min-width:40px;justify-content:center}}
 #cropOk,#eraseOk{display:none}
 /* 손가락으로 쓰거나 좁은 화면: 자르기 완료와 지우기가 옆 칸의 스크롤 아래로 숨지 않게 사진 위에 둔다 */
 @media(max-width:699px),(pointer:coarse){.crop #tools button:not(#cropOk),#panel #cropDone{display:none}.crop #tools #cropOk{display:block;background:var(--jam);padding:0 28px}
@@ -63,6 +73,8 @@ h3{margin:10px 0 6px;font-size:14px;font-weight:500;color:var(--dim)}h2 .auto{ma
 #m_hue{--trk:linear-gradient(90deg,#4aa,#46c,#a4b,#c44,#aa3,#4a5,#4aa)}
 #mine .presets,#presets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .presets button{padding:0;min-height:0;background:none;font-size:13px;line-height:1.3;white-space:normal}
+/* 목록이 길어도 강도는 늘 보이게 붙여 둔다 */
+#presetAmtRow{position:sticky;top:-12px;z-index:1;margin-top:8px;background:var(--bg)}#presetAmtRow label{display:flex;gap:8px;min-width:0;white-space:nowrap}#presetAmtOf{overflow:hidden;text-overflow:ellipsis;color:var(--dim)}#presetAmtRow.off{opacity:.45}
 .presets canvas{width:100%;aspect-ratio:1;object-fit:cover;display:block;border-radius:6px;margin-bottom:4px;background:var(--ctl)}
 .presets .on canvas{outline:3px solid var(--jam);outline-offset:-3px}
 .presets{align-items:start}.presets button{overflow-wrap:anywhere}#mine h3{margin-top:14px}#presetInfo{margin-top:10px;padding:10px 12px;border-radius:8px;background:#262628}#presetInfo b{font-weight:600;overflow-wrap:anywhere}
@@ -73,7 +85,7 @@ h3{margin:10px 0 6px;font-size:14px;font-weight:500;color:var(--dim)}h2 .auto{ma
 .row{display:flex;gap:8px;margin-top:8px}.row button{flex:1;padding:0 6px}
 #cropDone{width:100%;margin-top:12px}#resetAll{width:100%;margin-top:16px}#licBtn{display:block;margin:14px auto 0;background:none;color:var(--dim);font-size:13px}#licBox{width:min(680px,calc(100vw - 32px))}#licText{height:60dvh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;line-height:1.5;color:var(--dim)}
 #paint{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.erasing #view{cursor:none}
-#eraseBtn,#eraseGo{width:100%;margin-top:6px}#eraseBtn.on{background:#f0f0f0;color:#111}#eraseSizeN{text-align:right;padding-right:4px;font-variant-numeric:tabular-nums}
+#eraseBtn,#eraseGo{width:100%;margin-top:6px}#eraseBtn.on{background:#f0f0f0;color:#111}#eraseKindInfo{margin:6px 0 8px}#eraseSizeN{text-align:right;padding-right:4px;font-variant-numeric:tabular-nums}
 #sharpStop,#aiStop{width:100%;margin-top:8px}#aiBar,#sharpBar{width:100%;height:6px;margin-top:12px;accent-color:var(--jam)}
 body:not([data-tab=edit],[data-tab=preset]) #licBtn{display:none}
 /* 보정 탭: 접었다 펴는 항목 */
@@ -82,7 +94,7 @@ body:not([data-tab=edit],[data-tab=preset]) #licBtn{display:none}
 .fold svg{width:18px;flex:none;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;transition:transform .12s}.fold[aria-expanded=true] svg{transform:rotate(90deg)}.fold small{font-weight:400;font-size:12px;color:var(--dim)}
 .changed .fold::after{content:"";width:6px;height:6px;border-radius:50%;background:var(--jam)}.acc:not(.changed) .reset{visibility:hidden}
 .acc .body{padding:0 16px 18px}.acc .row{margin:0 0 10px}#panel button.on{background:#f0f0f0;color:#111}
-.line{display:flex;align-items:center;gap:8px;min-height:44px}.line label{flex:none;color:var(--dim)}.line select{flex:1;height:36px;border-color:#0000;background:none;font-weight:600;cursor:pointer}.line select:hover{border-color:#555}
+.line{display:flex;align-items:center;gap:8px;min-height:44px}.line label{flex:none;color:var(--dim)}.line .hint{flex:1;margin:0}.line select{flex:1;height:36px;border-color:#0000;background:none;font-weight:600;cursor:pointer}.line select:hover{border-color:#555}
 .tool{flex:none;width:40px;min-height:40px;padding:0;background:none}.tool svg,.plain svg,.ai svg{width:22px;height:22px;display:block;margin:auto;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.plain svg,.ai svg{margin:0}
 .acc .gap{border-top:1px solid #4a4a4d;margin-top:8px;padding-top:8px}
 .acc .box{margin:12px -8px 0;padding:6px 8px 8px;border-radius:8px;background:#141415}.box h3{margin:4px 0 6px;color:var(--ink);font-weight:600;font-size:15px}.body h3{color:var(--ink);font-weight:600}
@@ -112,7 +124,7 @@ body:not([data-tab=edit],[data-tab=preset]) #licBtn{display:none}
 #wheels{display:flex;flex-wrap:wrap;justify-content:center;gap:10px 18px;margin:8px 0}.wheel{width:126px;text-align:center}.one .wheel{width:200px}.three .wheel:first-child{margin:0 60px}.wheel b{font-weight:500;font-size:14px}
 .disc{position:relative;aspect-ratio:1;margin:6px 0;border-radius:50%;cursor:crosshair;touch-action:none;background:radial-gradient(closest-side,#9a9a9e,#9a9a9e00),conic-gradient(from 90deg,#d83030,#c030b8 60deg,#3048d8 120deg,#30a8b0 180deg,#30a030 240deg,#b0a020 300deg,#d83030)}.disc i{position:absolute;width:18px;height:18px;margin:-9px;border-radius:50%;border:2.500px solid #fff;box-shadow:0 0 2px #000,inset 0 0 2px #000;pointer-events:none}
 .wheel input{width:100%;height:28px;margin:0;appearance:none;-webkit-appearance:none;background:none;cursor:pointer}.wheel input::-webkit-slider-runnable-track{height:3px;background:#a5a5a8}.wheel input::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;margin-top:-6.500px;border-radius:50%;background:var(--bg);border:3px solid #fff}
-#ptList{display:flex;gap:4px;min-height:34px;margin:4px 0}#ptList.none{background:#4a4a4d;border-radius:3px}#ptList button{flex:1;min-height:34px;border-radius:3px;border:2px solid #0000;padding:0}#ptList .on{border-color:#fff}#ptRows .s:has(:disabled){opacity:.5}
+#ptList,.ptList{display:flex;gap:4px;min-height:34px;margin:4px 0}#ptList.none{background:#4a4a4d;border-radius:3px}#ptList button,.ptList button{flex:1;min-height:34px;border-radius:3px;border:2px solid #0000;padding:0}#ptList .on,.ptList .on{border-color:#fff}#ptRows .s:has(:disabled){opacity:.5}
 #aim{position:absolute;inset:0;cursor:crosshair;touch-action:none}
 #panel #aiRow{border-top:1px solid #4a4a4d;margin-top:10px;padding-top:6px}
 /* 원색 막대 */
@@ -206,6 +218,8 @@ option{background:#1f1f20;color:var(--ink)} /* 윈도우는 배경이 투명한 
 #gridPick{display:flex;align-items:center;gap:8px;padding:8px 16px;border-top:1px solid var(--line)}#gridPick[hidden]{display:none}#gridPick span{flex:1;font-weight:600;white-space:nowrap}#gridRead{margin:0 16px 8px}#gridRead:empty{display:none}
 .gridOn #info:not([hidden]){display:block;flex:none;width:320px;overflow-y:auto;padding:8px 16px 20px;border-left:1px solid var(--line);scrollbar-width:thin}.infoOff #info:not([hidden]){display:none}
 #info h2 button{width:36px;padding:0;font-size:20px;margin-right:-8px}#infoImg{display:block;width:100%;max-height:240px;object-fit:contain;border-radius:6px;background:#111}#infoName{margin:10px 0 4px;font-weight:600;overflow-wrap:anywhere;user-select:text}#infoTop{display:flex;align-items:center;justify-content:space-between;gap:8px}#infoTop .main{padding:0 18px}#infoNote:empty{display:none}#infoPath{overflow-wrap:anywhere;user-select:text}
+#gridDo{display:flex;align-items:center;gap:10px;margin:0 16px 10px;overflow-wrap:anywhere}#gridDo[hidden]{display:none}#gridDoText{flex:1;min-width:0}#infoDo{display:flex;gap:8px;margin-top:8px}#infoDo button{flex:1}
+#gridDrop{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:30;max-width:80vw;margin:0;padding:22px 28px;border:2px dashed #fff;border-radius:12px;background:#000d;font-size:18px;text-align:center;overflow-wrap:anywhere;pointer-events:none}#gridDrop[hidden]{display:none}#tree .into{outline:2px solid #fff;outline-offset:-2px;border-radius:8px}
 #gridMsg{margin:0 16px 10px}#gridMsg:empty{display:none}#gridMsg button{margin-left:10px}
 .photos{scrollbar-width:thin}.photos>div{position:relative}#grid{flex:1;min-height:0;overflow-y:auto;padding:3px 16px 16px}
 .photos button{position:absolute;left:0;top:0;padding:0;min-height:0;background:none;display:flex;flex-direction:column;border-radius:6px}
@@ -225,7 +239,7 @@ option{background:#1f1f20;color:var(--ink)} /* 윈도우는 배경이 투명한 
 #peek{position:absolute;inset:0;width:100%;height:100%;padding:12px 12px 66px;object-fit:contain;background:var(--stage);filter:blur(2px)}
 .wait #view{visibility:hidden}.wait aside{opacity:.5}
 /* 넓은 화면에서는 왼쪽 칸을 접을 수 있다. 창이 조금 좁으면 상세 정보는 사진 위에 겹친다 */
-@media(min-width:1100px){[data-side=""] #lib{display:none!important}}
+@media(min-width:1100px){[data-side=""] #lib,[data-side=work] #lib{display:none!important}}
 @media(min-width:700px) and (max-width:1099px){.gridOn[data-side=""] #lib{display:none!important}.lib #rail{width:54px;padding:8px 4px}.lib #applied{left:54px}.gridOn #info:not([hidden]){position:absolute;z-index:1;right:0;top:64px;bottom:0;width:300px;background:var(--bg);box-shadow:-8px 0 24px #0008}body:not(.picked) #info:not([hidden]){display:none}
   .treeOn:not(.gridOn) #lib{left:54px!important}}
 /* 적용한 보정 목록. 폴더창이 보이는 넓은 화면에서는 그 아래 3분의 1에 늘 있고, 다른 화면에서는 단추로 연다 */
@@ -237,6 +251,9 @@ option{background:#1f1f20;color:var(--ink)} /* 윈도우는 배경이 투명한 
 #appliedList li{display:flex;align-items:center;min-height:34px;padding-left:8px;border-radius:6px;font-size:14px}#appliedList li:hover{background:#2a2a2c}#appliedList .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#appliedList button{min-height:34px;padding:0;background:none}#appliedList button.nm{text-align:left}
 #appliedList .v{flex:none;max-width:45%;padding-left:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dim);font-variant-numeric:tabular-nums}#appliedList .rm{flex:none;width:34px;font-size:17px;color:var(--dim)}#appliedList .rm:hover{color:#fff}
 @media(min-width:1100px){.lib:not(.gridOn,[data-side=""]) #applied{display:flex;bottom:0;width:250px;height:33.333%;max-height:none;border-width:1px 1px 0 0;border-radius:0}.lib:not(.gridOn,[data-side=""]) #lib{align-self:flex-start;height:66.667%}.lib:not(.gridOn,[data-side=""]) :is(#appliedBtn,#appliedClose){display:none}}
+/* 왼쪽의 작업 단추로 열면 폴더창 자리를 통째로 쓴다 */
+@media(min-width:1100px){.lib[data-side=work]:not(.gridOn,[data-side=""]) #applied{position:static;flex:none;height:auto;border-width:0 1px 0 0;padding-top:6px}}
+.treeOn:not(.gridOn) #applied{display:none}
 @media(pointer:coarse){#appliedList li,#appliedList button{min-height:44px}#appliedList .rm{width:48px;font-size:20px}}
 /* 좁은 화면에서는 폴더창이 옆에서 밀려 나온다. 위쪽 단추와 업데이트 알림은 가리지 않는다. 넓은 화면에서는 늘 보인다 */
 @keyframes slide{from{transform:translateX(-40%);opacity:0}}
@@ -249,7 +266,7 @@ option{background:#1f1f20;color:var(--ink)} /* 윈도우는 배경이 투명한 
   #tabs{overflow-x:auto;scrollbar-width:none;order:2;padding:0 2px var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px));border:0;border-top:1px solid var(--line)}
   #tabs button{min-height:50px;padding:7px 2px 5px}#tabs .on{box-shadow:inset 0 3px var(--jam)}
   #hist,#cropDone.wide,#eraseBtn.wide,#maskDone.wide,#resetAll,body:not([data-tab=preset]) #licBtn{display:none}
-  #panel{padding:4px 16px 10px}
+  #panel{padding:4px 16px 10px}[data-s=erase]>h2{display:none}
   #panel section:not(.acc){border:0;padding:4px 0}.acc h2,.acc .fold{min-height:48px}
   #presets,#mine .presets{display:flex;overflow-x:auto;padding-bottom:6px}.presets button{flex:0 0 84px}#curve{aspect-ratio:auto;height:200px}
   #ratios,#upright{grid-template-columns:repeat(6,1fr)}
@@ -258,7 +275,7 @@ option{background:#1f1f20;color:var(--ink)} /* 윈도우는 배경이 투명한 
   .lib:not(.gridOn) h1,body:not(.gridOn) #libBtn span,.filmOn #film{display:none}.lib:not(.gridOn) #libBtn{width:40px;padding:0;margin-right:auto;justify-content:center;background:none}
   .lib:not(.gridOn) #rail{display:none}.gridOn #treeBtn{display:none!important}.gridOn #rail{order:3;flex-direction:row;width:auto;gap:6px;padding:4px 8px calc(4px + var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)));border:0;border-top:1px solid var(--line);z-index:3;background:var(--bg)}#rail button{flex:1;min-height:48px}
   .gridOn #info:not([hidden]){order:2;width:auto;max-height:46%;padding:4px 16px 12px;border:0;border-top:1px solid var(--line)}body:not(.picked) #info:not([hidden]){display:none}#infoImg{display:none!important}#infoName{margin:0 40px 0 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#info h2{min-height:0;height:0;font-size:0;margin:0;position:sticky;top:0;z-index:1}#info h2 button{position:absolute;right:-6px;top:-2px;min-height:30px;font-size:22px;background:none}#infoStars button{font-size:26px;min-height:44px;padding:0 5px}#info .facts{margin:8px 0;gap:5px 16px}
-  #find{padding:0 8px 8px}#findTop{flex-wrap:wrap;gap:4px 8px}#findText{flex:1 0 100%;max-width:none;font-size:16px}#findKinds{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:6px -8px 0;padding:2px 8px}#findKinds button{flex:none}#findClear{margin-left:auto}#gridRead{margin:0 8px 6px}#gridPick{flex-wrap:wrap;gap:2px 8px;padding:6px 8px}#pickStars{order:1;flex:1 0 100%;justify-content:center}#pickStars button{flex:1}.d input{width:20px;height:20px}
+  #find{padding:0 8px 8px}#findTop{flex-wrap:wrap;gap:4px 8px}#findText{flex:1 0 100%;max-width:none;font-size:16px}#findKinds{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:6px -8px 0;padding:2px 8px}#findKinds button{flex:none}#findClear{margin-left:auto}#gridRead{margin:0 8px 6px}#gridPick{flex-wrap:wrap;gap:2px 8px;padding:6px 8px}#pickStars{order:1;flex:1;justify-content:center}#gridPick #pickInfo{order:1;flex:none}#gridPick>button{flex:1 0 auto;padding:0 8px}#pickStars button{flex:1}.d input{width:20px;height:20px}
   .gridOn:not(.treeOn) #lib{display:none}.gridOn.treeOn #lib{display:flex;animation:slide .16s ease-out;position:absolute;z-index:2;inset:0;width:auto;border:0;background:linear-gradient(90deg,var(--bg) min(84vw,340px),#000a 0);padding:8px max(16vw,calc(100vw - 340px)) var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)) 0}.d button{min-height:44px}.d .tw{width:36px}
   .gh button,#libAsk button{min-height:42px}.d .rm{width:44px}.lib #treeBtn{display:block}body>header{padding-left:6px!important}.lib:not(.gridOn)>header{gap:2px}.lib:not(.gridOn)>header button{padding:0 9px}.lib:not(.gridOn)>header .icon{width:36px;padding:0}#libBtn svg{flex:none}.gridOn #libBtn svg{display:none}#gridBar{padding:4px 8px 8px;gap:6px}#gridBar button{padding:0 10px}#gridBar select{padding:0 4px;font-size:14px}#gridAgain{font-size:0;width:44px}#gridAgain::before{content:"↻";font-size:20px}#grid{padding:0 8px 8px}#grid b{height:34px;padding:14px 40px 0 6px;font-size:11px;line-height:18px}#grid i{right:4px;bottom:3px;padding:0 4px;font-size:10px}#grid em{bottom:20px;left:4px;font-size:13px;line-height:17px}
   #nasBox[data-view=browse]{width:100vw;max-width:none;height:100dvh;border-radius:0;padding:var(--safe-area-inset-top,env(safe-area-inset-top,0px)) 0 var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))}
