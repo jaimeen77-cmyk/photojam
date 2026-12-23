@@ -4,8 +4,11 @@
 
 ## 되는 것
 
-- 사진과 RAW 불러오기, 빛·색·효과 조절, 톤 커브, 색상 혼합, 컬러 그레이딩, 자르기와 회전, 원본 비교, 실행 취소
-- 자동 보정(빛과 색), 자동 색온도, 글로우, 선명하게(반경, 세부, 경계만), 노이즈 줄이기(밝기, 색상)
+- 사진과 RAW 불러오기, 빛·색·효과 조절, 자르기와 회전, 원본 비교, 실행 취소
+- 보정 탭: 기본, 곡선, 색상 혼합, 색 보정(색상환), 세부 사항, 광학, 효과, 색 보정(원색)이 처음에는 닫혀 있고, 누르면 펴집니다. 값 옆의 세모를 누르면 딸린 막대가 나옵니다
+- 사진 위에서 고르기: 흰색 균형, 곡선, 색상 혼합, 포인트 색상, 해의 자리는 사진을 눌러서 정합니다
+- 세부 사항: 선명하게(반경, 세부 사항, 마스크), 수동 노이즈 감소, AI 노이즈 축소, AI 선명 효과. RAW 세부 정보는 RAW를 더 정교한 방법으로 다시 현상하고(PC에서만), 슈퍼 해상도는 원본 크기로 저장할 때 AI로 가로세로를 두 배로 키웁니다
+- 효과: 비네팅, 그레인, 광선(확산, 블룸, 헐레이션, 모션, 스트릭), 수퍼샤프, 태양광선, 트와일라이트 인핸서, 대기(안개, 층안개, 옅은 안개, 연무), 매직라이트(작은 불빛을 찾아 빛줄기를 더함), 신비로운 효과, 글로우(소프트 포커스, 글로우, 오톤, 소프트 오톤). 다른 프로그램의 같은 이름 효과와 결과가 똑같지는 않습니다
 - 카메라 프로필: RAW에 라이트룸의 카메라 프로필(.dcp, 예: 카메라 SH, PT, ST)을 골라 씁니다. 윈도우 앱은 그 PC에 깔린 라이트룸에서 저절로 찾고, 그 밖의 기기에서는 .dcp 파일을 추가합니다. 프로필 파일은 어도비 것이라 앱과 저장소에 넣지 않습니다
 - 사전 설정: 라이트룸 사전 설정(.xmp)을 여러 개 한꺼번에 불러와 쓰고, 지금 보정을 새 사전 설정으로 저장합니다. 파일에 든 값만 바꾸고, 포토잼에 없거나 다르게 보일 수 있는 것은 고를 때 알려 줍니다. AI 마스크는 사진마다 다시 찾습니다. 같은 숫자라도 라이트룸과 색이 똑같지는 않습니다
 - 보정 복사: 옮길 항목을 골라 복사하고 다른 사진에 붙여넣습니다(Ctrl+Shift+C, Ctrl+Shift+V)
@@ -17,7 +20,7 @@
 - 오른쪽 탭: 프리셋, 프로필, 보정, 자르기, 지우기, 적목현상, 마스크, 인물수정. 내용이 아직 없는 탭은 숨깁니다
 - 적목현상: 플래시 때문에 빨갛게 나온 눈동자를 누르면 자연스러운 색으로 바꿉니다
 - 인물수정(베타): 얼굴과 피부를 찾아 피부만 보정합니다. 부드럽게, 질감, 모공, 잡티, 주근깨·기미, 톤 고르게, 번들거림, 밝기, 미간 주름, 다크서클. 얼굴 위치는 손으로 맞출 수 있고, 얼굴이 없어도 몸 피부를 보정합니다. 사진을 밖으로 보내지 않고 기기 안에서 계산합니다
-- 지우개: 칠한 물체나 잡티를 지우고 주변에 맞게 채웁니다. AI 노이즈 제거: 노이즈를 AI로 지우고 세기를 막대로 조절합니다. 둘 다 기기 안에서 계산하며 사진을 밖으로 보내지 않습니다
+- 지우개: 칠한 물체나 잡티를 지우고 주변에 맞게 채웁니다. AI 노이즈 제거: 노이즈를 AI로 지우고 세기를 막대로 조절합니다. 모두 기기 안에서 계산하며 사진을 밖으로 보내지 않습니다
 - JPEG, PNG 저장 (안드로이드 앱은 갤러리의 "포토잼" 앨범에, 윈도우 앱은 지정한 폴더에 저장)
 - 시놀로지 연결 (윈도우, 안드로이드 앱): Synology Photos의 개인 공간, 공유 공간, 앨범과 NAS 폴더에서 사진과 RAW를 열고, 지정한 NAS 폴더에 저장. 시놀로지 창에서 여러 장을 골라 이동, 이름 변경, 삭제하고 공유 링크를 만들거나 끊기
 - 작업 폴더 (윈도우, 안드로이드 앱): 시놀로지 폴더와 그 기기의 폴더(PC, 휴대폰)를 왼쪽 폴더창에 여러 개 추가해 두고 오가면, 하위 폴더와 그 아래 모든 사진이 보이고, 골라서 보정하고 저장합니다. 보정값은 사진마다 이 기기에 기억하며 원본은 바꾸지 않습니다
@@ -35,10 +38,12 @@
 | `web/redeye.js` | 적목현상: 눈동자 찾기와 화면 (색 바꾸기는 `web/engine.js`) |
 | `web/person.js`, `web/person-find.js` | 인물수정: 화면, 그리고 얼굴·이목구비·피부의 자리 찾기 (픽셀 보정은 `web/engine.js`의 `SKIN`과 `SkinEngine`) |
 | `web/xmp.js`, `web/presets.js`, `web/curve.js` | 라이트룸 사전 설정 읽기, 사전 설정과 보정 복사 화면, 톤 커브 화면 |
+| `web/edit-panel.js` | 보정 탭: 접었다 펴는 항목, 색상환, 포인트 색상, 사진 위에서 고르는 도구 |
+| `web/sharpen.js` | AI 선명 효과와 슈퍼 해상도 |
 | `web/erase.js`, `web/fill-worker.js`, `web/denoise.js`, `web/retouch.js` | 지우개, AI 노이즈 제거, 두 기능의 화면 |
 | `web/ai.js`, `web/ai-worker.js` | AI 모델을 돌리는 공용 작업자 (ONNX Runtime Web. WebGPU가 되면 그래픽 카드, 아니면 CPU) |
 | `web/ai-masks.js` | AI 마스크. 모델에 사진을 넣고 나온 결과를 마스크로 바꿈 |
-| `models/` | AI 모델. `denoise.onnx`는 NAFNet-SIDD-width32(MIT). `scripts/shrink-model.py`로 줄였습니다. `objects.onnx`(피사체와 인물)는 RF-DETR-Seg Medium, `sky.onnx`(하늘)는 DINOv2 ViT-S/14(둘 다 Apache-2.0)이고 `scripts/mask-models.py`로 만듭니다. `face.onnx`(얼굴), `landmarks.onnx`(이목구비), `skin.onnx`(피부)는 구글 MediaPipe 모델(Apache-2.0)이고 `scripts/face-models.py`로 만듭니다 |
+| `models/` | AI 모델. `denoise.onnx`는 NAFNet-SIDD-width32(MIT). `scripts/shrink-model.py`로 줄였습니다. `objects.onnx`(피사체와 인물)는 RF-DETR-Seg Medium, `sky.onnx`(하늘)는 DINOv2 ViT-S/14(둘 다 Apache-2.0)이고 `scripts/mask-models.py`로 만듭니다. `super.onnx`(AI 선명 효과와 슈퍼 해상도)는 Real-ESRGAN realesr-general-x4v3(BSD-3-Clause)이고 `scripts/super-model.py`로 만듭니다. `face.onnx`(얼굴), `landmarks.onnx`(이목구비), `skin.onnx`(피부)는 구글 MediaPipe 모델(Apache-2.0)이고 `scripts/face-models.py`로 만듭니다 |
 | `web/nas.js`, `web/synology-core.js` | 시놀로지 화면과 통신 규칙 (두 앱 공용). 안드로이드의 실제 통신은 `web/nas-android.js`와 `NasPlugin.java`, `NasHttp.java` |
 | `web/library.js` | 작업 폴더 화면. PC 폴더는 `desktop/local.js`, 휴대폰 폴더는 `web/folders-android.js`와 `FoldersPlugin.java` |
 | `web/auto.js`, `web/upright.js` | 자동 보정과 색수차 재기, 수평 맞추기 |
@@ -120,4 +125,4 @@ GitHub에 올리면 `.github/workflows/build.yml`이 두 앱을 만들고 확인
 
 ## 라이선스 고지
 
-RAW 해석에 LibRaw(LGPL 2.1 / CDDL 1.0)와 `@colorhythm/libraw-wasm`(MIT)을, AI 계산에 ONNX Runtime Web(MIT)과 NAFNet 모델(MIT, 일부 코드 Apache-2.0), RF-DETR-Seg와 DINOv2, MediaPipe 모델(Apache-2.0)을 씁니다. 전문은 `web/vendor/LICENSES.txt`에 있고, 앱에서는 보정 탭 맨 아래(휴대폰은 프리셋 탭) "오픈소스 라이선스"에서 볼 수 있습니다. 지우개는 모델 없이 직접 쓴 코드로 채웁니다. 예시 사진은 SciPy에 들어 있던 너구리 사진입니다.
+RAW 해석에 LibRaw(LGPL 2.1 / CDDL 1.0)와 `@colorhythm/libraw-wasm`(MIT)을, AI 계산에 ONNX Runtime Web(MIT)과 NAFNet 모델(MIT, 일부 코드 Apache-2.0), RF-DETR-Seg와 DINOv2, MediaPipe 모델(Apache-2.0), Real-ESRGAN 모델(BSD-3-Clause)을 씁니다. 전문은 `web/vendor/LICENSES.txt`에 있고, 앱에서는 보정 탭 맨 아래(휴대폰은 프리셋 탭) "오픈소스 라이선스"에서 볼 수 있습니다. 지우개는 모델 없이 직접 쓴 코드로 채웁니다. 예시 사진은 SciPy에 들어 있던 너구리 사진입니다.

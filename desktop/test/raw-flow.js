@@ -1,5 +1,5 @@
 // RAW를 오갈 때 다시 현상하지 않는지 확인한다. 사진 작업자(raw-worker.js)가 몇 번 떴는지 센다
-const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), { dcp } = require('./profile.test.js');
+const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), { dcp } = require('./profile.test.js'), fold = require('./fold.js');
 
 // LibRaw가 읽을 수 있는 가장 작은 DNG: 압축하지 않은 16비트 RGGB
 function dng(w, h, seed) {
@@ -30,7 +30,7 @@ async function cache(page) {
 // 현상한 횟수를 센다
 const counter = page => { let n = 0; const f = w => { if (/raw-worker\.js/.test(w.url())) n++; }; page.on('worker', f); return { get n() { return n; }, stop: () => page.off('worker', f) }; };
 const shown = (page, name) => page.waitForFunction(n => document.getElementById('fileName').textContent === n && !document.body.classList.contains('wait') && !/여는 중|현상/.test(document.getElementById('msg').textContent), name, { timeout: 60000 });
-const exp = async (page, v) => { await page.fill('#expN', v); await page.press('#expN', 'Tab'); };
+const exp = async (page, v) => { await fold.only(page, 'basic'); await page.fill('#expN', v); await page.press('#expN', 'Tab'); };
 const colors = page => page.evaluate(() => { const c = document.createElement('canvas'), x = c.getContext('2d'), h = document.getElementById('hist'); c.width = h.width; c.height = h.height; x.drawImage(h, 0, 0); return c.toDataURL(); });
 
 // 카메라 프로필: 고르면 색이 바뀌고, 없는 이름은 알려 주며, JPEG에는 적용하지 않는다. want: 목록에 있어야 할 이름
@@ -55,6 +55,10 @@ async function pc(page, app, tmp) {
   for (const f of ['하나.dng', '둘.dng']) fs.renameSync(path.join(dir, f), path.join(dir, f + '.bak')); // 파일도 다시 읽지 않는다
   for (const f of ['하나.dng', '둘.dng', '하나.dng']) { await film(f); await shown(page, f); }
   await page.waitForTimeout(400); assert.equal(n.n, 2, '오갈 때는 다시 현상하지 않는다'); assert.equal(await page.inputValue('#expN'), '1', '보정값은 사진마다 남는다'); assert.equal(await colors(page), first, '같은 모습으로 돌아온다');
+  // RAW 세부 정보: 다시 현상해도 보정과 실행 취소 기록이 남는다. 슈퍼 해상도: 두 배 크기로 저장한다
+  await page.evaluate(() => document.querySelector('[data-s=detail] .fold').click()); await page.click('#rd'); await page.waitForFunction(() => document.getElementById('rd').checked && !document.body.classList.contains('wait') && !document.getElementById('msg').textContent, null, { timeout: 60000 }); await page.waitForTimeout(500);
+  assert.equal(n.n, 3, '한 번 다시 현상한다'); assert.equal(await page.inputValue('#expN'), '1'); await page.click('#undo'); await page.waitForTimeout(1000); assert.equal(await page.isChecked('#rd'), false); assert.equal(await page.inputValue('#expN'), '1', '기록이 남는다'); assert.equal(await colors(page), first, '되돌리면 처음과 같다');
+  await page.check('#sr'); await page.click('#save'); await page.click('#saveGo'); await page.waitForFunction(() => /저장했어요/.test(document.getElementById('saveInfo').textContent), null, { timeout: 90000 }); assert.match(await page.textContent('#saveInfo'), /1280×852/); await page.click('#saveCancel');
   n.stop(); console.log('PC에서 RAW 오가기 확인 완료');
 }
 // 파일로 연 RAW를 오간다. 현상하는 중에 다른 사진으로 갔다 와도 한 번만 현상한다
