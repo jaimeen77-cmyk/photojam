@@ -17,7 +17,9 @@ const KEEP=[...GEO,'lvig','ca','fp','fg','srad','sdet','smask','nl','nd','nc','a
 // 보정을 복사하거나 사전 설정으로 저장할 때 고르는 묶음: 이름, 표시, 값, 처음에 켤지
 const names=s=>DEF[s].map(d=>d[0]), PARTS=[['light','빛 (노출, 대비, 하이라이트…)',names('light'),true],['curve','톤 커브',['curve',...names('curve')],true],['wb','색온도와 색조',['temp','tint'],true],
   ['color','색 (생동감, 채도, 색상 혼합, 그레이딩, 카메라 보정)',['vib','sat','cam',...names('mix'),...names('grade'),...names('calib')],true],['effect','효과',names('effect'),true],['detail','세부정보와 AI 노이즈 제거',names('detail'),true],['optics','광학',['lens','ca',...names('optics')],true],['mask','마스크',['masks'],true],['crop','자르기와 수평',['rot','flip','angle','crop','pv','ph','pf'],false]];
-const ZERO=()=>({...Object.fromEntries(ALL.map(d=>[d[0],d[5]||0])),rot:0,flip:0,pf:0,lens:0,ca:0,cam:'',curve:null,crop:{x:0,y:0,w:1,h:1},masks:[],erase:[],eyes:[],person:null});
+const ZERO=()=>({...Object.fromEntries(ALL.map(d=>[d[0],d[5]||0])),rot:0,flip:0,pf:0,lens:0,ca:0,cam:'',curve:null,crop:{x:0,y:0,w:1,h:1},masks:[],erase:[],eyes:[],person:null,log:[]}); // log: 적용한 순서 (applied.js)
+// 막대에 딸린 막대들. 적용한 보정 목록에서 한 줄로 묶는다
+const SUBS={shp:['srad','sdet','smask'],nl:['nd'],vig:['vmid','vrnd','vfe'],grain:['gsz','gfr'],glow:['glr']};
 const PRESETS=[['원본',{}],['선명한 풍경',{con:14,hi:-35,sh:28,vib:38,cla:28,shp:30}],['따뜻한 오후',{exp:.15,temp:28,tint:5,hi:-25,sh:15,vib:15,vig:-15}],
   ['맑고 투명',{exp:.35,con:-8,hi:-20,sh:30,wh:15,temp:-8,vib:18}],['필름',{con:-10,hi:-30,bl:35,temp:10,tint:-6,sat:-18,grain:35,vig:-12}],
   ['차분한 톤',{con:-12,hi:-20,sh:18,sat:-32,temp:-6,bl:15}],['깊은 밤',{exp:-.4,con:22,temp:-24,hi:-20,sat:-8,vig:-38}],['흑백',{sat:-100,con:22,cla:22,hi:-15,grain:18}]];
@@ -54,7 +56,7 @@ function draw(){
   if(k===fit){ view.x=view.y=0; } view.x=Math.max(-mx,Math.min(mx,view.x)); view.y=Math.max(-my,Math.min(my,view.y));
   const cy=h>H-side-bot?H/2:side+(H-side-bot)/2;
   box={x:Math.round((W-w)/2+view.x),y:Math.round(cy-h/2+view.y),w,h,k,fit};
-  E.draw(shown(),box,cropping,before?-1:M.overlay()); layCrop(); M.lay(); retouch?.lay(); eyes?.lay(); person?.lay();
+  E.draw(shown(),box,cropping,before?-1:M.overlay()); layCrop(); M.lay(); retouch?.lay(); eyes?.lay(); person?.lay(); applied?.lay();
   $('zoom').textContent=view.z&&k!==fit?'화면 맞춤':'100%';
   clearTimeout(histT); histT=setTimeout(drawHist,90);
 }
@@ -87,20 +89,22 @@ function sync(){
   document.querySelectorAll('#presets button').forEach((b,i)=>{ const q={...ZERO(),...PRESETS[i][1]}; const on=!P.curve&&ALL.every(([k])=>KEEP.includes(k)||q[k]===P[k]); b.classList.toggle('on',on); b.setAttribute('aria-pressed',on); });
   document.querySelectorAll('#ratios button').forEach((b,i)=>b.classList.toggle('on',RATIOS[i][1]===ratio));
   for(const c of document.querySelectorAll('.chips button')) c.classList.toggle('dot',DEF[c.dataset.s].some(d=>d[6]===+c.dataset.g&&P[d[0]]!==(d[5]||0)));
-  M.sync(); drawCurve(); markPresets(); eyes?.sync(); person?.sync(); marks(); paint();
+  M.sync(); drawCurve(); markPresets(); eyes?.sync(); person?.sync(); marks(); applied?.sync(); paint();
 }
 const shape=()=>JSON.stringify(GEO.map(k=>P[k]));
-function commit(){ if(!same(P,hist[at])){ hist=hist.slice(Math.max(0,at-99),at+1); hist.push(clone(P)); at=hist.length-1; remember(); } sync(); }
+function commit(){ if(applied) P.log=applied.order(hist[at].log,P); if(!same(P,hist[at])){ hist=hist.slice(Math.max(0,at-99),at+1); hist.push(clone(P)); at=hist.length-1; remember(); } sync(); }
 function step(d){ const n=at+d; if(n<0||n>=hist.length) return; const g=shape(); at=n; P=clone(hist[at]); remember(); sync(); if(g!==shape()) drawPresets(); }
 
 // 지우개와 AI 노이즈 제거 (retouch.js)
-let retouch=null, eyes=null, person=null;
+let retouch=null, eyes=null, person=null, applied=null;
 const startRetouch=()=>{ retouch=PhotoRetouch({E,phone,say,get:()=>P,store:{get,put,del},place:()=>({box,dpr,crop:cropping?{x:0,y:0,w:1,h:1}:P.crop}),
   active:()=>loaded,edit:f=>{ f(P); commit(); },
   changed:()=>{ paint(); drawPresets(); if(src&&!same(P,ZERO())){ clearTimeout(stampT); stampT=setTimeout(stamp,700); } }});
   eyes=PhotoRedEye({E,say,get:()=>P,place:()=>({box,dpr}),loaded:()=>loaded,paint,commit});
   person=PhotoPerson({E,say,get:()=>P,zero:ZERO,place:()=>({box,dpr}),loaded:()=>loaded,shot:()=>seq,paint,commit,
-    changed:()=>{ paint(); drawPresets(); if(src&&!same(P,ZERO())){ clearTimeout(stampT); stampT=setTimeout(stamp,700); } }}); };
+    changed:()=>{ paint(); drawPresets(); if(src&&!same(P,ZERO())){ clearTimeout(stampT); stampT=setTimeout(stamp,700); } }});
+  applied=PhotoApplied({E,get:()=>P,zero:ZERO,defs:DEF,subs:SUBS,unturn:p=>{ while(p.rot) spin(p,true); },flip:mirror,camera:n=>PhotoProfile.label(n),person,place:()=>({box,dpr,crop:cropping?FULL:P.crop}),loaded:()=>loaded,
+    commit(){ if(same(P.crop,FULL)) ratio=0; commit(); drawPresets(); }}); };
 
 // NAS에서 연 사진은 보정값과 작은 그림을 사진마다 기억해 두고, 다시 열면 이어서 한다. 원본 파일은 건드리지 않는다
 let src=null, stampT=0; // src: {key, path, size, img}
@@ -205,10 +209,12 @@ function fitRatio(){ const a=want()/pr(); const c=P.crop, cx=c.x+c.w/2, cy=c.y+c
 const M=PhotojamMasks({E:()=>E,P:()=>P,box:()=>box,dpr:()=>dpr,loaded:()=>loaded,shot:()=>seq,zero:ZERO,paint,sync,commit,say,leave:()=>go('edit')});
 function setCrop(on){ if(cropping===on) return; cropping=on; body.classList.toggle('crop',on); $('cropBox').hidden=!on; guide(false); view={z:0,x:0,y:0}; if(!on) drawPresets(); paint(); }
 function layCrop(){ if(!cropping) return; layGuides(); const s=$('cropBox').style,c=P.crop,d=dpr; s.left=(box.x+c.x*box.w)/d+'px'; s.top=(box.y+c.y*box.h)/d+'px'; s.width=c.w*box.w/d+'px'; s.height=c.h*box.h/d+'px'; }
-function rotate(cw){ const c=P.crop, n=cw?1:3; P.rot=(P.rot+(P.flip?4-n:n))%4;
-  P.crop=cw?{x:1-c.y-c.h,y:c.x,w:c.h,h:c.w}:{x:c.y,y:1-c.x-c.w,w:c.h,h:c.w}; [P.pv,P.ph]=cw?[-P.ph||0,P.pv]:[P.ph,-P.pv||0]; if(ratio>0) ratio=0; commit(); drawPresets(); }
+function spin(P,cw){ const c=P.crop, n=cw?1:3; P.rot=(P.rot+(P.flip?4-n:n))%4;
+  P.crop=cw?{x:1-c.y-c.h,y:c.x,w:c.h,h:c.w}:{x:c.y,y:1-c.x-c.w,w:c.h,h:c.w}; [P.pv,P.ph]=cw?[-P.ph||0,P.pv]:[P.ph,-P.pv||0]; if(ratio>0) ratio=0; }
+const mirror=P=>{ P.flip^=1; P.angle=-P.angle||0; P.ph=-P.ph||0; P.crop={...P.crop,x:1-P.crop.x-P.crop.w}; };
+const rotate=cw=>{ spin(P,cw); commit(); drawPresets(); };
 $('rotR').onclick=()=>rotate(true); $('rotL').onclick=()=>rotate(false);
-$('flip').onclick=()=>{ P.flip^=1; P.angle=-P.angle; P.ph=-P.ph; P.crop.x=1-P.crop.x-P.crop.w; commit(); drawPresets(); };
+$('flip').onclick=()=>{ mirror(P); commit(); drawPresets(); };
 $('cropBox').onpointerdown=e=>{ e.preventDefault(); e.stopPropagation(); const el=$('cropBox'), h=e.target.dataset.h, c={...P.crop}, sx=e.clientX, sy=e.clientY, W=box.w/dpr, H=box.h/dpr, m=.05;
   el.setPointerCapture(e.pointerId);
   el.onpointermove=v=>{ if(v.pointerId!==e.pointerId) return; const dx=(v.clientX-sx)/W, dy=(v.clientY-sy)/H, cl=(a,b,t)=>Math.max(a,Math.min(b,t));
@@ -325,7 +331,7 @@ async function openFile(f,keep,params,from=null){
     const heic=/\.(heic|heif)$/i.test(f.name||'');
     say(e.message==='raw-tool'?'RAW 해석기를 불러오지 못했어요. 다시 열어 보세요.':heic?'이 브라우저는 HEIC 사진을 열지 못해요. Safari로 열거나 JPEG로 바꿔 주세요.':raw?'이 RAW 파일은 아직 열 수 없어요 ('+e.message+')':'이 파일은 사진으로 열 수 없어요.');
     if(!E.src) loaded=false; return; }
-  stamp(); src=from; lib?.opened(src?.key); file=f; name=f.name||'사진.jpg'; loaded=true; view={z:0,x:0,y:0}; ratio=0; P=params?{...ZERO(),...params}:ZERO(); hist=[clone(P)]; at=0; guide(false); lensInfo(); M.reset();
+  stamp(); src=from; lib?.opened(src?.key); file=f; name=f.name||'사진.jpg'; loaded=true; view={z:0,x:0,y:0}; ratio=0; P=params?{...ZERO(),...params}:ZERO(); P.log=applied.order(P.log,P); hist=[clone(P)]; at=0; guide(false); lensInfo(); M.reset();
   $('fileName').textContent=name; say(note,note?6000:0); if(keep){ put('file',f); put('name',name); put('params',P); put('src',src); }
   presets.opened(); retouch.open(src?.key||'file',[f.name,f.size].join('|')); person.open([src?.key||'file',f.name,f.size].join('|')); tools(); sync(); drawPresets();
 }
@@ -396,7 +402,7 @@ $('saveGo').onclick=async()=>{
 };
 
 // 앱의 뒤로 가기: 열린 창, 자르기 순서로 닫고 마지막에는 앱을 내린다(작업은 남는다)
-cap?.addListener?.('App','backButton',()=>{ if(ns?.back()) return; if($('licBox').open) $('licBox').close(); else if($('partBox').open) $('partBox').close(); else if($('saveBox').open) $('saveBox').close(); else if(lib?.closeTree()) return; else if(TOOLS.includes(body.dataset.tab)&&!body.classList.contains('gridOn')) go('edit'); else if(lib?.show(true)) return; else cap.nativePromise('App','minimizeApp',{}); });
+cap?.addListener?.('App','backButton',()=>{ if(ns?.back()) return; if($('licBox').open) $('licBox').close(); else if($('partBox').open) $('partBox').close(); else if($('saveBox').open) $('saveBox').close(); else if(applied?.close()||lib?.closeTree()) return; else if(TOOLS.includes(body.dataset.tab)&&!body.classList.contains('gridOn')) go('edit'); else if(lib?.show(true)) return; else cap.nativePromise('App','minimizeApp',{}); });
 $('undo').onclick=()=>step(-1); $('redo').onclick=()=>step(1);
 addEventListener('keydown',e=>{ if(document.querySelector('dialog[open]')) return; const m=e.ctrlKey||e.metaKey, k=e.key.toLowerCase();
   if(m&&k==='z'){ e.preventDefault(); step(e.shiftKey?1:-1); } else if(m&&k==='y'){ e.preventDefault(); step(1); }

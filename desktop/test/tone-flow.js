@@ -63,6 +63,7 @@ async function phone(page) {
   // 자르기: 모서리를 손가락으로 끌고 사진 위의 완료를 누른다. 세워도 눕혀도 완료가 가려지지 않는다
   const seen = () => page.evaluate(() => { const b = document.getElementById('cropOk'), r = b.getBoundingClientRect(); return r.height >= 44 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === b; });
   const shot = async n => process.env.PHOTOJAM_SHOTS && page.screenshot({ path: require('node:path').join(process.env.PHOTOJAM_SHOTS, n + '.png') });
+  await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); // 자르기 틀이 자리를 잡은 뒤에 잰다
   const size = page.viewportSize(), whole = await (await page.$('#cropBox')).boundingBox(), touch = await page.context().newCDPSession(page), send = (type, x, y) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
   assert.ok(await seen(), '자르기 완료가 보인다'); const x = whole.x + whole.width, y = whole.y + whole.height;
   await send('touchStart', x, y); for (let i = 1; i <= 5; i++) await send('touchMove', x - 16 * i, y - 8 * i); await send('touchEnd');
