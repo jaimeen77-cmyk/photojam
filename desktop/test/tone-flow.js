@@ -67,7 +67,7 @@ async function phone(page) {
   const size = page.viewportSize(), whole = await (await page.$('#cropBox')).boundingBox(), touch = await page.context().newCDPSession(page), send = (type, x, y) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
   assert.ok(await seen(), '자르기 완료가 보인다'); const x = whole.x + whole.width, y = whole.y + whole.height;
   await send('touchStart', x, y); for (let i = 1; i <= 5; i++) await send('touchMove', x - 16 * i, y - 8 * i); await send('touchEnd');
-  const cut = await (await page.$('#cropBox')).boundingBox(); assert.ok(Math.abs(whole.width - cut.width - 80) < 3 && Math.abs(whole.height - cut.height - 40) < 3, '손가락으로 틀이 줄어든다'); await shot('54-휴대폰 자르기');
+  const cut = await frame(); assert.ok(Math.abs(whole.width - cut.width - 80) < 3 && Math.abs(whole.height - cut.height - 40) < 3, '손가락으로 틀이 줄어든다'); await shot('54-휴대폰 자르기');
   await page.setViewportSize({ width: size.height, height: size.width }); await page.waitForTimeout(300); assert.ok(await seen(), '눕혀도 자르기 완료가 보인다'); await shot('55-휴대폰 눕혀 자르기'); await page.setViewportSize(size); await page.waitForTimeout(300);
   await page.tap('#cropOk'); assert.equal(await page.isVisible('#cropBox'), false); assert.equal(await page.isVisible('#cropOk'), false); assert.ok(await page.isVisible('#before')); await shot('56-휴대폰 자른 뒤');
   assert.ok(await page.locator('#tabs [data-t=crop].has').count(), '자른 것이 남는다'); await page.tap('#tabs [data-t=crop]'); await page.tap('[data-reset=crop]');
