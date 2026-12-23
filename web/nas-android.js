@@ -10,8 +10,8 @@ const discard=file=>call('discard',{file}).catch(()=>{});
 async function stage(b){ let file; try{ for(let i=0;i<b.size||!file;i+=CHUNK) file=(await call('stage',{file,data:await base64(b.slice(i,i+CHUNK))})).file; return file; }catch(e){ if(file) discard(file); throw e; } }
 const transport=(base,pin)=>({
   close(){},
-  async send({method,url,headers,body,onProgress,idle}){
-    const o={method,url,headers,idle,pin:pin||''}, id=onProgress&&String(++ids); let file;
+  async send({method,url,headers,body,onProgress,idle,cut}){
+    const o={method,url,headers,idle,cut:cut||0,pin:pin||''}, id=onProgress&&String(++ids); let file;
     try{
       if(body){ o.head=await base64(new Blob([body[0]])); if(body.length>1){ file=o.file=await stage(new Blob([body[1]])); o.tail=await base64(new Blob([body[2]])); } }
       if(id){ o.progress=id; progress.set(id,onProgress); }
