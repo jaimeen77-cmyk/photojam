@@ -35,7 +35,9 @@ aside{width:352px;flex:none;display:flex;flex-direction:column}
 #tabs button{position:relative;flex:1 0 auto;min-width:40px;min-height:54px;padding:4px 2px 8px;background:none;color:var(--dim);font-size:11px;line-height:1.3;border-radius:0}#tabs button:hover{color:#fff}
 #tabs svg{display:block;width:22px;height:22px;margin:0 auto 3px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 #tabs .on{color:#fff;font-weight:600;box-shadow:inset 0 -3px var(--jam)}#tabs .has::after{content:"";position:absolute;top:5px;left:calc(50% + 11px);width:6px;height:6px;border-radius:50%;background:var(--jam)}
-.chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}.chips button{flex:none;min-height:36px;padding:0 14px;border-radius:18px}.chips .on{background:#f0f0f0;color:#111}#secs{display:none}
+/* 탭 안의 항목을 고르는 알약 모양 단추 */
+.pills{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}.pills button{flex:none;min-height:36px;padding:0 14px;border-radius:18px}.pills .on{background:#f0f0f0;color:#111}
+#secs{position:sticky;top:-12px;z-index:1;margin:-12px -16px 0;padding:10px 16px 8px;background:var(--bg)}#panel [data-p=edit]>section{scroll-margin-top:54px}
 #panel{flex:1;overflow-y:auto;padding:12px 16px 24px;scrollbar-width:thin}
 #panelBox{flex:1;min-height:0;display:flex}#pager{display:none}
 #hist{height:76px;display:block;background:#111;border-radius:6px}
@@ -57,10 +59,18 @@ h3{margin:10px 0 6px;font-size:14px;font-weight:500;color:var(--dim)}h2 .auto{ma
 #temp,#m_temp{--trk:linear-gradient(90deg,#4a7fd6,#777,#e0a83a)}#tint,#m_tint{--trk:linear-gradient(90deg,#4fa35a,#777,#c25bb8)}
 #sat,#vib,#m_sat{--trk:linear-gradient(90deg,#777,#b7615c,#d9a441,#5aa564,#4d86cf)}
 #m_hue{--trk:linear-gradient(90deg,#4aa,#46c,#a4b,#c44,#aa3,#4a5,#4aa)}
-#presets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-#presets button{padding:0;min-height:0;background:none;font-size:13px;line-height:1.3;white-space:normal}
-#presets canvas{width:100%;aspect-ratio:1;object-fit:cover;display:block;border-radius:6px;margin-bottom:4px;background:var(--ctl)}
-#presets .on canvas{outline:3px solid var(--jam);outline-offset:-3px}
+#mine .presets,#presets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.presets button{padding:0;min-height:0;background:none;font-size:13px;line-height:1.3;white-space:normal}
+.presets canvas{width:100%;aspect-ratio:1;object-fit:cover;display:block;border-radius:6px;margin-bottom:4px;background:var(--ctl)}
+.presets .on canvas{outline:3px solid var(--jam);outline-offset:-3px}
+.presets{align-items:start}.presets button{overflow-wrap:anywhere}#mine h3{margin-top:14px}#presetInfo{margin-top:10px;padding:10px 12px;border-radius:8px;background:#262628}#presetInfo b{font-weight:600;overflow-wrap:anywhere}
+#partNames input{width:100%;height:44px;border:1px solid #555;border-radius:8px;background:#1f1f20;padding:0 10px;font-size:16px}#partWhat h3{display:flex;align-items:center;justify-content:space-between}#partWhat h3 button{min-height:36px;font-size:13px}#partList .check{margin:0;min-height:38px}#partMsg{margin:8px 0 0;color:#ff9d9d}#partMsg:empty{display:none}
+#curve{display:block;width:100%;height:230px;margin-top:8px;background:#111;border-radius:6px;touch-action:none;cursor:crosshair}#curve path{fill:none;stroke-width:2}#curve .g{stroke:#3a3a3c;stroke-width:1}#curve circle{stroke:#111;stroke-width:1.5;cursor:grab}
+#curveCh,.chips{display:flex;gap:6px;margin:4px 0}#curveCh button,.chips button{position:relative;flex:1;padding:0 2px;font-size:14px}#curveCh .on,.chips .on{background:#f0f0f0;color:#111}
+#curveCh .dot::after,.chips .dot::after{content:"";position:absolute;right:4px;top:4px;width:7px;height:7px;border-radius:50%;background:var(--jam);border:1px solid #111}
+[data-s=mix] .chips button{background:none}[data-s=mix] .chips button::before{content:"";display:block;width:24px;height:24px;margin:auto;border-radius:50%;background:var(--c)}[data-s=mix] .chips .on::before{outline:2px solid #fff;outline-offset:3px}
+[data-s=mix] .chips :nth-child(1){--c:#d8483f}[data-s=mix] .chips :nth-child(2){--c:#e08a35}[data-s=mix] .chips :nth-child(3){--c:#dcc63c}[data-s=mix] .chips :nth-child(4){--c:#55ad4e}[data-s=mix] .chips :nth-child(5){--c:#43b5b0}[data-s=mix] .chips :nth-child(6){--c:#3f74d6}[data-s=mix] .chips :nth-child(7){--c:#8a55cf}[data-s=mix] .chips :nth-child(8){--c:#d24fb0}
+#g0h,#g1h,#g2h,#g3h{--trk:linear-gradient(90deg,#c44,#aa3,#4a5,#4aa,#46c,#a4b,#c44)}
 #ratios,#upright{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px}
 #ratios button,#upright button{padding:0}#ratios .on,#upright .on{background:#f0f0f0;color:#111}
 .row{display:flex;gap:8px;margin-top:8px}.row button{flex:1;padding:0 6px}
@@ -95,6 +105,7 @@ select{width:100%;height:44px;border:1px solid #555;border-radius:8px;background
 #nasBox[data-view=browse]{width:min(1000px,calc(100vw - 48px));height:min(760px,calc(100dvh - 48px));max-height:none;padding:0;overflow:hidden}
 #nasBox[data-view=login] #nasMain,#nasBox[data-view=browse] #nasLogin,#nasBox[data-mode=open] #nasFoot,#nasBox:not([data-mode=open]) #nasTabs,#nasBox:not([data-sel]) #nasTools,#nasBox:not([data-mode=move]) #nasStay,#nasBox[data-mode=move] #nasOut,#nasBox:not([data-mode=open]) #nasShares,#nasBox:not([data-mode=open]) #nasSel{display:none}
 #nasLogin input:not([type=checkbox]),#nasNewName,#askName,#linkPw{width:100%;height:44px;border:1px solid #555;border-radius:8px;background:#1f1f20;padding:0 10px;font-size:16px}
+#camRow{display:flex;align-items:center;gap:8px;margin-bottom:4px}#camRow label{flex:none}#camRow select{flex:1;min-width:0}#camRow button{flex:none}
 .hint{margin:4px 0 0;font-size:13px;color:var(--dim)}.warn{color:#f0b45a}
 .check{display:flex;align-items:center;gap:8px;min-height:44px;color:var(--ink);cursor:pointer}.check input{width:18px;height:18px;accent-color:var(--jam)}
 #nasCert{margin-top:8px;padding:10px 12px;border-radius:8px;background:#1f1f20}#nasCert p{margin:0 0 4px}#nasFp{font:12px/1.5 Consolas,monospace;overflow-wrap:anywhere;user-select:text}
@@ -161,11 +172,11 @@ select{width:100%;height:44px;border:1px solid #555;border-radius:8px;background
   aside{width:auto;height:min(50%,390px)}
   #tabs{overflow-x:auto;scrollbar-width:none;order:2;padding:0 2px var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px));border:0;border-top:1px solid var(--line)}
   #tabs button{min-height:50px;padding:7px 2px 5px}#tabs .on{box-shadow:inset 0 3px var(--jam)}
-  #secs{display:flex;position:sticky;top:0;z-index:1;margin:0 -4px;padding:4px 4px 6px;background:var(--bg)}#panel [data-p=edit]>section:not(.cur){display:none}
+  #secs{top:-4px;margin:-4px -4px 0;padding:8px 4px 6px;gap:5px}#secs button{padding:0 10px}#panel [data-p=edit]>section:not(.cur){display:none}
   #hist,.wide,#resetAll,body:not([data-tab=preset]) #licBtn{display:none}
   #panel{padding:4px 16px 10px}
   #panel section{border:0;padding:4px 0}
-  #presets{display:flex;overflow-x:auto;padding-bottom:6px}#presets button{flex:0 0 84px}
+  #presets,#mine .presets{display:flex;overflow-x:auto;padding-bottom:6px}.presets button{flex:0 0 84px}#curve{height:180px}
   #ratios,#upright{grid-template-columns:repeat(6,1fr)}
   .lib:not(.gridOn) h1,body:not(.gridOn) #libBtn span,.filmOn #film{display:none}.lib:not(.gridOn) #libBtn{width:40px;padding:0;margin-right:auto;justify-content:center;background:none}
   .gridOn:not(.treeOn) #lib{display:none}.gridOn.treeOn #lib{display:flex;animation:slide .16s ease-out;position:absolute;z-index:2;inset:0;width:auto;border:0;background:linear-gradient(90deg,var(--bg) min(84vw,340px),#000a 0);padding:8px max(16vw,calc(100vw - 340px)) var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)) 0}.d button{min-height:44px}.d .tw{width:36px}
