@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
 
     <!-- http로만 연결되는 시놀로지도 쓸 수 있게 한다(usesCleartextTraffic). 화면에서 위험을 알린다. -->
     <application
@@ -34,6 +34,17 @@
             <meta-data
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths"></meta-data>
+        </provider>
+        <!-- 안드로이드 화면용 이모지 글꼴을 Google Play 서비스에서 받지 않는다. 화면은 웹뷰라 필요 없고,
+             받는 동안 Play 서비스가 다시 시작되면(자체 업데이트 등) 앱까지 함께 꺼진다. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.emoji2.text.EmojiCompatInitializer"
+                tools:node="remove" />
         </provider>
     </application>
 

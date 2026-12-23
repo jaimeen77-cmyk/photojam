@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      IMAGE: system-images;android-34;google_apis;x86_64
+      IMAGE: system-images;android-34;default;x86_64
       ANDROID_SHOTS: ${{ github.workspace }}/shots
       ANDROID_AVD_HOME: ${{ github.workspace }}/avd
     steps:
