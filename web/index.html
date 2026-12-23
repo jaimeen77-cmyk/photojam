@@ -184,7 +184,9 @@
       </div>
       <div class="pane" data-p="erase">
       <section data-s="erase"><h2>지우기</h2>
-        <p class="hint">지울 물체나 잡티를 조금 넉넉하게 칠한 다음 지우기를 누르세요. 여러 곳을 칠해 두고 한꺼번에 지울 수 있어요.</p>
+        <p class="hint">지울 곳을 넉넉하게 칠하고 지우기를 누르세요. 여러 곳을 한꺼번에 지울 수 있어요.</p>
+        <div id="eraseKind" class="row" role="group" aria-label="지우는 방식"><button id="eraseCopy" type="button">일반 지우기</button><button id="eraseGen" type="button">생성형 지우기</button></div>
+        <p id="eraseKindInfo" class="hint"></p>
         <div class="s"><label for="eraseSize">붓 크기</label><output id="eraseSizeN" for="eraseSize"></output><input id="eraseSize" type="range" min="8" max="200" value="48"></div>
         <button id="eraseBtn" class="wide" aria-pressed="false" title="지우개 (E)">지우개로 칠하기</button>
         <button id="eraseGo" class="main wide" title="칠한 곳 지우기 (Enter)" disabled>지우기</button>

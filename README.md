@@ -23,7 +23,7 @@
 - 적용한 보정 목록: 왼쪽 아래(휴대폰은 "적용한 보정" 단추)에 적용한 것이 하나씩 쌓이고, 고른 것만 지웁니다. 맨 왼쪽의 "작업" 단추를 누르면 폴더창 자리에 크게 나옵니다. 지우개 자국과 적목현상은 사진에서 자리를 보여 줍니다
 - 적목현상: 플래시 때문에 빨갛게 나온 눈동자를 누르면 자연스러운 색으로 바꿉니다
 - 인물수정(베타): 얼굴과 피부를 찾아 피부만 보정합니다. 부드럽게, 질감, 모공, 잡티, 주근깨·기미, 톤 고르게, 번들거림, 밝기, 미간 주름, 다크서클. 얼굴 위치는 손으로 맞출 수 있고, 얼굴이 없어도 몸 피부를 보정합니다. 사진을 밖으로 보내지 않고 기기 안에서 계산합니다
-- 지우개: 물체나 잡티를 여러 번 칠한 뒤 지우기를 누르면 지우고 주변에 맞게 채웁니다. AI 노이즈 제거: 노이즈를 AI로 지우고 세기를 막대로 조절합니다. 모두 기기 안에서 계산하며 사진을 밖으로 보내지 않습니다
+- 지우개: 물체나 잡티를 여러 번 칠한 뒤 지우기를 누르면 지우고 주변에 맞게 채웁니다. 일반 지우기는 사진의 다른 곳을 옮겨 오고, 생성형 지우기는 AI가 주변에 어울리게 새로 그립니다. AI 노이즈 제거: 노이즈를 AI로 지우고 세기를 막대로 조절합니다. 모두 기기 안에서 계산하며 사진을 밖으로 보내지 않습니다
 - JPEG, PNG 저장 (안드로이드 앱은 갤러리의 "포토잼" 앨범에, 윈도우 앱은 지정한 폴더에 저장)
 - 시놀로지 연결 (윈도우, 안드로이드 앱): Synology Photos의 개인 공간, 공유 공간, 앨범과 NAS 폴더에서 사진과 RAW를 열고, 지정한 NAS 폴더에 저장. 시놀로지 창에서 여러 장을 골라 이동, 이름 변경, 삭제하고 공유 링크를 만들거나 끊기
 - 작업 폴더 (윈도우, 안드로이드 앱): 시놀로지 폴더와 그 기기의 폴더(PC, 휴대폰)를 왼쪽 폴더창에 여러 개 추가해 두고 오가면, 하위 폴더와 그 아래 모든 사진이 보이고, 골라서 보정하고 저장합니다. 보정값은 사진마다 이 기기에 기억하며 원본은 바꾸지 않습니다
@@ -55,7 +55,7 @@
 | `web/erase.js`, `web/fill-worker.js`, `web/denoise.js`, `web/retouch.js` | 지우개, AI 노이즈 제거, 두 기능의 화면 |
 | `web/ai.js`, `web/ai-worker.js` | AI 모델을 돌리는 공용 작업자 (ONNX Runtime Web. WebGPU가 되면 그래픽 카드, 아니면 CPU) |
 | `web/ai-masks.js` | AI 마스크. 모델에 사진을 넣고 나온 결과를 마스크로 바꿈 |
-| `models/` | AI 모델. `denoise.onnx`는 NAFNet-SIDD-width32(MIT). `scripts/shrink-model.py`로 줄였습니다. `objects.onnx`(피사체와 인물)는 RF-DETR-Seg Medium, `sky.onnx`(하늘)는 DINOv2 ViT-S/14(둘 다 Apache-2.0)이고 `scripts/mask-models.py`로 만듭니다. `super.onnx`(AI 선명 효과와 슈퍼 해상도)는 Real-ESRGAN realesr-general-x4v3(BSD-3-Clause)이고 `scripts/super-model.py`로 만듭니다. `face.onnx`(얼굴), `landmarks.onnx`(이목구비), `skin.onnx`(피부)는 구글 MediaPipe 모델(Apache-2.0)이고 `scripts/face-models.py`로 만듭니다 |
+| `models/` | AI 모델. `denoise.onnx`는 NAFNet-SIDD-width32(MIT). `scripts/shrink-model.py`로 줄였습니다. `objects.onnx`(피사체와 인물)는 RF-DETR-Seg Medium, `sky.onnx`(하늘)는 DINOv2 ViT-S/14(둘 다 Apache-2.0)이고 `scripts/mask-models.py`로 만듭니다. `super.onnx`(AI 선명 효과와 슈퍼 해상도)는 Real-ESRGAN realesr-general-x4v3(BSD-3-Clause)이고 `scripts/super-model.py`로 만듭니다. `face.onnx`(얼굴), `landmarks.onnx`(이목구비), `skin.onnx`(피부)는 구글 MediaPipe 모델(Apache-2.0)이고 `scripts/face-models.py`로 만듭니다. `erase.onnx`(생성형 지우기)는 LaMa의 Big-LaMa(Apache-2.0)이고 `scripts/erase-model.py`로 만듭니다 |
 | `web/nas.js`, `web/synology-core.js` | 시놀로지 화면과 통신 규칙 (두 앱 공용). 안드로이드의 실제 통신은 `web/nas-android.js`와 `NasPlugin.java`, `NasHttp.java` |
 | `web/arrange.js` | 고른 사진의 이동과 삭제, 탐색기에서 끌어다 놓기. PC 쪽 일은 `desktop/local.js`, 시놀로지 쪽은 `web/synology-core.js` |
 | `web/library.js` | 작업 폴더 화면. PC 폴더는 `desktop/local.js`, 휴대폰 폴더는 `web/folders-android.js`와 `FoldersPlugin.java` |
@@ -149,4 +149,4 @@ GitHub에 올리면 `.github/workflows/build.yml`이 두 앱을 만들고 확인
 
 ## 라이선스 고지
 
-RAW 해석에 LibRaw(LGPL 2.1 / CDDL 1.0)와 `@colorhythm/libraw-wasm`(MIT)을, AI 계산에 ONNX Runtime Web(MIT)과 NAFNet 모델(MIT, 일부 코드 Apache-2.0), RF-DETR-Seg와 DINOv2, MediaPipe, AuraFace 모델(Apache-2.0), Real-ESRGAN 모델(BSD-3-Clause)을 씁니다. 전문은 `web/vendor/LICENSES.txt`에 있고, 앱에서는 보정 탭 맨 아래(휴대폰은 프리셋 탭) "오픈소스 라이선스"에서 볼 수 있습니다. 지우개는 모델 없이 직접 쓴 코드로 채웁니다. 예시 사진은 SciPy에 들어 있던 너구리 사진입니다.
+RAW 해석에 LibRaw(LGPL 2.1 / CDDL 1.0)와 `@colorhythm/libraw-wasm`(MIT)을, AI 계산에 ONNX Runtime Web(MIT)과 NAFNet 모델(MIT, 일부 코드 Apache-2.0), RF-DETR-Seg와 DINOv2, MediaPipe, AuraFace, LaMa 모델(Apache-2.0), Real-ESRGAN 모델(BSD-3-Clause)을 씁니다. 전문은 `web/vendor/LICENSES.txt`에 있고, 앱에서는 보정 탭 맨 아래(휴대폰은 프리셋 탭) "오픈소스 라이선스"에서 볼 수 있습니다. 일반 지우기는 모델 없이 직접 쓴 코드로 채웁니다. 예시 사진은 SciPy에 들어 있던 너구리 사진입니다.

@@ -33,7 +33,7 @@ self.PhotoApplied = ({E,get,zero,defs,subs,unturn,flip,camera,person,place,loade
     if(P.rot) add('rot','회전',(P.rot>2?-90:P.rot*90)+'°',unturn); if(P.flip) add('flip','좌우 반전','',flip);
     if(far('pv','ph','pf')) add('tilt','원근','',reset('pv','ph','pf')); if(far('crop')) add('crop','자르기','',reset('crop'));
     P.masks.forEach(m=>add('mask.'+m.id,m.name,m.off?'꺼짐':'',P=>{ P.masks=P.masks.filter(q=>q.id!==m.id); }));
-    P.erase.forEach((e,i)=>add('erase.'+e.id,'지우개 '+(i+1),'',P=>{ P.erase=P.erase.filter(q=>q.id!==e.id); },[{r:e.r,p:e.p},...e.more||[]]));
+    P.erase.forEach((e,i)=>add('erase.'+e.id,(e.ai?'생성형 지우기 ':'지우개 ')+(i+1),'',P=>{ P.erase=P.erase.filter(q=>q.id!==e.id); },[{r:e.r,p:e.p},...e.more||[]]));
     P.eyes.forEach((e,i)=>add('eye.'+e.id,'적목현상 '+(i+1),'',P=>{ P.eyes=P.eyes.filter(q=>q.id!==e.id); },[{r:Math.max(e.rx,e.ry)*PhotoRedEye.grow(e),p:[e.x,e.y]}]));
     for(const [k,name,value] of person.rows(P)) add('person.'+k,'인물수정: '+name,value==null?'':num(value),()=>person.drop(k));
     return out;

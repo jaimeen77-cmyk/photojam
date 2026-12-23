@@ -6,8 +6,12 @@ self.PhotoRetouch = ({E,get,edit,place,changed,say,store,phone,active,marked}) =
   // ai: none(계산 안 함), run(계산 중), ready(막대가 바로 들음)
 
   /* 지우개 */
+  // 지우는 방식. 이미 지운 곳은 그때 고른 방식을 그대로 쓴다
+  let gen=false; const KIND=['사진의 다른 곳을 옮겨 와 채워요. 빠르고 잡티에 좋아요.','AI가 배경을 새로 그려요. 큰 물체에 좋아요. 이 기기 안에서 계산하고, '+(phone?'1분 넘게':'수십 초')+' 걸릴 수 있어요.'];
+  const kind=(on,keep)=>{ gen=on; for(const [k,v] of [['eraseCopy',!on],['eraseGen',on]]){ $(k).classList.toggle('on',v); $(k).setAttribute('aria-pressed',v); } $('eraseKindInfo').textContent=KIND[+on]; if(keep) store.put('eraseGen',on); };
+  $('eraseCopy').onclick=()=>kind(false,true); $('eraseGen').onclick=()=>kind(true,true); kind(false); store.get('eraseGen').then(v=>{ if(v) kind(true); });
   const eraser=new PhotoErase(E,{small:phone,
-    busy:e=>{ busy=e; $('eraseInfo').textContent=e?'주변에 맞게 채우고 있어요. 다른 곳을 이어서 칠해도 돼요.':''; lay(); },
+    busy:e=>{ busy=e; $('eraseInfo').textContent=e?(e.ai?'AI가 새로 그리고 있어요.':'주변에 맞게 채우고 있어요.')+' 다른 곳을 이어서 칠해도 돼요.':''; lay(); },
     done:()=>{ keepFills(); changed(); },
     fail:(e,x)=>{ edit(P=>{ P.erase=P.erase.filter(i=>i.id!==e.id); }); say(/memory|alloc/i.test(x?.message)?'메모리가 부족해서 지우지 못했어요. 더 작게 칠해 보세요.':'지우지 못했어요. 다시 칠해 보세요.',5000); }});
   // 채운 조각은 다시 계산하지 않도록 기억해 둔다. 없어지면 획으로 다시 만든다
@@ -27,7 +31,7 @@ self.PhotoRetouch = ({E,get,edit,place,changed,say,store,phone,active,marked}) =
   }
   // 단추: 칠한 곳이 있어야 지우기를 누를 수 있다
   function tell(){ const n=get().erase.length; $('eraseGo').disabled=$('eraseOk').disabled=!painted.length; $('eraseUndo').disabled=$('eraseClear').disabled=!n&&!painted.length; marked(); }
-  function go(){ if(!painted.length||stroke||!active()) return; const l=eraser.join(painted); painted=[]; edit(P=>{ P.erase=[...P.erase,...l]; }); }
+  function go(){ if(!painted.length||stroke||!active()) return; const l=eraser.join(painted).map(e=>gen?{...e,ai:1}:e); painted=[]; edit(P=>{ P.erase=[...P.erase,...l]; }); }
   function back(){ if(!here||!painted.length||stroke) return false; painted.pop(); tell(); lay(); return true; }
   // 지우기 탭에 들어오고 나갈 때. 칠해 둔 것은 사진을 바꾸기 전까지 남는다
   function enter(on){ on=on&&active(); if(here&&!on&&painted.length&&active()) say('칠한 곳은 아직 지우지 않았어요. 지우기 탭에서 지우기를 눌러 주세요.',5000); if(on&&!here&&painted.length) say(''); here=on; erase(on); tell(); lay(); }
