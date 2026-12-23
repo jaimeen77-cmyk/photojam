@@ -1,5 +1,5 @@
 // 적용한 보정 목록 확인. pc, phone: 쌓이는 순서, 고른 것만 지우기, 실행 취소, 돌리기와 자르기, 지우개 자국 하나만 지우기.
-const assert = require('node:assert/strict'), path = require('node:path');
+const assert = require('node:assert/strict'), path = require('node:path'), fold = require('./fold.js');
 const shot = async (page, k) => process.env.PHOTOJAM_SHOTS && page.screenshot({ path: path.join(process.env.PHOTOJAM_SHOTS, k + '.png') });
 const names = page => page.$$eval('#appliedList .nm', l => l.map(n => n.textContent)), row = (page, n) => page.locator('#appliedList li', { has: page.locator('.nm', { hasText: new RegExp('^' + n + '$') }) });
 const drop = (page, n) => row(page, n).locator('.rm').click(), set = async (page, k, v) => { await page.fill(`#${k}N`, String(v)); await page.press(`#${k}N`, 'Tab'); };
@@ -15,7 +15,7 @@ async function strokes(page) {
 }
 
 async function pc(page) {
-  const wide = await page.evaluate(() => [innerWidth, innerHeight]); await page.click('#tabs [data-t=edit]'); await page.click('#resetAll');
+  const wide = await page.evaluate(() => [innerWidth, innerHeight]); await page.click('#tabs [data-t=edit]'); await fold.all(page); await page.click('#resetAll');
   const float = await page.isVisible('#appliedBtn'); if (float) { assert.equal(await page.isVisible('#applied'), false); await page.click('#appliedBtn'); } // 좁은 창에서는 단추로 연다
   assert.deepEqual(await names(page), []); assert.ok(await page.isVisible('#appliedNone'), '아무것도 적용하지 않았을 때의 안내');
   if (wide[0] >= 1100 && await page.isVisible('#lib')) { const [a, m, l] = await page.evaluate(() => ['applied', 'lib', 'rail'].map(i => document.getElementById(i).getBoundingClientRect().toJSON())); const h = a.height + m.height; assert.ok(Math.abs(a.height / h - 1 / 3) < .01 && Math.abs(a.bottom - l.bottom) < 2 && Math.abs(a.left - m.left) < 2, '왼쪽 아래 3분의 1 ' + JSON.stringify([a, m])); }
@@ -25,6 +25,11 @@ async function pc(page) {
   await drop(page, '노출'); assert.deepEqual(await names(page), ['비네팅', '대비']); assert.equal(await page.inputValue('#expN'), '0'); assert.equal(await page.inputValue('#conN'), '35'); await drop(page, '비네팅'); assert.equal(await page.inputValue('#vmidN'), '50');
   await page.click('#undo'); await page.click('#undo'); assert.deepEqual(await names(page), ['비네팅', '노출', '대비'], '실행 취소하면 순서까지 돌아온다'); assert.equal(await page.inputValue('#vmidN'), '30');
   await drop(page, '노출'); await page.keyboard.press('Enter'); await page.keyboard.press('Enter'); assert.deepEqual(await names(page), [], '글쇠로 이어서 지운다');
+  // 막대가 아닌 값(흑백, 포인트 색상, 해의 자리)도 한 줄씩 나오고, 고른 색만 지운다
+  await page.click('#bw'); for (const [x, y] of [[.3, .3], [.7, .7]]) { await page.click('#ptPick'); const b = await page.locator('#view').boundingBox(); await page.mouse.click(b.x + b.width * x, b.y + b.height * y); } await set(page, 'atb', 80); await page.selectOption('#att', '1'); await set(page, 'atm', 40);
+  assert.deepEqual(await names(page), ['대기 (안개)', '포인트 색상 2', '포인트 색상 1', '흑백']); const color = i => page.$eval(`#ptList button:nth-child(${i})`, b => b.style.background), kept = await color(2);
+  await drop(page, '포인트 색상 1'); assert.deepEqual(await names(page), ['대기 (안개)', '포인트 색상 1', '흑백']); assert.equal(await color(1), kept, '나중에 고른 색이 남는다'); await drop(page, '대기 \\(안개\\)'); assert.deepEqual([await page.inputValue('#att'), await page.inputValue('#atbN')], ['0', '60']);
+  await drop(page, '흑백'); assert.equal(await page.getAttribute('#bw', 'aria-pressed'), 'false'); await drop(page, '포인트 색상 1'); assert.deepEqual(await names(page), []);
   // 돌린 뒤에 자르고, 돌린 것만 없앤다
   await page.click('#tabs [data-t=crop]'); await page.click('#rotR'); await page.click('#flip'); await page.click('#ratios button:nth-child(3)'); assert.deepEqual(await names(page), ['자르기', '좌우 반전', '회전']); await drop(page, '회전'); assert.deepEqual(await names(page), ['자르기', '좌우 반전']); await drop(page, '좌우 반전'); await drop(page, '자르기'); assert.deepEqual(await names(page), []); await page.click('#cropDone');
   // 지우개로 두 곳을 지우고 먼저 지운 곳만 되돌린다
@@ -37,7 +42,7 @@ async function pc(page) {
 }
 
 async function phone(page) {
-  await page.tap('#tabs [data-t=edit]'); await page.tap('#secs [data-sec=light]'); await set(page, 'exp', 1); await set(page, 'con', 30); const old = await names(page); assert.ok(old.includes('노출') && old.includes('대비'));
+  await fold.only(page, 'basic'); await set(page, 'exp', 1); await set(page, 'con', 30); const old = await names(page); assert.ok(old.includes('노출') && old.includes('대비'));
   assert.equal(await page.isVisible('#applied'), false); await page.tap('#appliedBtn'); await page.waitForTimeout(100); await shot(page, '61-적용한 보정 휴대폰');
   assert.ok(await page.evaluate(() => { const a = document.getElementById('applied').getBoundingClientRect(), s = document.getElementById('stage').getBoundingClientRect(); return a.top >= s.bottom - 2 && a.left === 0 && a.right === innerWidth && a.bottom <= innerHeight; }), '사진을 가리지 않는다');
   assert.ok(await page.evaluate(() => [...document.querySelectorAll('#appliedList .rm')].every(b => b.offsetWidth >= 44 && b.offsetHeight >= 44)), '손가락으로 누를 크기'); await row(page, '노출').locator('.rm').tap(); assert.equal((await names(page)).includes('노출'), false); assert.equal(await page.inputValue('#expN'), '0'); assert.equal(await page.inputValue('#conN'), '30');

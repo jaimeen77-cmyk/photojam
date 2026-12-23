@@ -1,15 +1,19 @@
 // 적용한 보정 목록: 기본값에서 바뀐 것을 한 줄씩 보여 주고, 고른 것만 없앤다. 처음 적용한 것이 맨 아래에 있고 새로 적용한 것이 위로 쌓인다.
 // 적용한 순서는 P.log(줄 이름의 목록)에 두어서 실행 취소와 다시 열기에서도 그대로다. 줄은 P에서 바로 만들므로 P.log가 없거나 모자라도 된다
 {
-const TONE=['어두운 영역','중간 영역','밝은 영역','전체'], CURVE={m:'톤 커브',r:'톤 커브: 빨강',g:'톤 커브: 녹색',b:'톤 커브: 파랑'};
+const TONE=['어두운 영역','중간 톤','밝은 영역','전체'], CURVE={m:'곡선',r:'곡선: 빨강',g:'곡선: 녹색',b:'곡선: 파랑'};
 // 막대에 적힌 이름만으로는 무엇인지 알기 어려운 것들
-const NAME={cvh:'톤 커브: 밝은 영역',cvl:'톤 커브: 밝음',cvd:'톤 커브: 어두움',cvs:'톤 커브: 어두운 영역',cv1:'톤 커브: 어두운 쪽 경계',cv2:'톤 커브: 가운데 경계',cv3:'톤 커브: 밝은 쪽 경계',
-  gbl:'컬러 그레이딩: 혼합',gbal:'컬러 그레이딩: 균형',cst:'카메라 보정: 어두운 영역 색조',...Object.fromEntries(['빨강','녹색','파랑'].flatMap((t,i)=>[[`c${i}h`,`카메라 보정: ${t} 색조`],[`c${i}s`,`카메라 보정: ${t} 채도`]]))};
+const NAME={cvh:'곡선: 밝은 영역',cvl:'곡선: 밝음',cvd:'곡선: 어두움',cvs:'곡선: 어두운 영역',cv1:'곡선: 어두운 쪽 경계',cv2:'곡선: 가운데 경계',cv3:'곡선: 밝은 쪽 경계',
+  gbl:'색 보정: 혼합',gbal:'색 보정: 균형',crs:'곡선: 채도 미세 조정',ai:'AI 노이즈 제거',nl:'노이즈 감소: 광도',nc:'노이즈 감소: 색상',fp:'언저리 제거: 보라색',fg:'언저리 제거: 녹색',
+  cst:'원색 보정: 어두운 영역 색조',...Object.fromEntries(['빨강','녹색','파랑'].flatMap((t,i)=>[[`c${i}h`,`원색 보정: ${t} 색조`],[`c${i}s`,`원색 보정: ${t} 채도`]]))};
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+
+// 막대에 딸려 있지만 화면에서는 따로 놓인 값들
+const WITH={atm:['att'],lga:['lgt'],sra:['sun']};
 
 // defs: 막대(app.js의 DEF), subs: 막대에 딸려서 함께 한 줄이 되는 막대들, unturn(P): 돌린 것을 되돌리기, flip(P): 좌우 반전, camera(이름): 프로필의 표시 이름
 self.PhotoApplied = ({E,get,zero,defs,subs,unturn,flip,camera,person,place,loaded,commit}) => {
-  const $=id=>document.getElementById(id), box=$('applied'), list=$('appliedList'), svg=$('spotLayer'), body=document.body, Z=zero(), under=new Set(Object.values(subs).flat());
+  const $=id=>document.getElementById(id), box=$('applied'), list=$('appliedList'), svg=$('spotLayer'), body=document.body, Z=zero(), kids=k=>[...subs[k]||[],...WITH[k]||[]], under=new Set(Object.keys(subs).flatMap(kids));
   const sliders=Object.values(defs).flat().filter(([k])=>!/^g\d[hsl]$/.test(k)&&!['pv','ph'].includes(k)&&!under.has(k));
   let shown='', spot=null, rows=[];
   const num=v=>(v>0?'+':v<0?'−':'')+Math.abs(+v.toFixed(2));
@@ -18,9 +22,13 @@ self.PhotoApplied = ({E,get,zero,defs,subs,unturn,flip,camera,person,place,loade
   function read(P){
     const out=[], add=(id,name,value,off,at)=>out.push({id,name,value,off,at}), reset=(...ks)=>P=>{ for(const k of ks) P[k]=zero()[k]; }, far=(...ks)=>ks.some(k=>!same(P[k],Z[k]));
     if(P.cam) add('cam','카메라 프로필',camera(P.cam),reset('cam'));
-    for(const [k,label] of sliders){ const l=[k,...subs[k]||[]]; if(far(...l)) add(k,NAME[k]||label,num(P[k]),reset(...l)); }
+    if(P.bw) add('bw','흑백','',reset('bw'));
+    for(const [k,label] of sliders){ const l=[k,...kids(k)]; if(far(...l)) add(k,NAME[k]||label,num(P[k]),reset(...l)); }
     for(const c of Object.keys(P.curve||{})) add('curve.'+c,CURVE[c],'',P=>{ const {[c]:_,...rest}=P.curve; P.curve=Object.keys(rest).length?rest:null; });
-    TONE.forEach((t,i)=>{ const l=['h','s','l'].map(c=>`g${i}${c}`); if(far(...l)) add('g'+i,'컬러 그레이딩: '+t,'',reset(...l)); });
+    TONE.forEach((t,i)=>{ const l=['h','s','l'].map(c=>`g${i}${c}`); if(far(...l)) add('g'+i,'색 보정: '+t,'',reset(...l)); });
+    // 색마다 한 줄. 앞의 색을 지워도 줄의 이름이 바뀌지 않게 고른 색으로 이름을 붙인다
+    { const n={}; (P.pts||[]).forEach((c,i)=>{ const id='pt.'+c.rgb, again=n[id]=(n[id]||0)+1; add(id+(again>1?'#'+again:''),'포인트 색상 '+(i+1),'',P=>{ P.pts=P.pts.filter((_,j)=>j!==i); }); }); }
+    if(P.sr) add('sr','슈퍼 해상도','',reset('sr')); if(P.rd) add('rd','RAW 세부 정보','',reset('rd'));
     if(P.lens) add('lens','렌즈 교정','',reset('lens')); if(P.ca) add('ca','색수차 제거','',reset('ca'));
     if(P.rot) add('rot','회전',(P.rot>2?-90:P.rot*90)+'°',unturn); if(P.flip) add('flip','좌우 반전','',flip);
     if(far('pv','ph','pf')) add('tilt','원근','',reset('pv','ph','pf')); if(far('crop')) add('crop','자르기','',reset('crop'));
