@@ -33,7 +33,7 @@ const cap=self.Capacitor?.isNativePlatform?.()?self.Capacitor:null; // 설치형
 const pc=self.photojamPC||null; // PC 앱 안에서만 있다 (desktop/preload.js)
 const phone=/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Mac/.test(navigator.platform));
 let E, P=ZERO(), hist=[], at=0, name='', file=null, loaded=false, note='';
-let cropping=false, ratio=0, before=false, view={z:0,x:0,y:0}, box={x:0,y:0,w:1,h:1}, dpr=1, seq=0;
+let cropping=false, ratio=0, before=false, view={z:0,x:0,y:0}, box={x:0,y:0,w:1,h:1}, dpr=1, seq=0, pane={x:0,y:0,w:0,h:0}, opens=0; // pane: 사진을 놓은 칸, opens: 사진을 연 횟수
 const clone=p=>({...p,crop:{...p.crop},masks:PhotojamMasks.copy(p.masks)}), same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const say=(t,ms)=>{ $('msg').textContent=t; clearTimeout(say.t); if(ms) say.t=setTimeout(()=>$('msg').textContent='',ms); };
 
@@ -47,19 +47,21 @@ const get=async k=>{ const d=await db; if(!d) return; return new Promise(r=>{ tr
 /* 그리기 */
 let queued=false, histT;
 const paint=()=>{ if(!queued){ queued=true; requestAnimationFrame(()=>{ queued=false; draw(); }); } };
-function shown(){ if(!before) return P; const z=ZERO(); for(const k of GEO) z[k]=P[k]; return z; }
+const plain=()=>{ const z=ZERO(); for(const k of GEO) z[k]=P[k]; return z; }, shown=()=>before?plain():P;
+const compare=PhotoCompare({stage:$('stage'),view:$('view'),paint});
 function draw(){
   const s=$('stage'), c=$('view'); dpr=Math.min(3,devicePixelRatio||1);
   const W=Math.round(s.clientWidth*dpr), H=Math.round(s.clientHeight*dpr);
   if(!W||!H) return; if(c.width!==W||c.height!==H){ c.width=W; c.height=H; }
   if(!loaded) return E.draw(P,{x:0,y:0,w:1,h:1});
   const o=E.outSize(P,cropping), side=(cropping?28:12)*dpr, bot=66*dpr;
-  const fit=Math.min((W-2*side)/o.w,(H-side-bot)/o.h), k=cropping||!view.z?fit:Math.max(view.z,Math.min(fit,view.z));
+  const q=compare.room(W,H,o,side,bot,!cropping), fit=Math.min((q.w-2*side)/o.w,(q.h-side-q.bot)/o.h), k=cropping||!view.z?fit:Math.max(view.z,Math.min(fit,view.z));
   const w=Math.max(1,Math.round(o.w*k)), h=Math.max(1,Math.round(o.h*k));
-  const mx=Math.max(0,(w-W)/2), my=Math.max(0,(h-H)/2);
+  const mx=Math.max(0,(w-q.w)/2), my=Math.max(0,(h-q.h)/2);
   if(k===fit){ view.x=view.y=0; } view.x=Math.max(-mx,Math.min(mx,view.x)); view.y=Math.max(-my,Math.min(my,view.y));
-  const cy=h>H-side-bot?H/2:side+(H-side-bot)/2;
-  box={x:Math.round((W-w)/2+view.x),y:Math.round(cy-h/2+view.y),w,h,k,fit};
+  const cy=h>q.h-side-q.bot?q.h/2:side+(q.h-side-q.bot)/2;
+  box={x:q.x+Math.round((q.w-w)/2+view.x),y:q.y+Math.round(cy-h/2+view.y),w,h,k,fit}; pane=q;
+  compare.lay({on:!cropping,box,dpr,W,H,sig:[shape(),opens],photo:E.src,draw(){ retouch?.before(true); E.draw(plain(),box,false,-1); retouch?.before(before); }});
   E.draw(before?shown():{...P,ptShow:panel?.ptShow},box,cropping,before?-1:M.overlay()); layCrop(); M.lay(); retouch?.lay(); eyes?.lay(); person?.lay(); applied?.lay();
   $('zoom').textContent=view.z&&k!==fit?'화면 맞춤':'100%';
   clearTimeout(histT); histT=setTimeout(drawHist,90);
@@ -277,20 +279,24 @@ $('cropDone').onclick=$('cropOk').onclick=()=>go('edit');
 /* 확대와 이동 */
 const pts=new Map(); let pinch=null;
 function zoomTo(k,cx,cy){ if(!loaded||cropping) return; k=Math.min(Math.max(4,box.fit*4),k); if(k<=box.fit){ view={z:0,x:0,y:0}; return paint(); }
-  const r=$('stage').getBoundingClientRect(), px=(cx-r.left)*dpr-(box.x+box.w/2), py=(cy-r.top)*dpr-(box.y+box.h/2), q=k/box.k;
+  const r=$('stage').getBoundingClientRect(), [X,Y]=compare.over((cx-r.left)*dpr,(cy-r.top)*dpr), px=X-(box.x+box.w/2), py=Y-(box.y+box.h/2), q=k/box.k;
   view={z:k,x:view.x+px*(1-q),y:view.y+py*(1-q)}; paint(); }
-const mid=()=>{ const r=$('stage').getBoundingClientRect(); return [r.left+r.width/2,r.top+r.height/2]; };
+const mid=()=>{ const r=$('stage').getBoundingClientRect(); return [r.left+(pane.x+pane.w/2)/dpr,r.top+(pane.y+pane.h/2)/dpr]; };
 $('zoom').onclick=()=>{ if(view.z) { view={z:0,x:0,y:0}; paint(); } else if(box.fit>=1) zoomTo(box.fit*2,...mid()); else zoomTo(1,...mid()); };
 const st=$('stage');
 st.addEventListener('wheel',e=>{ e.preventDefault(); zoomTo(box.k*Math.exp(-e.deltaY*(e.deltaMode?.04:.0018)),e.clientX,e.clientY); },{passive:false});
-$('view').ondblclick=e=>retouch?.erasing||eyes?.on?0:view.z?(view={z:0,x:0,y:0},paint()):zoomTo(Math.max(1,box.fit*2),e.clientX,e.clientY);
+const twice=e=>view.z?(view={z:0,x:0,y:0},paint()):zoomTo(Math.max(1,box.fit*2),e.clientX,e.clientY);
+$('view').ondblclick=e=>retouch?.erasing||eyes?.on?0:twice(e);
 $('view').onpointerdown=e=>{ $('view').setPointerCapture(e.pointerId); pts.set(e.pointerId,[e.clientX,e.clientY]); pinch=null; retouch?.pointer.down(e,pts.size); eyes?.pointer.down(e,pts.size); };
-$('view').onpointermove=e=>{ const busy=retouch?.pointer.move(e)||eyes?.pointer.move(e), o=pts.get(e.pointerId); if(!o) return; const n=[e.clientX,e.clientY]; 
+$('view').onpointermove=e=>drag(e,retouch?.pointer.move(e)||eyes?.pointer.move(e));
+function drag(e,busy){ const o=pts.get(e.pointerId); if(!o) return; const n=[e.clientX,e.clientY]; 
   if(pts.size===1&&view.z&&!busy){ view.x+=(n[0]-o[0])*dpr; view.y+=(n[1]-o[1])*dpr; paint(); }
   pts.set(e.pointerId,n);
   if(pts.size===2){ const [a,b]=[...pts.values()], d=Math.hypot(a[0]-b[0],a[1]-b[1]), m=[(a[0]+b[0])/2,(a[1]+b[1])/2];
-    if(pinch){ if(view.z){ view.x+=(m[0]-pinch.m[0])*dpr; view.y+=(m[1]-pinch.m[1])*dpr; } pinch.m=m; zoomTo(pinch.k*d/pinch.d,...m); } else pinch={d,k:box.k,m}; } };
+    if(pinch){ if(view.z){ view.x+=(m[0]-pinch.m[0])*dpr; view.y+=(m[1]-pinch.m[1])*dpr; } pinch.m=m; zoomTo(pinch.k*d/pinch.d,...m); } else pinch={d,k:box.k,m}; } }
 $('view').onpointerup=$('view').onpointercancel=e=>{ retouch?.pointer.up(e); eyes?.pointer.up(e); pts.delete(e.pointerId); pinch=null; };
+// 나란히 볼 때 보정 전 칸에서도 끌어서 옮기고 두 손가락으로 확대한다. 칠하기 같은 도구는 보정 후 칸에서만 쓴다
+$('was').onpointerdown=e=>{ $('was').setPointerCapture(e.pointerId); pts.set(e.pointerId,[e.clientX,e.clientY]); pinch=null; }; $('was').onpointermove=e=>drag(e,false); $('was').onpointerup=$('was').onpointercancel=e=>{ pts.delete(e.pointerId); pinch=null; }; $('was').ondblclick=e=>twice(e);
 const hold=on=>{ if(before!==on){ before=on; retouch?.before(on); $('before').classList.toggle('on',on); paint(); } };
 $('before').onpointerdown=e=>{ $('before').setPointerCapture(e.pointerId); hold(true); }; $('before').onpointerup=$('before').onpointercancel=()=>hold(false);
 $('before').onkeydown=e=>{ if(e.key===' '||e.key==='Enter') hold(true); }; $('before').onkeyup=$('before').onblur=()=>hold(false); $('before').oncontextmenu=e=>e.preventDefault();
@@ -363,7 +369,7 @@ async function openFile(f,keep,params,from=null,again=null){
     const heic=/\.(heic|heif)$/i.test(f.name||'');
     say(e.message==='raw-tool'?'RAW 해석기를 불러오지 못했어요. 다시 열어 보세요.':heic?'이 브라우저는 HEIC 사진을 열지 못해요. Safari로 열거나 JPEG로 바꿔 주세요.':raw?'이 RAW 파일은 아직 열 수 없어요 ('+e.message+')':'이 파일은 사진으로 열 수 없어요.');
     if(again){ again.bad=true; P.rd=fineNow; commit(); } if(!E.src) loaded=false; return; }
-  stamp(); src=from; lib?.opened(src?.key); file=f; name=f.name||'사진.jpg'; loaded=true; view={z:0,x:0,y:0}; ratio=0; P=params?{...ZERO(),...params}:ZERO(); P.log=applied.order(P.log,P); hist=[clone(P)]; at=0; fineNow=fine; if(again){ ({hist,at,view}=again); P=clone(again.p); } guide(false); lensInfo(); M.reset();
+  stamp(); src=from; opens++; lib?.opened(src?.key); file=f; name=f.name||'사진.jpg'; loaded=true; view={z:0,x:0,y:0}; ratio=0; P=params?{...ZERO(),...params}:ZERO(); P.log=applied.order(P.log,P); hist=[clone(P)]; at=0; fineNow=fine; if(again){ ({hist,at,view}=again); P=clone(again.p); } guide(false); lensInfo(); M.reset();
   $('fileName').textContent=name; say(note,note?6000:0); if(keep){ put('file',f); put('name',name); put('params',P); put('src',src); }
   presets.opened(); for(const m of [retouch,sharp]) m.open(src?.key||'file',[f.name,f.size].join('|')+(fine?'|fine':'')); person.open([src?.key||'file',f.name,f.size].join('|')); tools(); sync(); drawPresets();
 }
@@ -441,7 +447,7 @@ $('saveGo').onclick=async()=>{
 };
 
 // 앱의 뒤로 가기: 열린 창, 자르기 순서로 닫고 마지막에는 앱을 내린다(작업은 남는다)
-cap?.addListener?.('App','backButton',()=>{ if(ns?.back()||faces?.back()) return; if($('licBox').open) $('licBox').close(); else if($('partBox').open) $('partBox').close(); else if($('saveBox').open) $('saveBox').close(); else if(applied?.close()||lib?.closeTree()) return; else if(TOOLS.includes(body.dataset.tab)&&!body.classList.contains('gridOn')) go('edit'); else if(lib?.show(true)) return; else cap.nativePromise('App','minimizeApp',{}); });
+cap?.addListener?.('App','backButton',()=>{ if(ns?.back()||faces?.back()) return; if($('licBox').open) $('licBox').close(); else if($('partBox').open) $('partBox').close(); else if($('saveBox').open) $('saveBox').close(); else if(applied?.close()||lib?.closeTree()) return; else if(TOOLS.includes(body.dataset.tab)&&!body.classList.contains('gridOn')) go('edit'); else if(!body.classList.contains('gridOn')&&compare.close()) return; else if(lib?.show(true)) return; else cap.nativePromise('App','minimizeApp',{}); });
 const undo=()=>retouch?.back()||step(-1); // 칠해 두고 아직 안 지운 획이 있으면 그것부터 뺀다
 $('undo').onclick=undo; $('redo').onclick=()=>step(1);
 addEventListener('keydown',e=>{ if(document.querySelector('dialog[open]')) return; const m=e.ctrlKey||e.metaKey, k=e.key.toLowerCase();
@@ -452,9 +458,9 @@ addEventListener('keydown',e=>{ if(document.querySelector('dialog[open]')) retur
   else if(!cropping&&!body.classList.contains('gridOn')&&retouch?.key(e)) e.preventDefault();
   else if(e.code==='KeyG'&&lib) $('libBtn').click(); else if(body.classList.contains('gridOn')) return;
   else if((e.key==='ArrowLeft'||e.key==='ArrowRight')&&!/^(INPUT|SELECT)$/.test(e.target.tagName)&&!cropping){ if(lib?.step(e.key==='ArrowLeft'?-1:1)) e.preventDefault(); }
-  else if(e.key==='\\'||e.key==='₩') hold(true); else if(KEYS[e.code]) go(body.dataset.tab===KEYS[e.code]?'edit':KEYS[e.code]);
+  else if(e.key==='\\'||e.key==='₩') hold(true); else if(e.code==='KeyY'&&!cropping) compare.set(e.shiftKey?'line':'pair'); else if(KEYS[e.code]) go(body.dataset.tab===KEYS[e.code]?'edit':KEYS[e.code]);
   else if(e.key==='Escape'&&panel?.aim.on) panel.aim.stop();
-  else if(e.key==='Escape'&&(retouch?.erasing||eyes?.on)||e.key==='Enter'&&cropping&&e.target===body) go('edit'); });
+  else if(e.key==='Escape'&&(retouch?.erasing||eyes?.on)||e.key==='Enter'&&cropping&&e.target===body) go('edit'); else if(e.key==='Escape') compare.close(); });
 addEventListener('keyup',e=>{ if(e.key==='\\'||e.key==='₩') hold(false); });
 
 (async()=>{
