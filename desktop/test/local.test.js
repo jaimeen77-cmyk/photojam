@@ -1,6 +1,6 @@
 // PC 작업 폴더: 폴더 밖 막기, 목록, RAW 안의 작은 그림
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
-const { scan, thumb, preview, within, any, show } = require('../local.js');
+const { scan, thumb, part, preview, within, any, show } = require('../local.js');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'photojam-')), jpeg = Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.alloc(40000)]);
 test('고른 폴더 밖은 읽지 않는다', () => {
   const r = show(tmp); assert.equal(within(r, r + '/a/b.jpg'), path.join(tmp, 'a', 'b.jpg')); assert.equal(within(r, r), path.resolve(tmp)); assert.ok(within(r, r + '/..사진/a.jpg'));
@@ -17,5 +17,6 @@ test('RAW에서 카메라가 넣은 그림과 방향을 꺼낸다', async () => 
   const f = path.join(tmp, 'x.arw'); fs.writeFileSync(f, Buffer.concat([b, jpeg])); const r = await thumb(f); assert.equal(r.turn, 6); assert.deepEqual(r.data, jpeg);
   fs.writeFileSync(f, b); await assert.rejects(preview(f), /range/, '잘린 파일'); fs.writeFileSync(f, 'II'); await assert.rejects(preview(f));
 });
+test('파일의 일부만 읽는다', async () => { const f = path.join(tmp, 'p.jpg'); fs.writeFileSync(f, '0123456789'); assert.equal((await part(f, 0, 4)).toString(), '0123'); assert.equal((await part(f, 8, 100)).toString(), '89'); assert.equal((await part(f, 50, 10)).length, 0); });
 if (process.env.PHOTOJAM_RAWS) test('실제 RAW', async () => { for (const n of fs.readdirSync(process.env.PHOTOJAM_RAWS)) { const r = await preview(path.join(process.env.PHOTOJAM_RAWS, n)); assert.ok(r, n); console.log(n, r.turn, r.data.length); } });
 test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));

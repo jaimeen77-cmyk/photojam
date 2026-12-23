@@ -1,10 +1,12 @@
 // 작업 폴더 화면: 폴더 나무, 하위 폴더까지 모은 사진 목록, 골라서 보정하고 원본이 있는 폴더에 저장하기
-const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path');
-const text = (page, id, t) => page.waitForFunction(([id, t]) => document.getElementById(id).textContent.includes(t), [id, t], { timeout: 60000 }).catch(async e => { throw new Error(`#${id}: "${t}" 대신 "${await page.textContent('#' + id)}"\n` + e.message); });
-const tile = (page, p) => page.locator(`#grid button[title^="${p}"]`), node = (page, n) => page.locator('#tree .nm', { has: page.locator('span', { hasText: new RegExp('^' + n + '$') }) });
+const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), search = require('./search-flow.js');
+const text = (page, id, t) => page.waitForFunction(([id, t]) => document.getElementById(id).textContent.includes(t), [id, t], { timeout: 20000 }).catch(async e => { throw new Error(`#${id}: "${t}" 대신 "${await page.textContent('#' + id)}"\n` + e.message); });
+const tile = (page, p) => page.locator(`#grid button[title^="${p}"]`), node = (page, n) => page.locator('#tree .nm', { has: page.locator('span', { hasText: new RegExp('^' + n + '$') }) }).last(); // 이름이 같으면 이 기기의 폴더
 const opened = (page, n) => page.waitForFunction(n => document.getElementById('fileName').textContent === n && !document.body.matches('.wait,.gridOn'), n, { timeout: 60000 });
 const narrow = page => page.evaluate(() => matchMedia('(max-width:699px)').matches);
-const folder = async (page, n) => { if (await narrow(page)) await page.click('#treeBtn'); await node(page, n).click(); await text(page, 'gridTitle', n); };
+const drawer = async page => page.click(await page.isVisible('#treeBtn') ? '#treeBtn' : '#rail [data-r=folder]'); // 좁은 화면의 폴더창
+const edit = async (page, t) => { await t.click(); await page.click('#infoOpen'); }; // 고른 뒤 보정하기
+const folder = async (page, n) => { if (await narrow(page)) await drawer(page); await node(page, n).click(); await text(page, 'gridTitle', n); };
 const toGrid = async page => { await page.click('#libBtn'); await page.waitForSelector('#grid', { state: 'visible' }); };
 const exp = async (page, v) => { await page.fill('#expN', v); await page.press('#expN', 'Tab'); };
 
@@ -13,42 +15,43 @@ async function nasLibrary(page, s, shot, kept) {
   for (const d of ['/photo/여행 2026/첫째 날', deep]) s.dirs.add(d); s.files.set(deep + '/노을.jpg', photo); s.files.set(deep + '/파도.jpg', photo);
   const count = d => [...s.files.keys()].filter(f => f.startsWith(d + '/')).length;
   // 작업 폴더 고르기
-  if (await narrow(page)) { await page.click('#treeBtn'); await page.waitForTimeout(250); await shot('19-폴더창'); } else await page.setViewportSize({ width: 1400, height: 900 });
+  if (await narrow(page)) { await drawer(page); await page.waitForTimeout(250); await shot('19-폴더창'); } else await page.setViewportSize({ width: 1400, height: 900 });
   await page.click('#addNas');
   await page.click('#nasGrid .f[title=photo]'); await page.waitForFunction(() => document.querySelectorAll('#nasPath button').length === 2); await page.click('#nasPick');
   await text(page, 'gridInfo', count('/photo') + '장'); await page.waitForSelector('#grid img'); await page.waitForTimeout(400); await shot('20-목록');
   assert.ok(await page.locator('#grid button').count() < 80, '보이는 칸만 만든다');
   // 하위 폴더를 고르면 그 아래 사진까지 모두 보인다
   await folder(page, '여행 2026'); await text(page, 'gridInfo', count('/photo/여행 2026') + '장'); await folder(page, '첫째 날'); await text(page, 'gridInfo', '2장'); await tile(page, deep + '/노을.jpg').waitFor();
-  if (await narrow(page)) { await page.click('#treeBtn'); await page.waitForTimeout(250); await shot('21-폴더'); await page.mouse.click(350, 400); assert.ok(!await page.isVisible('#lib')); }
+  if (await narrow(page)) { await drawer(page); await page.waitForTimeout(250); await shot('21-폴더'); await page.mouse.click(350, 400); assert.ok(!await page.isVisible('#lib')); }
   // 골라서 보정하고 저장. 저장 폴더를 정해 두었으면 그대로 쓰고, 원본이 있는 폴더도 고를 수 있다
-  await tile(page, deep + '/노을.jpg').click(); await opened(page, '노을.jpg'); await exp(page, '1'); await page.waitForTimeout(1200); await shot('22-보정');
+  await edit(page, tile(page, deep + '/노을.jpg')); await opened(page, '노을.jpg'); await exp(page, '1'); await page.waitForTimeout(1200); await shot('22-보정');
   await page.click('#save'); assert.equal(await page.inputValue('#target'), 'nas'); await page.selectOption('#target', 'src'); await page.waitForFunction(d => document.getElementById('dir').textContent === d, deep); await page.click('#saveGo'); await text(page, 'saveInfo', '저장했어요'); await shot('23-저장'); await page.click('#saveCancel');
   assert.ok(s.files.get(deep + '/노을_포토잼.jpg')?.length > 50000); assert.equal(s.files.get(deep + '/노을.jpg'), photo, '원본은 그대로');
   // 다른 사진으로 갔다 와도 보정값이 남고, 목록에 표시된다
   await toGrid(page); await text(page, 'gridInfo', '3장'); await tile(page, deep + '/노을_포토잼.jpg').waitFor(); await page.waitForSelector('#grid .ed img'); await shot('24-보정한 목록'); assert.equal(await page.locator('#grid .ed').count(), 1);
-  await tile(page, deep + '/파도.jpg').click(); await opened(page, '파도.jpg'); assert.equal(await page.inputValue('#expN'), '0');
-  if (await narrow(page)) { await toGrid(page); await tile(page, deep + '/노을.jpg').click(); }
+  await edit(page, tile(page, deep + '/파도.jpg')); await opened(page, '파도.jpg'); assert.equal(await page.inputValue('#expN'), '0');
+  if (await narrow(page)) { await toGrid(page); await edit(page, tile(page, deep + '/노을.jpg')); }
   else { await page.click('#film button[title*="/노을.jpg"]'); await opened(page, '노을.jpg'); await page.click('#fileName'); const l = await page.evaluate(() => [...document.querySelectorAll('#film button')].sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left).map(b => b.querySelector('b').textContent)); const i = l.indexOf('노을.jpg'), d = i ? -1 : 1; await page.keyboard.press(d < 0 ? 'ArrowLeft' : 'ArrowRight'); await opened(page, l[i + d]); await page.keyboard.press(d < 0 ? 'ArrowRight' : 'ArrowLeft'); }
   await opened(page, '노을.jpg'); assert.equal(await page.inputValue('#expN'), '1');
   // 정리는 시놀로지 창이 맡고, 끝나면 목록이 따라온다
   await toGrid(page); await page.click('#gridTidy'); await page.waitForFunction(() => document.querySelectorAll('#nasPath button').length === 4); await page.locator('#nasGrid .p[title^="바다"]').waitFor({ state: 'detached' }); await page.click('#nasGrid .f[title=바다]'); await page.locator('#nasGrid .p[title^="파도"]').waitFor();
   await page.click('#nasSel'); await page.locator('#nasGrid .p[title^="파도"]').click(); await page.click('#nasRename'); await page.fill('#askName', '큰 파도'); await page.click('#askGo'); await text(page, 'nasNote', '이름을 바꿨어요'); await page.click('#nasMain .nasClose'); await tile(page, deep + '/큰 파도.jpg').waitFor(); assert.equal(await tile(page, deep + '/파도.jpg').count(), 0);
+  await folder(page, 'photo'); await search.nas(page, s, shot, n => folder(page, n)); await folder(page, '첫째 날');
   // 앱을 다시 켜면 보던 폴더의 목록에서 시작한다. 읽지 못하는 폴더가 있어도 나머지는 보인다
   if (kept) { s.dirs.delete('/photo/여행 2026/첫째 날/바다'); s.dirs.add(deep); await page.reload(); await text(page, 'gridTitle', '첫째 날'); await text(page, 'gridInfo', '3장'); await page.waitForSelector('#grid .ed img'); await page.waitForTimeout(1500); assert.ok(await page.isVisible('#grid')); }
 }
 
 // 휴대폰 안의 폴더와 시놀로지를 오간다. at: 사진 한 장(바다/섬.jpg)이 있는 폴더를 고르게 해 주는 함수
 async function phoneLibrary(page, shot, pick, read) {
-  if (!await page.isVisible('#lib')) await page.click('#treeBtn'); await page.waitForTimeout(250); await shot('40-휴대폰 폴더'); await pick(() => page.click('#addPc'));
-  await text(page, 'gridInfo', '1장'); await page.waitForSelector('#grid img'); await page.waitForTimeout(300); await shot('41-휴대폰 목록'); await folder(page, '바다'); await page.locator('#grid button').click(); await opened(page, '섬.jpg'); await exp(page, '1');
+  if (!await page.isVisible('#lib')) await drawer(page); await page.waitForTimeout(250); await shot('40-휴대폰 폴더'); await pick(() => page.click('#addPc'));
+  await text(page, 'gridInfo', '1장'); await page.waitForSelector('#grid img'); await page.waitForTimeout(300); await shot('41-휴대폰 목록'); await folder(page, '바다'); await edit(page, page.locator('#grid button')); await opened(page, '섬.jpg'); await exp(page, '1');
   await page.click('#save'); await page.selectOption('#target', 'src'); assert.ok(!await page.isVisible('#dirPick')); await page.click('#saveGo'); await text(page, 'saveInfo', '원본이 있는 폴더에 섬_포토잼.jpg'); await shot('42-휴대폰 저장'); await page.click('#saveCancel'); assert.ok((await read('바다/섬_포토잼.jpg')) > 50000);
   await toGrid(page); await text(page, 'gridInfo', '2장'); await page.reload(); await text(page, 'gridTitle', '바다'); await text(page, 'gridInfo', '2장'); await page.waitForSelector('#grid .ed img'); await page.waitForTimeout(1500);
   // 시놀로지와 휴대폰의 작업 폴더를 함께 두고 오간다
-  await page.click('#treeBtn'); await node(page, 'photo').click(); await text(page, 'gridTitle', '첫째 날'); assert.ok(await page.isVisible('#lib'), '오가는 동안 폴더창은 열려 있다'); await node(page, '여행 2026').waitFor(); await page.waitForTimeout(250); await shot('44-함께 둔 작업 폴더');
+  await drawer(page); await node(page, 'photo').click(); await text(page, 'gridTitle', 'photo'); assert.ok(await page.isVisible('#lib'), '오가는 동안 폴더창은 열려 있다'); await node(page, '여행 2026').waitFor(); await page.waitForTimeout(250); await shot('44-함께 둔 작업 폴더');
   await node(page, 'DCIM').click(); await node(page, '바다').click(); await text(page, 'gridInfo', '2장');
   // 목록에서 빼도 폴더와 사진은 그대로다
-  await page.click('#treeBtn'); await page.click('button[aria-label="DCIM 폴더를 목록에서 빼기"]'); await page.waitForTimeout(250); await shot('45-빼기'); await page.click('#libDrop'); await text(page, 'gridTitle', '첫째 날'); assert.equal(await node(page, 'DCIM').count(), 0); assert.ok((await read('바다/섬.jpg')) > 50000);
+  await drawer(page); await page.click('button[aria-label="DCIM 폴더를 목록에서 빼기"]'); await page.waitForTimeout(250); await shot('45-빼기'); await page.click('#libDrop'); await text(page, 'gridTitle', 'photo'); assert.equal(await node(page, 'DCIM').count(), 0); assert.ok((await read('바다/섬.jpg')) > 50000);
   console.log('휴대폰 폴더 확인 완료');
 }
 
@@ -60,21 +63,21 @@ async function pcLibrary(page, app, tmp) {
   if (await page.isVisible('#grid')) await page.click('#libBtn'); // 보정 화면에서
   await page.setViewportSize({ width: 900, height: 700 }); assert.ok(!await page.isVisible('#lib')); await page.click('#treeBtn'); assert.ok(await page.isVisible('#addPc'), '좁은 창에서도 폴더창을 열 수 있다'); await page.waitForTimeout(250); await page.mouse.click(880, 400); assert.ok(!await page.isVisible('#lib')); await page.setViewportSize({ width: 1400, height: 900 });
   await page.click('#addPc'); await text(page, 'gridInfo', n + '장'); await page.waitForFunction(n => document.querySelectorAll('#grid img').length === n, n, { timeout: 60000 }); await shot('30-PC 목록');
-  await folder(page, '2026'); await text(page, 'gridInfo', n - 1 + '장'); await tile(page, u(sub) + '/눈.jpg').click(); await opened(page, '눈.jpg'); await exp(page, '-1');
+  await folder(page, '2026'); await text(page, 'gridInfo', n - 1 + '장'); await edit(page, tile(page, u(sub) + '/눈.jpg')); await opened(page, '눈.jpg'); await exp(page, '-1');
   await page.click('#save'); await page.selectOption('#target', 'src'); await page.waitForFunction(d => document.getElementById('dir').textContent === d, u(sub)); await page.click('#saveGo'); await text(page, 'saveInfo', '저장했어요'); await page.click('#saveCancel');
   assert.ok(fs.readFileSync(path.join(sub, '눈_포토잼.jpg')).length > 50000); assert.deepEqual(fs.readFileSync(path.join(sub, '눈.jpg')), photo);
-  await page.reload(); await text(page, 'gridTitle', '2026'); await text(page, 'gridInfo', n + '장'); await page.waitForTimeout(1500); await tile(page, u(sub) + '/눈.jpg').click(); await opened(page, '눈.jpg'); assert.equal(await page.inputValue('#expN'), '-1'); await shot('31-PC 보정');
+  await page.reload(); await text(page, 'gridTitle', '2026'); await text(page, 'gridInfo', n + '장'); await page.waitForTimeout(1500); await edit(page, tile(page, u(sub) + '/눈.jpg')); await opened(page, '눈.jpg'); assert.equal(await page.inputValue('#expN'), '-1'); await shot('31-PC 보정');
   // 작업 폴더를 하나 더 추가하고(이름이 같으면 위 폴더 이름까지 보인다) 시놀로지 폴더와 함께 오간다
   const two = path.join(tmp, '외장', '내 사진'), pick = d => app.evaluate(({ dialog }, d) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [d] }); }, d); fs.mkdirSync(two, { recursive: true }); fs.writeFileSync(path.join(two, '산.jpg'), photo);
   await toGrid(page); await pick(two); await page.click('#addPc'); await text(page, 'gridInfo', '1장'); await tile(page, u(two) + '/산.jpg').waitFor(); await node(page, '내 사진 \\(외장\\)').waitFor(); const nas = await node(page, 'photo').count(); await page.waitForSelector('#grid img'); await shot('32-작업 폴더 여러 개');
   const names = () => page.locator('#tree .d:has(.rm) .nm span').allTextContents(), all = await names(); await page.reload(); await text(page, 'gridTitle', '내 사진'); await text(page, 'gridInfo', '1장'); assert.deepEqual(await names(), all, '다시 켜도 그대로'); await page.waitForTimeout(1500);
-  await page.locator(`#tree .nm[title="${u(root)}"]`).click(); await text(page, 'gridTitle', '2026'); await text(page, 'gridInfo', n + '장'); if (nas) { await node(page, 'photo').click(); await page.locator('#grid button[title^="/photo/"]').first().waitFor(); await page.locator(`#tree .nm[title="${u(root)}"]`).click(); await text(page, 'gridTitle', '2026'); }
+  await page.locator(`#tree .nm[title="${u(root)}"]`).click(); await text(page, 'gridTitle', '내 사진'); await text(page, 'gridInfo', n + 1 + '장'); if (nas) { await node(page, 'photo').click(); await page.locator('#grid button[title^="/photo/"]').first().waitFor(); await page.locator(`#tree .nm[title="${u(root)}"]`).click(); await text(page, 'gridTitle', '내 사진'); }
   // 이미 있는 폴더를 또 고르면 늘어나지 않고 그 폴더로 간다
   await pick(two); await page.click('#addPc'); await text(page, 'gridInfo', '1장'); assert.equal((await names()).length, all.length);
   // 목록에서 빼면 더는 읽지 못하고, 폴더와 사진은 그대로다
-  const rm = page.locator('#tree .on .rm'); await rm.click(); await page.click('#libKeep'); assert.equal((await names()).length, all.length); await rm.click(); await page.waitForTimeout(100); await shot('33-목록에서 빼기'); await page.click('#libDrop'); await text(page, 'gridTitle', '2026'); assert.equal((await names()).length, all.length - 1); assert.deepEqual(fs.readFileSync(path.join(two, '산.jpg')), photo);
+  const rm = page.locator('#tree .on .rm'); await rm.click(); await page.click('#libKeep'); assert.equal((await names()).length, all.length); await rm.click(); await page.waitForTimeout(100); await shot('33-목록에서 빼기'); await page.click('#libDrop'); await tile(page, u(two) + '/산.jpg').waitFor({ state: 'detached' }); assert.equal((await names()).length, all.length - 1); assert.deepEqual(fs.readFileSync(path.join(two, '산.jpg')), photo);
   assert.equal(await page.evaluate(p => photojamPC.local.open(p).then(() => 'ok', () => 'denied'), u(two) + '/산.jpg'), 'denied'); console.log('시놀로지 폴더와 함께:', !!nas);
   assert.equal(await page.evaluate(() => photojamPC.local.open('/etc/hosts').then(() => 'ok', () => 'denied')), 'denied');
-  console.log('작업 폴더 확인 완료');
+  await search.pc(page, app, tmp, shot); console.log('작업 폴더 확인 완료');
 }
 module.exports = { nasLibrary, pcLibrary, phoneLibrary };
