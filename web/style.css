@@ -267,3 +267,14 @@ select{width:100%;height:44px;border:1px solid #555;border-radius:8px;background
   #pager.drag div{background-color:#8a8a8f}#panel{scrollbar-width:none}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* 사람별로 사진 찾기 */
+#findOpts:has(#people){display:block;max-height:min(340px,46dvh)}#people .whos.all{max-height:none}#infoMore .whos{padding-top:8px}#people p{margin:4px 0;color:var(--dim);font-size:13px}
+.whos{display:flex;gap:10px;overflow-x:auto;padding:4px 2px 8px}.whos.all{flex-wrap:wrap;overflow:auto;max-height:46vh}
+.who{display:flex;flex-direction:column;align-items:center;gap:4px;width:76px;flex:none;padding:0;min-height:0;background:none;border-radius:10px}.who:hover{background:none}
+.who img{width:68px;height:68px;border-radius:50%;object-fit:cover;background:var(--ctl);border:3px solid transparent}.who:hover img{border-color:#666}.who[aria-pressed=true] img{border-color:#fff}
+.who span{max-width:100%;overflow:hidden;text-overflow:ellipsis;font-size:12px;color:var(--dim)}.who[aria-pressed=true] span{color:var(--ink)}
+.whobar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0}.whobar p{flex:1 1 200px}
+#whoBox{width:min(620px,calc(100vw - 32px))}#whoBox h2{margin:0 0 12px;font-size:18px}#whoBox .row button{flex:1 0 auto}#whoBox .row .main{flex:none}#whoBox .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}#whoBox input{flex:1;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.crops{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:6px;max-height:44vh;overflow-y:auto;margin-top:8px}.crops button{padding:0;min-height:0;aspect-ratio:1;border:3px solid transparent;overflow:hidden}.crops img{width:100%;height:100%;object-fit:cover;display:block}.crops [aria-pressed=true]{border-color:var(--jam)}.crops [aria-pressed=true] img{opacity:.5}
+.gridOn #gridView{overflow:hidden}@media(max-width:699px){.picked #findOpts{display:none!important}} /* 휴대폰에서 정보를 보는 동안에는 검색 조건이 사진 목록을 밀어내지 않게 한다 */
