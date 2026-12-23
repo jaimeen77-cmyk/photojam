@@ -1,4 +1,4 @@
-// 작업 폴더 화면. 왼쪽 단추: 사진 목록, 위치, 폴더. 가운데에 켜 둔 폴더들과 그 아래 모든 폴더의 사진, 오른쪽에 고른 사진의 정보, 보정할 때는 아래에 사진 띠
+// 작업 폴더 화면. 왼쪽 단추: 사진 목록, 위치, 폴더, 작업(지금 사진에 적용한 것, applied.js). 가운데에 켜 둔 폴더들과 그 아래 모든 폴더의 사진, 오른쪽에 고른 사진의 정보, 보정할 때는 아래에 사진 띠
 // 촬영 정보와 별점은 photo-info.js, 검색 조건은 photo-search.js, 상세 정보와 위치는 photo-panel.js
 // 이동, 이름 변경, 삭제는 시놀로지 창(nas.js)이 맡고, 여기서는 그 창을 같은 폴더에서 연다
 self.PhotojamLibrary=(ns,pc,app)=>{ // pc: 이 기기의 폴더. PC 앱의 photojamPC.local이나 folders-android.js
@@ -105,16 +105,21 @@ function toggle(onPc,r,dir,v){ mark(onPc,dir,v); if(v){ settle(onPc,r,dir); read
   else if(!shown(pcOn,here)){ const w=used()[0]; if(w){ const k=[...marks].find(([k,v])=>v&&under(k,keyOf(w.onPc,w.dir)))?.[0]; settle(w.onPc,w.dir,k?k.slice(w.onPc?3:0):w.dir); } }
   refresh(); feed(); }
 
-/* 왼쪽 칸: 폴더나 위치. 넓은 화면에서는 늘 보이고 다시 누르면 접히며, 좁은 화면에서는 옆에서 밀려 나온다 */
+/* 왼쪽 칸: 폴더나 위치나 작업. 넓은 화면에서는 늘 보이고 다시 누르면 접히며, 좁은 화면에서는 옆에서 밀려 나온다 */
 const drawer=()=>narrow.matches||mid.matches&&!body.classList.contains('gridOn');
 let side='folder'; try{ side=localStorage.getItem('photojam-side')??'folder'; }catch{}
-function setSide(s){ side=s; body.dataset.side=s; try{ localStorage.setItem('photojam-side',s); }catch{} rail(); }
-function rail(){ const g=body.classList.contains('gridOn'), t=body.classList.contains('treeOn'), lit={grid:g&&!t,place:side==='place'&&(t||!drawer()),folder:side==='folder'&&(t||!drawer())}; for(const b of $('rail').children){ b.classList.toggle('on',!!lit[b.dataset.r]); b.setAttribute('aria-pressed',!!lit[b.dataset.r]); } }
+const seen=()=>side==='work'&&body.classList.contains('gridOn')?'folder':side; // 작업은 보정 화면에만 있어서, 사진 목록에서는 그 자리에 폴더를 보여 준다
+function setSide(s){ side=s; try{ localStorage.setItem('photojam-side',s); }catch{} rail(); }
+function rail(){ const g=body.classList.contains('gridOn'), t=body.classList.contains('treeOn'), s=body.dataset.side=seen(), lit={grid:g&&!t,place:s==='place'&&(t||!drawer()),folder:s==='folder'&&(t||!drawer()),work:!g&&!t&&(drawer()?body.classList.contains('appliedOn'):s==='work')}; for(const b of $('rail').children){ b.classList.toggle('on',!!lit[b.dataset.r]); b.setAttribute('aria-pressed',!!lit[b.dataset.r]); } }
 const drawTree=on=>{ body.classList.toggle('treeOn',on); rail(); };
 const closeTree=()=>{ const on=body.classList.contains('treeOn'); drawTree(false); return on; };
 for(const b of $('rail').children) b.onclick=()=>{ const r=b.dataset.r; if(r==='grid'){ closeTree(); if(!works().length){ setSide('folder'); if(drawer()) drawTree(true); } return show(true); }
-  if(!drawer()) return setSide(side===r?'':r); const same=side===r&&body.classList.contains('treeOn'); setSide(r); drawTree(!same); };
-$('treeBtn').onclick=()=>{ if(!side||narrow.matches) setSide('folder'); drawTree(!body.classList.contains('treeOn')); };
+  if(r==='work') return work();
+  if(!drawer()) return setSide(seen()===r?'':r); const same=side===r&&body.classList.contains('treeOn'); setSide(r); drawTree(!same); };
+// 사진 목록에서 누르면 고른 사진의 보정 화면으로 가서 보여 준다. 넓은 화면에서는 폴더창 자리에 나오고, 좁은 화면에서는 사진 위에 뜬다
+function work(){ const g=body.classList.contains('gridOn'), t=body.classList.contains('treeOn'), p=g&&sel!==cur&&chosen(); if(p) start(p); else if(g) show(false); closeTree();
+  if(drawer()) return app.work(g||t||!body.classList.contains('appliedOn')); app.work(false); setSide(!g&&side==='work'?'':'work'); }
+$('treeBtn').onclick=()=>{ if(!side||side==='work'||narrow.matches) setSide('folder'); drawTree(!body.classList.contains('treeOn')); };
 $('lib').onclick=e=>{ if(e.target===$('lib')) closeTree(); }; mid.addEventListener('change',rail); narrow.addEventListener('change',()=>{ rail(); grid.draw(); });
 
 /* 작은 그림: 화면에 보이는 것만 몇 장씩 받고, 받은 것은 얼마 동안 갖고 있는다 */
@@ -226,7 +231,7 @@ function wake(w){ if(!works().length) return empty(); setup(); if(!used().length
 // 시놀로지에 연결했거나 끊었을 때
 function linked(i){ roots.nas=i.ready?i.works:[]; if(!i.ready){ for(const b of [...books.values()]) if(!b.onPc){ b.turn++; books.delete(b.key); } if(!pcOn) root=here=''; } wake(i.ready&&i.work?{onPc:false,...i.work}:null); }
 $('info').hidden=false; setSide(side); empty();
-return { info:linked, show, step, opened, closeTree:()=>closeTree()||body.classList.contains('gridOn')&&onlyOne(), picked, // closeTree: 휴대폰의 뒤로 가기
+return { info:linked, rail, show, step, opened, closeTree:()=>closeTree()||body.classList.contains('gridOn')&&onlyOne(), picked, // closeTree: 휴대폰의 뒤로 가기
   onTarget:f=>{ target=f; },
   // 다른 파일이 검색 조건을 더하는 곳 (photo-search.js의 FACETS 참고). f: {id,name,el,on(),test(사진),text(),clear()}
   addFilter:f=>search.add(f), filterChanged:()=>refresh(), photos:()=>[...all], thumb:thumbOf,
