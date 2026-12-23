@@ -82,15 +82,31 @@
     <div class="row"><button type="button" class="nasClose">닫기</button><button id="nasGo" class="main">연결</button></div>
   </form>
   <div id="nasMain">
-    <header><h2 id="nasTitle">시놀로지</h2><p id="nasWho"></p><button id="nasOut" type="button">연결 해제</button><button type="button" class="nasClose">닫기</button></header>
+    <header><h2 id="nasTitle">시놀로지</h2><p id="nasWho"></p><button id="nasShares" type="button">공유 목록</button><button id="nasOut" type="button">연결 해제</button><button type="button" class="nasClose">닫기</button></header>
     <div id="nasTabs"></div>
     <div id="nasBar"><div id="nasPath"></div><button id="nasSel" type="button" hidden>선택</button></div>
     <p id="nasNote" role="status"></p>
     <p id="nasMsg" role="status"></p>
     <div id="nasGrid"></div>
-    <footer id="nasTools"><p id="nasCount" role="status"></p><button id="nasAll" type="button">모두 선택</button><button id="nasMove" type="button">이동</button><button id="nasRename" type="button">이름 변경</button><button id="nasDelete" type="button" class="danger">삭제</button></footer>
+    <footer id="nasTools"><p id="nasCount" role="status"></p><button id="nasAll" type="button">모두 선택</button><button id="nasMove" type="button">이동</button><button id="nasRename" type="button">이름 변경</button><button id="nasShare" type="button">공유</button><button id="nasDelete" type="button" class="danger">삭제</button></footer>
     <footer id="nasFoot"><div id="nasNew"><input id="nasNewName" aria-label="새 폴더 이름" placeholder="새 폴더 이름"><button id="nasMake" type="button">폴더 만들기</button></div><button id="nasStay" type="button">취소</button><button id="nasPick" type="button" class="main">이 폴더에 저장</button></footer>
   </div>
+</dialog>
+<dialog id="nasLink" aria-labelledby="linkTitle">
+  <h2 id="linkTitle"></h2>
+  <form id="linkForm">
+    <p>링크를 아는 사람은 누구나 열 수 있어요.</p>
+    <p id="linkWhat" class="hint"></p>
+    <label for="linkDays">링크를 열 수 있는 기간</label>
+    <select id="linkDays"><option value="7">7일</option><option value="30">30일</option><option value="90">90일</option><option value="0">끊을 때까지 계속</option></select>
+    <label for="linkPw">비밀번호 (안 넣어도 돼요)</label>
+    <input id="linkPw" maxlength="16" autocomplete="off" spellcheck="false">
+    <label id="linkDownRow" class="check"><input id="linkDown" type="checkbox" checked>받는 사람이 사진을 내려받을 수 있게</label>
+    <button hidden></button>
+  </form>
+  <p id="linkMsg" role="status"></p>
+  <ul id="linkList"></ul>
+  <div class="row"><button id="linkClose" type="button">닫기</button><button id="linkAll" type="button">모두 복사</button><button id="linkGo" type="button" class="main">링크 만들기</button></div>
 </dialog>
 <dialog id="nasAsk" aria-labelledby="askTitle">
   <form>

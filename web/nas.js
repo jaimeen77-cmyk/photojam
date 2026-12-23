@@ -7,7 +7,7 @@ const AUTH={400:'계정 이름이나 비밀번호가 맞지 않아요.',401:'사
   406:'이 계정은 2단계 인증을 먼저 설정해야 해요. DSM에 로그인해서 설정해 주세요.',407:'로그인 실패가 많아 시놀로지가 이 기기의 접속을 차단했어요. DSM의 제어판 > 보안에서 차단을 풀어 주세요.',408:'비밀번호가 만료됐어요. DSM에서 바꿔 주세요.',409:'비밀번호가 만료됐어요. DSM에서 바꿔 주세요.',410:'DSM에 로그인해서 비밀번호를 먼저 바꿔 주세요.',411:'계정이 잠겼어요. 잠시 뒤에 다시 하거나 DSM에서 풀어 주세요.'};
 const TEXT={address:'주소를 확인해 주세요. 예: 192.168.0.10',quickconnect:'QuickConnect 주소로는 아직 연결할 수 없어요. 시놀로지의 IP 주소나 DDNS 주소를 넣어 주세요.',network:'시놀로지를 찾지 못했어요. 주소와 포트가 맞는지, 같은 네트워크(휴대폰은 집 Wi-Fi)에 있는지 확인해 주세요.',timeout:'시놀로지가 응답하지 않아요. 전원과 네트워크를 확인해 주세요.',
   'not-https':'이 포트는 https 연결을 받지 않아요. 포트 번호를 확인해 주세요. https는 보통 5001이에요.','use-https':'시놀로지가 https 연결만 받아요. 주소에서 http://를 빼고 다시 해 주세요.',redirect:'다른 주소로 넘어가는 곳이에요. DSM에 접속할 때 쓰는 주소와 포트를 넣어 주세요.','not-synology':'이 주소에서 시놀로지 DSM을 찾지 못했어요. DSM에 접속할 때 쓰는 주소와 포트를 넣어 주세요.',
-  'no-photos':'시놀로지에 Synology Photos가 설치되어 있지 않아요.','no-filestation':'이 계정으로는 File Station을 쓸 수 없어요.',cert:'시놀로지의 인증서를 확인해야 해요. 시놀로지 단추를 눌러 다시 연결해 주세요.','signed-out':'시놀로지에 다시 로그인해 주세요.',105:'이 폴더에 대한 권한이 없어요.',160:'이 계정에는 Synology Photos 권한이 없어요.',407:'이 폴더에 쓸 권한이 없어요.',408:'폴더나 파일을 찾지 못했어요. 이름이 바뀌었거나 지워졌을 수 있어요.',414:'같은 이름이 이미 있어요.',415:'시놀로지의 사용 할당량이 가득 찼어요.',416:'시놀로지의 저장 공간이 부족해요.',418:'쓸 수 없는 이름이에요.',419:'쓸 수 없는 이름이에요.',642:'폴더를 찾지 못했어요.',803:'이 폴더를 볼 권한이 없어요.',1100:'폴더를 만들지 못했어요. 같은 이름이 있는지, 쓰기 권한이 있는지 확인해 주세요.',900:'지우지 못했어요. 이 파일을 지울 권한이 있는지 확인해 주세요.',1000:'옮기지 못했어요.',1001:'옮기지 못했어요. 두 폴더에 쓸 권한이 있는지 확인해 주세요.',1002:'옮길 폴더에 쓸 수 없어요.',1200:'이름을 바꾸지 못했어요. 권한이 있는지 확인해 주세요.','bad-name':'쓸 수 없는 이름이에요.','same-dir':'이미 이 폴더에 있어요.',changed:'파일이 그 사이 바뀌었어요. 폴더를 다시 열어 주세요.','no-path':'NAS에서 이 사진의 파일을 확인하지 못해 건드리지 않았어요. 모든 폴더에서 다시 해 주세요.','no-dir':'저장할 시놀로지 폴더를 먼저 골라 주세요.'};
+  'no-photos':'시놀로지에 Synology Photos가 설치되어 있지 않아요.','no-filestation':'이 계정으로는 File Station을 쓸 수 없어요.',cert:'시놀로지의 인증서를 확인해야 해요. 시놀로지 단추를 눌러 다시 연결해 주세요.','signed-out':'시놀로지에 다시 로그인해 주세요.',105:'이 폴더에 대한 권한이 없어요.',160:'이 계정에는 Synology Photos 권한이 없어요.',407:'이 폴더에 쓸 권한이 없어요.',408:'폴더나 파일을 찾지 못했어요. 이름이 바뀌었거나 지워졌을 수 있어요.',414:'같은 이름이 이미 있어요.',415:'시놀로지의 사용 할당량이 가득 찼어요.',416:'시놀로지의 저장 공간이 부족해요.',418:'쓸 수 없는 이름이에요.',419:'쓸 수 없는 이름이에요.',642:'폴더를 찾지 못했어요.',803:'이 폴더를 볼 권한이 없어요.',1100:'폴더를 만들지 못했어요. 같은 이름이 있는지, 쓰기 권한이 있는지 확인해 주세요.',900:'지우지 못했어요. 이 파일을 지울 권한이 있는지 확인해 주세요.',1000:'옮기지 못했어요.',1001:'옮기지 못했어요. 두 폴더에 쓸 권한이 있는지 확인해 주세요.',1002:'옮길 폴더에 쓸 수 없어요.',1200:'이름을 바꾸지 못했어요. 권한이 있는지 확인해 주세요.',2000:'이미 끊긴 링크예요.',2001:'시놀로지에 공유 링크가 너무 많아요. 공유 목록에서 안 쓰는 링크를 끊어 주세요.',2002:'공유 링크를 다루지 못했어요. 이 계정에 공유 권한이 있는지 DSM에서 확인해 주세요.','share-option':'비밀번호나 기간이 제대로 걸리지 않아 링크를 없앴어요.','share-failed':'공유 링크를 만들지 못했어요. 이 계정에 공유 권한이 있는지 DSM에서 확인해 주세요.','share-items':'고른 사진을 모두 담지 못해 링크를 없앴어요. 모든 폴더에서 골라 공유해 주세요.','share-left':'링크를 만들다 멈췄는데 없애지 못했어요. 공유 목록에서 확인하고 끊어 주세요.','unshare-failed':'링크를 끊지 못했어요. 시놀로지 포토에서 끊어 주세요.','bad-name':'쓸 수 없는 이름이에요.','same-dir':'이미 이 폴더에 있어요.',changed:'파일이 그 사이 바뀌었어요. 폴더를 다시 열어 주세요.','no-path':'NAS에서 이 사진의 파일을 확인하지 못해 건드리지 않았어요. 모든 폴더에서 다시 해 주세요.','no-dir':'저장할 시놀로지 폴더를 먼저 골라 주세요.'};
 const message=e=>e.code==='auth'?AUTH[e.auth]||'로그인하지 못했어요 (오류 '+e.auth+')':TEXT[e.code]||'시놀로지에서 처리하지 못했어요 (오류 '+(e.status||e.code)+')';
 class Failed extends Error{ constructor(e){ super(message(e)); this.nas=e; } }
 const ask=async p=>{ const r=await p; if(r.error) throw new Failed(r.error); return r.ok; };
@@ -70,11 +70,13 @@ async function page(){
   try{
     const r=mode!=='open'?{folders:await ask(nas.folders(id)),items:[],next:null}:await ask(nas.browse(space,id,off)); if(me!==turn) return;
     next=r.next; more.disconnect(); const had=new Set(tiles().map(b=>same(b.item)));
-    for(const f of r.folders){ const b=document.createElement('button'); b.type='button'; b.className='f'; b.title=f.name; b.innerHTML='<svg viewBox="0 0 24 24"><path d="M3 6.500A1.500 1.500 0 0 1 4.500 5H9l2 2.500h8.500A1.500 1.500 0 0 1 21 9v8.500a1.500 1.500 0 0 1-1.500 1.500h-15A1.500 1.500 0 0 1 3 17.500z"/></svg>'; const n=document.createElement('b'); n.textContent=f.name; b.append(n); if(f.count!=null) b.append(f.count+'장'); b.onclick=()=>go(space,[...trail,f]); g.append(b); }
+    for(const f of r.folders){ const b=document.createElement('button'); b.type='button'; b.className='f'; b.title=f.name; b.innerHTML='<svg viewBox="0 0 24 24"><path d="M3 6.500A1.500 1.500 0 0 1 4.500 5H9l2 2.500h8.500A1.500 1.500 0 0 1 21 9v8.500a1.500 1.500 0 0 1-1.500 1.500h-15A1.500 1.500 0 0 1 3 17.500z"/></svg>'; const n=document.createElement('b'); n.textContent=f.name; b.append(n); if(f.count!=null) b.append(f.count+'장'); 
+      if(mode==='open'&&space!=='album'&&(space!=='files'||id)) b.item={name:f.name,folder:true,ref:space==='files'?{path:f.id}:{ns:space==='team'?'SYNO.FotoTeam':'SYNO.Foto',dir:f.id}};
+      b.onclick=e=>{ if(b.item&&(picking||e.ctrlKey||e.metaKey||e.shiftKey)) return choose(b,e.shiftKey); go(space,[...trail,f]); }; g.append(b); }
     for(const p of r.items){ if(had.has(same(p))) continue; const m=moved.get(key(p)); if(m&&m.until>Date.now()){ if(!m.name) continue; p.name=m.name; } const b=document.createElement('button'); b.type='button'; b.className='p'; b.item=p; b.ref=p.ref; b.title=p.name+(p.size?' ('+(p.size/1048576).toFixed(1)+'MB)':''); const s=document.createElement('span'), n=document.createElement('b'); n.textContent=p.name; b.append(s,n); if(RAW.test(p.name)){ const r=document.createElement('i'); r.textContent='RAW'; b.append(r); }
       b.onclick=e=>{ if(picking||e.ctrlKey||e.metaKey||e.shiftKey) return choose(b,e.shiftKey); nas.place(space,trail).catch(console.error); box.close(); openPhoto(p); }; g.append(b); if(p.ref.sm) seen.observe(b); }
     $('nasMsg').textContent=g.childElementCount||next!==null?'':mode==='move'?'안에 다른 폴더가 없어요. 이 폴더로 옮길 수 있어요.':mode==='pick'?'안에 다른 폴더가 없어요. 이 폴더에 저장할 수 있어요.':'여기에는 사진이 없어요.';
-    $('nasSel').hidden=mode!=='open'||!tiles().length; tools(); back=false; loading=null; watch();
+    $('nasSel').hidden=!every().length; tools(); back=false; loading=null; watch();
   }catch(e){ if(me===turn){ loading=null; if(back&&e.nas&&typeof e.nas.code==='number'){ go(space,[]); return; } // 기억한 폴더가 없어졌으면 맨 위에서 시작
      if(off&&!['auth','signed-out'].includes(e.nas?.code)){ next=null; $('nasMsg').textContent='나머지 사진을 불러오지 못했어요. '+e.message; } else fail(e); } }
 }
@@ -84,17 +86,19 @@ $('nasMake').onclick=async()=>{ const n=$('nasNewName').value.trim(), at=trail; 
 $('nasNewName').onkeydown=e=>{ if(e.key==='Enter'){ e.preventDefault(); $('nasMake').click(); } };
 
 /* 정리: 여러 장 골라 옮기기, 이름 바꾸기, 지우기 */
-const tiles=()=>[...$('nasGrid').querySelectorAll('.p')], chosen=()=>tiles().filter(b=>b.getAttribute('aria-pressed')==='true');
+const tiles=()=>[...$('nasGrid').querySelectorAll('.p')], every=()=>[...$('nasGrid').children].filter(b=>b.item), on=b=>b.getAttribute('aria-pressed')==='true'; // tiles는 사진만, every는 폴더까지
+const chosen=()=>tiles().filter(on), folders=()=>every().filter(b=>b.item.folder&&on(b));
 const note=(t='')=>{ $('nasNote').textContent=t; };
 // Synology Photos의 목록은 파일을 정리한 뒤 조금 늦게 바뀐다. 그동안 옛 목록이 와도 정리한 대로 보여 준다
 const watch=()=>{ more.disconnect(); const l=$('nasGrid').lastElementChild; if(next!==null) l?more.observe(l):load(); }; // 끝까지 내리면 다음 사진을 불러온다
 const same=p=>p.ref.path||p.ref.ns+p.ref.id, moved=new Map(), key=p=>p.ref.path?'':p.ref.ns+':'+p.ref.id+':'+p.ref.dir;
-function select(on){ picking=on; last=null; box.toggleAttribute('data-sel',on); $('nasSel').textContent=on?'선택 취소':'선택'; for(const b of tiles()) on?b.setAttribute('aria-pressed',false):b.removeAttribute('aria-pressed'); tools(); }
-function tools(){ if(!picking) return; for(const b of tiles()) if(!b.hasAttribute('aria-pressed')) b.setAttribute('aria-pressed',false);
-  const n=chosen().length; $('nasCount').textContent=n?n+'장 선택':'사진을 골라 주세요'; $('nasMove').disabled=$('nasDelete').disabled=!n; $('nasRename').disabled=n!==1; $('nasAll').textContent=n&&next===null&&n===tiles().length?'모두 해제':'모두 선택'; }
-function choose(b,range){ if(!picking) select(true); note(); const l=tiles(), a=range?l.indexOf(last):-1, z=l.indexOf(b);
+function select(on){ picking=on; last=null; box.toggleAttribute('data-sel',on); $('nasSel').textContent=on?'선택 취소':'선택'; for(const b of every()) on?b.setAttribute('aria-pressed',false):b.removeAttribute('aria-pressed'); tools(); }
+function tools(){ if(!picking) return; for(const b of every()) if(!b.hasAttribute('aria-pressed')) b.setAttribute('aria-pressed',false);
+  // 폴더는 공유만 한다. 통째로 옮기거나 지우는 일은 앱에서 하지 않는다
+  const n=chosen().length, d=folders().length; $('nasCount').textContent=n||d?[n&&n+'장',d&&'폴더 '+d+'개'].filter(Boolean).join(', ')+' 선택':'사진을 골라 주세요'; $('nasMove').disabled=$('nasDelete').disabled=!n||!!d; $('nasRename').disabled=n!==1||!!d; $('nasShare').disabled=!n&&!d; $('nasAll').textContent=n&&next===null&&n===tiles().length?'모두 해제':'모두 선택'; }
+function choose(b,range){ if(!picking) select(true); note(); const l=every(), a=range?l.indexOf(last):-1, z=l.indexOf(b);
   if(a>=0) l.slice(Math.min(a,z),Math.max(a,z)+1).forEach(x=>x.setAttribute('aria-pressed',true)); else b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true'); last=b; tools(); }
-function hold(){ for(const e of ['nasTabs','nasBar','nasGrid','nasTools','nasFoot','nasOut']) $(e).inert=busy; }
+function hold(){ for(const e of ['nasTabs','nasBar','nasGrid','nasTools','nasFoot','nasOut','nasShares']) $(e).inert=busy; }
 $('nasSel').onclick=()=>{ note(); select(!picking); };
 // 아직 불러오지 않은 사진까지 모두 고른다
 $('nasAll').onclick=async()=>{ if(next===null&&chosen().length===tiles().length) return tiles().forEach(b=>b.setAttribute('aria-pressed',false)),tools();
@@ -125,7 +129,7 @@ async function each(list,doing,did,fn){
     catch(e){ if(!e.nas) console.error(e); bad.push(p.name+': '+(e.nas?e.message:'처리하지 못했어요.')); if(['auth','signed-out','cert','network','timeout'].includes(e.nas?.code)) stop=e; }
     if(me!==job) return; if(stop) break; }
   busy=false; hold(); if(['auth','signed-out','cert'].includes(stop?.nas.code)) return fail(stop);
-  if(!bad.length) select(false); else tools(); $('nasSel').hidden=!tiles().length; watch();
+  if(!bad.length) select(false); else tools(); $('nasSel').hidden=!every().length; watch();
   note((!n?'':(bad.length?list.length+'장 중 ':'')+(did===RENAMED?'':n+'장을 ')+did+'.')+(stop?' 연결이 끊겨 나머지는 하지 않았어요.':'')+(n&&inPhotos?' 시놀로지 포토에는 잠시 뒤에 반영돼요.':'')+(bad.length?(n?' ':'')+bad.slice(0,3).join(' ')+(bad.length>3?' 외 '+(bad.length-3)+'장':''):''));
 }
 $('nasRename').onclick=async()=>{ const l=chosen(), me=turn; if(l.length!==1) return; const old=l[0].item.name, n=await question({title:'이름 변경',go:'변경',name:old}); if(n&&n!==old&&me===turn&&box.open) each(l,'이름을 바꾸는 중',RENAMED,p=>nas.rename(p,n)); };
@@ -147,6 +151,34 @@ $('nasStay').onclick=unstash;
 box.oncancel=e=>{ if(busy||!picking&&mode!=='move') return; e.preventDefault(); picking?select(false):unstash(); }; // Esc는 선택이나 이동부터 취소한다
 function moveTo(dir){ const l=moving; dest=dir; unstash(); each(l,'옮기는 중',dir+' 폴더로 옮겼어요',p=>nas.move(p,dir)); }
 
+/* 공유 링크 */
+const link=$('nasLink'), LOST=['auth','signed-out','cert'], short=l=>[l.count!=null?'사진 '+l.count+'장':'',l.over?'기간이 지났거나 열 수 없는 링크':l.until?l.until.replace(/-0?/g,'. ')+'까지':'계속 열려 있음',l.password?'비밀번호 있음':'비밀번호 없음'].filter(Boolean).join(' · ');
+// 집 안에서만 통하는 주소인지
+const inside=u=>{ try{ const h=new URL(u).hostname; return !h.includes('.')||h[0]==='['||/\.(local|lan|home)$/.test(h)||/^(10|127|192\.168|169\.254|172\.(1[6-9]|2\d|3[01])|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\./.test(h); }catch{ return false; } };
+const INSIDE=' 집 안 네트워크 주소라서 밖에서는 열리지 않을 수 있어요. 밖에서 열리게 하려면 DSM에서 외부 접속(DDNS나 QuickConnect)을 설정해 주세요.';
+function copy(text,b){ const t=document.createElement('textarea'); t.value=text; t.readOnly=true; t.style.cssText='position:fixed;opacity:0'; link.append(t); t.select(); const ok=document.execCommand('copy'); t.remove(); b.focus(); const was=b.dataset.was??=b.textContent; b.textContent=ok?'복사했어요':'복사하지 못했어요'; setTimeout(()=>{ b.textContent=was; },1500); }
+let linking=0;
+function linkView(t,form){ linking++; $('linkTitle').textContent=t; $('linkForm').hidden=$('linkGo').hidden=!form; $('linkGo').disabled=$('linkForm').inert=false; $('linkAll').hidden=true; $('linkMsg').textContent=''; $('linkList').replaceChildren(); $('linkClose').textContent=form?'취소':'닫기'; if(!link.open) link.showModal(); return linking; }
+function rows(l){ $('linkList').replaceChildren(...l.map(x=>{ const li=document.createElement('li'), n=document.createElement('b'), p=document.createElement('p'), u=document.createElement('p'), d=document.createElement('div'), add=(t,f)=>{ const b=document.createElement('button'); b.type='button'; b.textContent=t; b.onclick=()=>f(b); d.append(b); return b; };
+    n.textContent=x.name; p.textContent=short(x); u.textContent=x.url; add('복사',b=>copy(x.url,b)); if(nas.send) add('보내기',()=>nas.send(x.url).catch(console.error));
+    add('공유 끊기',async b=>{ if(!await question({title:'이 링크를 끊을까요?',text:x.name+' 링크를 받은 사람이 더는 열 수 없어요. 사진과 파일은 그대로 있어요.',go:'끊기',stop:true})) return; const me=linking; b.disabled=true;
+      try{ await ask(nas.unshare({kind:x.kind,id:x.id})); if(me!==linking) return; li.remove(); $('linkMsg').textContent=x.name+' 링크를 끊었어요.'; $('linkAll').hidden=true; }catch(e){ if(me!==linking) return; b.disabled=false; lost(e); } }).classList.add('danger');
+    li.append(n,p,u,d); return li; })); }
+function lost(e){ if(!e.nas) console.error(e); if(LOST.includes(e.nas?.code)){ link.close(); return fail(e); } $('linkMsg').textContent=e.nas?e.message:'처리하지 못했어요.'; }
+$('nasShare').onclick=()=>{ const p=chosen(), f=folders(), items=[...p,...f].map(b=>b.item); if(!items.length) return; const album=items.filter(i=>!i.ref.path&&!i.folder).length, n=(album?1:0)+items.length-album;
+  linkView('공유 링크 만들기',true); $('linkPw').value=''; $('linkDownRow').hidden=!album; $('linkDown').checked=true;
+  $('linkWhat').textContent=$('nasCount').textContent.replace(' 선택','')+(n===1?'을 링크 하나로 만들어요.':'을 링크 '+n+'개로 만들어요.')+(album?' 사진은 시놀로지 포토에 앨범으로 묶여요.':'')+(items.length>album?' 폴더와 파일은 내려받을 수 있어요.':'');
+  $('linkGo').onclick=async()=>{ const days=+$('linkDays').value, d=new Date(); d.setDate(d.getDate()+days); const until=days?[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-'):'';
+    const me=linking; $('linkGo').disabled=$('linkForm').inert=true; $('linkMsg').textContent='링크를 만드는 중이에요';
+    try{ const r=await ask(nas.share(items.map(({name,size,folder,ref})=>({name,size,folder,ref})),{until,password:$('linkPw').value,download:$('linkDown').checked}));
+      if(me!==linking) return; linkView(r.links.length?'공유 링크를 만들었어요':'공유 링크를 만들지 못했어요',false); rows(r.links); $('linkAll').hidden=r.links.length<2; $('linkAll').onclick=()=>copy(r.links.map(l=>l.url).join('\n'),$('linkAll'));
+      $('linkMsg').textContent=(r.failed.map(f=>f.names[0]+(f.names.length>1?' 외 '+(f.names.length-1)+'장':'')+': '+message(f)).join(' ')+(r.links.some(l=>inside(l.url))?INSIDE:'')).trim(); if(r.links.length) select(false); }
+    catch(e){ if(me!==linking) return; $('linkGo').disabled=$('linkForm').inert=false; lost(e); } }; };
+$('linkForm').onsubmit=e=>{ e.preventDefault(); if(!$('linkGo').disabled) $('linkGo').click(); };
+$('nasShares').onclick=async()=>{ const me=linkView('공유 목록',false); $('linkMsg').textContent='불러오는 중이에요';
+  try{ const l=await ask(nas.shares()); if(me!==linking) return; rows(l); $('linkMsg').textContent=l.length?'':'지금 열려 있는 공유 링크가 없어요.'; }catch(e){ if(me===linking) lost(e); } };
+$('linkClose').onclick=()=>link.close(); link.onclose=()=>{ linking++; };
+
 let onInfo=null;
 async function show(m){ if(box.open) return; info=await ask(nas.info()); title(m); note(); box.showModal(); info.ready?await start():showLogin(); }
 return {
@@ -154,7 +186,7 @@ return {
   pick:()=>new Promise((ok,no)=>{ done=ok; show('pick').catch(e=>{ done=null; no(e); }); }),
   info:()=>ask(nas.info()), target:(t,d)=>ask(nas.target(t,d)), read:p=>ask(nas.open(p.ref,p.name)), save:(n,d)=>ask(nas.save(n,d)),
   // 휴대폰의 뒤로 가기: 위 폴더로, 맨 위에서는 닫는다
-  back(){ if(!box.open) return false; if($('nasAsk').open) $('nasAsk').close(); else if(busy) return true; else if(picking) select(false); else if(mode==='move'&&!trail.length) unstash(); else if(box.dataset.view==='browse'&&trail.length) go(space,trail.slice(0,-1)); else box.close(); return true; },
+  back(){ if(!box.open) return false; if($('nasAsk').open) $('nasAsk').close(); else if(link.open) link.close(); else if(busy) return true; else if(picking) select(false); else if(mode==='move'&&!trail.length) unstash(); else if(box.dataset.view==='browse'&&trail.length) go(space,trail.slice(0,-1)); else box.close(); return true; },
   onChange:f=>{ onInfo=f; }
 };
 };
