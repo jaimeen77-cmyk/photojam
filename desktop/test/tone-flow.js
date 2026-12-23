@@ -1,5 +1,5 @@
 // 사진 전체 보정 확인. engine: 자동 보정, 수평 맞추기, 렌즈와 원근, 노이즈, 색수차, 글로우를 픽셀로 본다. pc, phone: 화면의 단추와 막대.
-const assert = require('node:assert/strict');
+const assert = require('node:assert/strict'), fold = require('./fold.js');
 
 async function engine(page) {
   const r = await page.evaluate(async () => {
@@ -59,8 +59,8 @@ async function pc(page) {
   await page.click('[data-reset=crop]'); await page.click('#cropDone'); assert.equal(await page.isVisible('#cropBox'), false); await page.click('#resetAll');
 }
 async function phone(page) {
-  for (const t of ['detail', 'optics', 'crop']) { await page.tap(t === 'crop' ? '#tabs [data-t=crop]' : `#secs [data-sec=${t}]`); assert.ok(await page.isVisible(`section[data-s=${t}] .sliders`), t); }
-  await page.tap('[data-m=level]'); await page.tap('#tabs [data-t=edit]'); await page.tap('#secs [data-sec=light]'); await page.tap('#auto'); await page.tap('#undo');
+  for (const t of ['detail', 'optics', 'crop']) { await (t === 'crop' ? page.tap('#tabs [data-t=crop]') : fold.only(page, t)); assert.ok(await page.isVisible(`section[data-s=${t}] .s >> nth=0`), t); }
+  await page.tap('[data-m=level]'); await fold.only(page, 'basic'); await page.tap('#auto'); await page.tap('#undo');
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '옆으로 넘치지 않는다');
 }
 module.exports = { engine, pc, phone };
