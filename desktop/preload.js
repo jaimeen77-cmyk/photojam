@@ -9,6 +9,8 @@ contextBridge.exposeInMainWorld('photojamPC', {
   // 탐색기의 "연결 프로그램"으로 넘어온 사진
   startFile: () => ipcRenderer.invoke('start-file'),
   onFile: cb => { ipcRenderer.on('file', (_, f) => cb(f)); },
+  // 이 PC의 라이트룸에 든 카메라 색 프로필
+  profiles: model => ipcRenderer.invoke('profiles', model),
   // PC에 있는 작업 폴더
   local: Object.fromEntries(['info', 'pick', 'at', 'on', 'drop', 'scan', 'thumb', 'open', 'save', 'show'].map(k => [k, (...a) => ipcRenderer.invoke('local-' + k, ...a)])),
   // 받아 둔 새 버전. 없으면 ready()가 빈 문자열을 돌려준다

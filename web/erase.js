@@ -55,7 +55,7 @@ self.PhotoErase = class {
     const d=field(E,e,x0,y0,sx,sy,W,H,R+f+sx), m=Uint8Array.from(d,v=>v<R+f+sx?1:0);
     // 어두운 RAW는 밝게 해서 견주되, 밝은 곳이 넘치지 않는 만큼만 올린다
     let top=0; for(let i=0;i<n;i++) if(!m[i]) top=Math.max(top,a[i*3],a[i*3+1],a[i*3+2]); const k=Math.max(1,Math.min(2**(E.base/2.4),1/Math.max(top,.01)));
-    for(let i=0;i<a.length;i++) a[i]=Math.min(1,a[i]*k);
+    for(let i=0;i<a.length;i++) a[i]=Math.max(0,Math.min(1,a[i]*k));
     const wk=new Worker('fill-worker.js'), out=await new Promise((ok,no)=>{ this.quit=()=>no(new DOMException('취소','AbortError')); wk.onmessage=({data:q})=>q.error?no(new Error(q.error)):ok(q); wk.onerror=q=>no(new Error(q.message||'fill-worker')); wk.postMessage({a,m,w:W,h:H},[a.buffer,m.buffer]); }).finally(()=>{ this.quit=null; wk.terminate(); });
     const cx=Math.max(0,Math.floor((b.x-x0)/sx)-3), cy=Math.max(0,Math.floor((b.y-y0)/sy)-3), cw=Math.min(W,Math.ceil((b.x+b.w-x0)/sx)+3)-cx, ch=Math.min(H,Math.ceil((b.y+b.h-y0)/sy)+3)-cy, px=new Uint8Array(cw*ch*3), from=z===1?new Int32Array(cw*ch):null;
     for(let j=0;j<ch;j++) for(let i=0;i<cw;i++){ const o=(cy+j)*W+cx+i, q=j*cw+i; for(let c=0;c<3;c++) px[q*3+c]=Math.max(0,Math.min(255,out.a[o*3+c]*255+.5)); if(from) from[q]=out.src[o]; }
@@ -74,8 +74,8 @@ self.PhotoErase = class {
     const it={...b,id:e.id,F,a,grain,under:this.tight(under),over:this.tight(over)}; this.on.push(it); E.writeSrc(b.x,b.y,b.w,b.h,over); if(E.resOn) this.lay(it);
   }
   // 간직하는 픽셀은 원본의 정밀도에 맞춰 작게 담는다
-  tight(d){ const m=this.E.isRaw?65535:255, T=this.E.isRaw?Uint16Array:Uint8Array; return T.from(d,v=>Math.min(m,v*m+.5)); }
-  loose(d){ const m=d instanceof Uint16Array?65535:255; return Float32Array.from(d,v=>v/m); }
+  tight(d){ return this.E.isRaw?Uint16Array.from(d,v=>Math.max(0,Math.min(65535,(v+1)*21845+.5))):Uint8Array.from(d,v=>Math.min(255,v*255+.5)); } // RAW는 음수와 1보다 큰 값도 있어서 -1~2를 담는다
+  loose(d){ return Float32Array.from(d,d instanceof Uint16Array?v=>v/21845-1:v=>v/255); }
   // AI 노이즈 제거의 차이값도 맞춘다. 옮겨 온 곳은 그곳의 차이값을 함께 옮기고, 줄여서 채운 곳은 넣어 준 노이즈를 빼는 값으로 바꾼다
   lay(it){ const E=this.E, F=it.F, d=it.res=E.readRes(it.x,it.y,it.w,it.h), o=d.slice(), k=127/2e3/E.resScale, all=F.from&&E.readRes(...F.box), fx=Math.round(F.x*E.w), fy=Math.round(F.y*E.h);
     for(let i=0;i<it.a.length;i++){ const t=it.a[i]; if(!t) continue; const x=it.x+i%it.w-fx, y=it.y+(i/it.w|0)-fy, s=all&&x>=0&&y>=0&&x<F.w&&y<F.h?F.from[y*F.w+x]*4:-1;
@@ -87,8 +87,8 @@ self.PhotoErase = class {
     for(const it of on?[...this.on].reverse():this.on) E.writeSrc(it.x,it.y,it.w,it.h,this.loose(on?it.under:it.over)); E.touchSrc(); }
   // 조각을 얹기 전의 값. 원본 픽셀(key: under)이나 차이값(key: res)
   before(key,x,y,w,h){ const d=key==='under'?this.E.readSrc(x,y,w,h):this.E.readRes(x,y,w,h); if(this.hidden&&key==='under') return d;
-    for(const it of [...this.on].reverse()){ if(!it[key]) continue; const a=Math.max(x,it.x), b=Math.max(y,it.y), c=Math.min(x+w,it.x+it.w), e=Math.min(y+h,it.y+it.h), m=key==='under'?(this.E.isRaw?65535:255):1; if(a>=c) continue;
-      for(let j=b;j<e;j++) for(let i=a,o=((j-y)*w+a-x)*4,s=((j-it.y)*it.w+a-it.x)*4;i<c;i++,o+=4,s+=4) for(let q=0;q<3;q++) d[o+q]=it[key][s+q]/m; }
+    for(const it of [...this.on].reverse()){ if(!it[key]) continue; const a=Math.max(x,it.x), b=Math.max(y,it.y), c=Math.min(x+w,it.x+it.w), e=Math.min(y+h,it.y+it.h), m=key!=='under'?v=>v:this.E.isRaw?v=>v/21845-1:v=>v/255; if(a>=c) continue;
+      for(let j=b;j<e;j++) for(let i=a,o=((j-y)*w+a-x)*4,s=((j-it.y)*it.w+a-it.x)*4;i<c;i++,o+=4,s+=4) for(let q=0;q<3;q++) d[o+q]=m(it[key][s+q]); }
     return d; }
 };
 }

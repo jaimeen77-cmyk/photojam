@@ -6,6 +6,7 @@
 
 - 사진과 RAW 불러오기, 빛·색·효과 조절, 프리셋, 자르기와 회전, 원본 비교, 실행 취소
 - 자동 보정(빛과 색), 자동 색온도, 글로우, 선명하게(반경, 세부, 경계만), 노이즈 줄이기(밝기, 색상)
+- 카메라 프로필: RAW에 라이트룸의 카메라 프로필(.dcp, 예: 카메라 SH, PT, ST)을 골라 씁니다. 윈도우 앱은 그 PC에 깔린 라이트룸에서 저절로 찾고, 그 밖의 기기에서는 .dcp 파일을 추가합니다. 프로필 파일은 어도비 것이라 앱과 저장소에 넣지 않습니다
 - 조절 막대: 손잡이를 두 번 누르면 그 항목만 초기화. 휴대폰에서는 손잡이를 옆으로 끌 때만 값이 바뀌고, 위아래 단추로 기능을 넘깁니다
 - 광학: 색수차 제거(소니 RAW는 파일에 든 값, 나머지는 사진에서 재서), 언저리 색 제거, 렌즈 교정. 렌즈 교정은 RAW에 카메라가 적어 둔 값을 씁니다(소니 ARW: 왜곡과 주변부 밝기, 루믹스 RW2: 왜곡). 외부 렌즈 데이터는 쓰지 않습니다
 - 수평 맞추기: 자동, 수평, 수직, 전체, 안내선과 세로·가로 원근
@@ -33,6 +34,7 @@
 | `web/nas.js`, `web/synology-core.js` | 시놀로지 화면과 통신 규칙 (두 앱 공용). 안드로이드의 실제 통신은 `web/nas-android.js`와 `NasPlugin.java`, `NasHttp.java` |
 | `web/library.js` | 작업 폴더 화면. PC 폴더는 `desktop/local.js`, 휴대폰 폴더는 `web/folders-android.js`와 `FoldersPlugin.java` |
 | `web/auto.js`, `web/upright.js` | 자동 보정과 색수차 재기, 수평 맞추기 |
+| `web/profile.js` | 카메라 프로필(.dcp) 읽기와 색 계산. PC에서 찾는 일은 `desktop/profiles.js`. 기본 곡선이 들어 있지 않은 Adobe 표준은 직접 잰 곡선을 써서 라이트룸과 밝기가 조금 다를 수 있습니다 |
 | `src/lens.js` | RAW에 든 렌즈 교정 값 읽기 |
 | `web/raw-cache.js` | 최근에 현상한 RAW를 메모리에 두는 곳 |
 | `src/raw-worker.js` | RAW 현상 작업자 (LibRaw WebAssembly) |

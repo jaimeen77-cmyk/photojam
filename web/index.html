@@ -63,7 +63,10 @@
       <canvas id="hist" width="512" height="120" role="img" aria-label="히스토그램"></canvas>
       <section data-s="preset"><h2>프리셋</h2><div id="presets"></div></section>
       <section data-s="light"><h2>빛 <button id="auto" class="auto" title="사진에 맞게 빛과 색을 자동으로 보정">자동</button><button data-reset="light">초기화</button></h2><div class="sliders"></div></section>
-      <section data-s="color"><h2>색 <button id="autoWB" class="auto" title="색온도와 색조를 자동으로 맞춤">자동 색온도</button><button data-reset="color">초기화</button></h2><div class="sliders"></div></section>
+      <section data-s="color"><h2>색 <button id="autoWB" class="auto" title="색온도와 색조를 자동으로 맞춤">자동 색온도</button><button data-reset="color">초기화</button></h2>
+        <div id="camRow"><label for="cam">프로필</label><select id="cam"></select><button id="camAdd" type="button" title="라이트룸의 카메라 프로필 파일(.dcp)">파일 추가</button><input id="camFile" type="file" accept=".dcp" multiple hidden></div>
+        <p id="camInfo" class="hint" role="status"></p>
+        <div class="sliders"></div></section>
       <section data-s="effect"><h2>효과 <button data-reset="effect">초기화</button></h2><div class="sliders"></div></section>
       <section data-s="detail"><h2>세부정보 <button data-reset="detail">초기화</button></h2><div class="sliders"></div>
         <button id="aiGo">AI로 노이즈 제거</button><progress id="aiBar" max="1" value="0" aria-label="AI 노이즈 제거 진행" hidden></progress><p id="aiInfo" class="hint" role="status"></p><button id="aiStop" hidden>그만하기</button></section>
@@ -195,6 +198,7 @@
 <script src="nas.js"></script>
 <script src="library.js"></script>
 <script src="raw-cache.js"></script>
+<script src="profile.js"></script>
 <script src="ai-masks.js"></script>
 <script src="masks.js"></script>
 <script src="app.js"></script>
