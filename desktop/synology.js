@@ -20,9 +20,15 @@ class PinAgent extends https.Agent {
 
 function transport(base, pin) {
   const mod = base.startsWith('https:') ? https : http, agent = mod === https ? new PinAgent(pin) : new http.Agent({ keepAlive: true, maxSockets: 6 });
-  const send = ({ method, url, headers, body, onProgress, idle, cut }) => new Promise((ok, no) => {
+  let closed = false;
+  const send = o => once(o).catch(e => {
+    if (!e.stale || closed) { if (e.code === 'network' && !closed) console.error('시놀로지 연결 오류:', e.detail); throw e; }
+    for (const l of Object.values(agent.freeSockets)) for (const s of [...l]) s.destroy(); return once(o);
+  });
+  const once = ({ method, url, headers, body, onProgress, idle, cut }) => new Promise((ok, no) => {
     const h = { ...headers }; if (body) h['Content-Length'] = body.reduce((n, b) => n + b.length, 0);
-    const req = mod.request(url, { method, headers: h, agent }, res => {
+    let answered = false; const req = mod.request(url, { method, headers: h, agent }, res => {
+      answered = true;
       const parts = [], total = +res.headers['content-length'] || 0; let got = 0;
       const end = () => { const data = Buffer.concat(parts); ok({ status: res.statusCode, location: res.headers.location, type: String(res.headers['content-type'] || ''), data, text: () => data.toString('utf8') }); };
       res.on('data', d => { parts.push(d); got += d.length; onProgress?.(got, total); if (cut && got >= cut) { end(); if (got !== total) req.destroy(); } }); // cut: 앞부분만 필요할 때
@@ -30,10 +36,11 @@ function transport(base, pin) {
       res.on('end', end);
     });
     req.setTimeout(idle, () => req.destroy(new NasError('timeout')));
-    req.on('error', e => no(e instanceof NasError ? e : new NasError(e.code === 'EPROTO' || /wrong version number|SSL/i.test(e.message) ? 'not-https' : 'network', { detail: e.code })));
+    // 열어 두고 다시 쓰던 연결은 시놀로지가 막 닫았을 수 있다. 답이 오기 전에 끊겼으면 새 연결로 한 번 더 보낸다(stale)
+    req.on('error', e => no(e instanceof NasError ? e : new NasError(e.code === 'EPROTO' || /wrong version number|SSL/i.test(e.message) ? 'not-https' : 'network', { detail: e.code, stale: req.reusedSocket && !answered && ['ECONNRESET', 'EPIPE', 'ECONNABORTED'].includes(e.code) })));
     for (const b of body || []) req.write(b);
     req.end();
   });
-  return { send, close: () => agent.destroy() };
+  return { send, close: () => { closed = true; agent.destroy(); } };
 }
 module.exports = { Nas, NasError, parseAddress, nasService, transport };
