@@ -45,10 +45,11 @@ async function preview(file, big) {
     const data = await read(...pick); return data[0] === 0xff && data[1] === 0xd8 ? { data, turn } : null;
   } finally { await f.close(); }
 }
+// big: true면 큰 그림(JPEG는 원본 그대로), 숫자면 긴 변이 그만한 그림
 // {data, turn}: turn은 화면이 돌려야 할 방향(TIFF 값), 0이면 그림에 적힌 대로
 async function thumb(file, native, big) {
   if (!PLAIN.test(file)) { const p = await preview(file, big).catch(() => null); if (p) return p; }
-  if (process.platform === 'win32' && !(big && PLAIN.test(file))) try { const i = await native.createThumbnailFromPath(file, big ? { width: 1280, height: 1280 } : { width: 320, height: 320 }); if (!i.isEmpty()) return { data: i.toJPEG(85), turn: 0 }; } catch {}
+  if (process.platform === 'win32' && !(big === true && PLAIN.test(file))) try { const n = big === true ? 1280 : big || 320, i = await native.createThumbnailFromPath(file, { width: n, height: n }); if (!i.isEmpty()) return { data: i.toJPEG(85), turn: 0 }; } catch {}
   return PLAIN.test(file) ? { data: await fs.promises.readFile(file), turn: 0 } : null;
 }
 // 파일의 at부터 n바이트. 파일이 짧으면 있는 만큼만

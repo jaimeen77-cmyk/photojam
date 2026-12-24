@@ -156,9 +156,9 @@ class Nas {
     return { folders: l.filter(f => f.isdir && !/^[@#]/.test(f.name)).map(f => ({ id: f.path, name: f.name })),
       items: l.filter(f => !f.isdir && PHOTO.test(f.name)).map(f => ({ name: f.name, size: f.additional?.size, time: f.additional?.time?.mtime, ref: { path: f.path, sm: true } })) };
   }
-  async thumb(ref, big) { // big: 얼굴을 찾을 만큼 큰 그림(긴 변 1280쯤)
-    const r = ref.path ? await this.binary('SYNO.FileStation.Thumb', 2, 'get', { path: String(ref.path), size: big ? 'large' : 'small' })
-      : await this.binary(space(ref) + '.Thumbnail', 1, 'get', { id: +ref.id, cache_key: String(ref.key), type: 'unit', size: big ? 'xl' : 'sm' });
+  async thumb(ref, big) { // big: true면 얼굴을 찾을 만큼 큰 그림(긴 변 1280쯤), 'mid'면 중간 그림
+    const r = ref.path ? await this.binary('SYNO.FileStation.Thumb', 2, 'get', { path: String(ref.path), size: big === 'mid' ? 'medium' : big ? 'large' : 'small' })
+      : await this.binary(space(ref) + '.Thumbnail', 1, 'get', { id: +ref.id, cache_key: String(ref.key), type: 'unit', size: big === 'mid' ? 'm' : big ? 'xl' : 'sm' });
     return r.data;
   }
   async download(ref, onProgress) {
