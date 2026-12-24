@@ -199,9 +199,47 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+  # 시놀로지에 까는 웹 버전. 공개할 때만 만든다. 평소 확인은 nas.yml이 한다
+  synology:
+    needs: version
+    if: needs.version.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm ci
+        working-directory: desktop
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+      - run: sh scripts/build-spk.sh
+      - name: 연결과 저장 확인
+        run: |
+          which nginx || { sudo apt-get update && sudo apt-get install -y nginx-light; }
+          sh desktop/test/spk-nginx.sh
+          CHROME=$(which google-chrome) node desktop/test/web.js
+      - name: 패키지 센터가 읽을 목록 만들기
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: node scripts/spk-catalog.js "dist-spk/photojam-nas-$VERSION.spk" "https://github.com/$RELEASES/releases/download/v$VERSION/photojam-nas-$VERSION.spk" "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/assets/spk/icon_256.png" > dist-spk/synology.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-synology
+          path: |
+            dist-spk/photojam-nas-*.spk
+            dist-spk/synology.json
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 3
+
   # 비밀 값은 ready와 이 작업에서만 쓴다. 여기서는 받아 온 코드나 패키지를 실행하지 않는다.
   release:
-    needs: [version, ready, windows, android]
+    needs: [version, ready, windows, android, synology]
     if: needs.version.outputs.release == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -230,9 +268,13 @@ jobs:
           GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
         run: |
           [ -n "$GH_TOKEN" ] || { echo "::error::Actions secret RELEASE_TOKEN이 없어요. README의 '새 버전 내기'를 봐 주세요."; exit 1; }
-          find in \( -name 'photojam-setup-*' -o -name latest.yml \) -exec mv {} out/ \;
+          find in \( -name 'photojam-setup-*' -o -name latest.yml -o -name 'photojam-nas-*' \) -exec mv {} out/ \;
           ls -l out; cat out/latest.yml out/android.json
           grep -qx "version: $VERSION" out/latest.yml
           rm -f out/*.idsig
-          printf '윈도우는 `photojam-setup-%s.exe`, 안드로이드는 `photojam-%s.apk`를 받아 설치하세요. 이미 설치한 앱은 스스로 새 버전을 알려 줍니다.\n' "$VERSION" "$VERSION" > notes.md
+          printf '윈도우는 `photojam-setup-%s.exe`, 안드로이드는 `photojam-%s.apk`를 받아 설치하세요. 이미 설치한 앱은 스스로 새 버전을 알려 줍니다. 시놀로지(DSM 7.2 이상)는 `photojam-nas-%s.spk`를 패키지 센터에서 수동 설치하세요.\n' "$VERSION" "$VERSION" "$VERSION" > notes.md
           gh release create "v$VERSION" out/* --repo "$RELEASES" --title "포토잼 $VERSION" --notes-file notes.md --latest
+          # 패키지 센터는 이 파일을 보고 새 버전을 알린다. 받을 파일이 공개된 뒤에 바꾼다
+          old=$(gh api "repos/$RELEASES/contents/synology.json" --jq .sha 2> /dev/null) || old=
+          base64 -w0 "$(find in -name synology.json)" > catalog.b64
+          gh api -X PUT "repos/$RELEASES/contents/synology.json" -f message="시놀로지 $VERSION" -F content=@catalog.b64 ${old:+-f sha="$old"} --jq .content.path

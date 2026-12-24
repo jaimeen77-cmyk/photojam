@@ -1,5 +1,5 @@
 // 시놀로지 NAS와 이야기하는 규칙: 로그인, Synology Photos 둘러보기, File Station 폴더 읽기와 저장, 연결 정보 기억하기.
-// PC 앱(desktop/synology.js)과 안드로이드 앱(web/nas-android.js)이 함께 쓴다. 실제 전송은 각 앱이 넘겨주는 transport가 맡는다.
+// PC 앱(desktop/synology.js), 안드로이드 앱(web/nas-android.js), 시놀로지에 까는 웹 버전(web/nas-web.js)이 함께 쓴다. 실제 전송은 각 앱이 넘겨주는 transport가 맡는다.
 // Synology Photos API는 공식 문서가 없어 공개된 조사 자료를 따랐다. File Station은 공식 문서를 따른다.
 (root => {
 const utf8 = s => new TextEncoder().encode(s);
@@ -66,17 +66,19 @@ class Nas {
     return { p, route, path: a.path };
   }
   async login(otp) {
-    await this.discover(); this.sid = this.token = '';
+    await this.discover();
+    if (!this.auth.password) throw new NasError('signed-out'); // 웹 버전은 비밀번호 없이 로그인 번호만 이어 쓴다. 빈 비밀번호로 시도하면 접속이 차단될 수 있다
+    this.sid = this.token = '';
     const a = this.auth, { p, route, path } = this.form('SYNO.API.Auth', 7, 'login', { account: a.account, passwd: a.password, format: 'sid',
       enable_syno_token: 'yes', enable_device_token: 'yes', device_name: a.device || 'PhotoJam', otp_code: otp || undefined, device_id: otp ? undefined : a.deviceId || undefined });
     let d;
     try { d = Nas.json(await this.send('POST', path + '?' + route, { headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: [utf8(p.toString())] })); }
     catch (e) { throw e.api ? new NasError('auth', { auth: e.code }) : e; }
     if (!d.sid) throw new NasError('not-synology');
-    this.sid = d.sid; this.token = d.synotoken || '';
+    this.sid = d.sid; this.token = d.synotoken || ''; this.onSession?.({ account: a.account, sid: this.sid, token: this.token });
     const id = d.did || d.device_id; if (id && id !== a.deviceId) { a.deviceId = id; this.onDevice?.(id); }
   }
-  ensure() { if (this.closed) throw new NasError('signed-out'); if (this.sid) return; this.logging ??= this.login().finally(() => { this.logging = null; }); return this.logging; }
+  ensure() { if (this.closed) throw new NasError('signed-out'); if (this.sid) return this.api ? undefined : this.discover(); this.logging ??= this.login().finally(() => { this.logging = null; }); return this.logging; }
   // 세션이 끊겼으면 한 번만 다시 로그인하고 이어서 한다
   async retry(fn) {
     await this.ensure(); const sid = this.sid;
@@ -336,7 +338,7 @@ class Nas {
   async bin(items) {
     const at = new Map(); for (const i of items) { const p = String(i.ref.path); at.set('/' + p.split('/')[1], parent(p)); }
     for (const [share, dir] of at) {
-      const name = `포토잼 휴지통 확인 ${crypto.randomUUID().slice(0, 8)}.tmp`, path = dir + '/' + name, rest = path.slice(share.length); let found = '';
+      const name = `포토잼 휴지통 확인 ${[...crypto.getRandomValues(new Uint8Array(4))].map(x => x.toString(16).padStart(2, '0')).join('')}.tmp`, path = dir + '/' + name, rest = path.slice(share.length); let found = '';
       const wipe = p => this.task('SYNO.FileStation.Delete', 2, { path: [p], recursive: false });
       try {
         await this.upload(dir, name, utf8('포토잼')); await wipe(path);
@@ -364,20 +366,20 @@ const movie = n => /_포토잼( \(\d+\))?\.mp4$/i.test(String(n).normalize('NFC'
 const PHOTO = /\.(jpe?g|png|webp|avif|bmp|gif|arw|rw2|dng|cr2|cr3|crw|nef|nrw|sr2|srf|raf|orf|pef|srw|x3f|3fr|iiq|rwl|erf|mrw)$/i;
 
 // 화면이 부르는 기능 전부. 오류의 종류가 화면까지 전해지도록 던지지 않고 {ok} 또는 {error:{code}}로 돌려준다.
-// env: {load(), save(nas), canKeep(), seal(값), unseal(글), transport, device, onProgress(받은 양, 전체)}
+// env: {load(), save(nas), canKeep(), seal(값), unseal(글), transport, device, onProgress(받은 양, 전체), session?: {load(), save(로그인 번호 또는 null)}}
 function nasService(env) {
   let nas = null, round = 0; // round: 연결을 바꾸거나 끊을 때마다 오른다
   const cfg = () => env.load() || {}, set = o => env.save({ ...cfg(), ...o });
   const works = n => n.works || (n.work ? [n.work] : []); // 작업 폴더들. 0.6.0은 하나만 기억했다
-  const info = () => { const n = cfg(); return { address: n.address || '', account: n.account || '', dir: n.dir || '', target: n.target || 'pc', place: n.place || null, work: n.work || null, works: works(n), ready: !!(nas || n.secret), canKeep: env.canKeep() }; };
+  const info = () => { const n = cfg(); return { address: n.address || '', account: n.account || '', dir: n.dir || '', target: n.target || 'pc', place: n.place || null, work: n.work || null, works: works(n), ready: !!(nas || n.secret || env.session?.load()), canKeep: env.canKeep() }; };
   const keep = async c => { if (env.canKeep()) set({ secret: await env.seal({ password: c.auth.password, deviceId: c.auth.deviceId }) }); };
   const kept = async n => { if (!n.secret || !env.canKeep()) return null; try { return await env.unseal(n.secret); } catch { return null; } };
   let making = null;
   const get = async () => {
     if (nas) return nas;
     making ??= (async () => {
-      const r = round, n = cfg(), s = await kept(n); if (r !== round || !s?.password) throw new NasError('signed-out');
-      const c = new Nas({ address: n.address, account: n.account, pin: n.pin, device: env.device, ...s }, env.transport, () => keep(c).catch(() => {})); return nas = c;
+      const r = round, n = cfg(), old = env.session?.load(), s = await kept(n); if (r !== round || !s?.password && !old?.sid) throw new NasError('signed-out');
+      const c = new Nas({ address: n.address, account: n.account, pin: n.pin, device: env.device, ...s }, env.transport, () => keep(c).catch(() => {})); c.onSession = v => env.session?.save(v); if (old?.sid) { c.sid = old.sid; c.token = old.token || ''; } return nas = c;
     })().finally(() => { making = null; });
     return making;
   };
@@ -387,12 +389,12 @@ function nasService(env) {
       const address = parseAddress(o.address), old = cfg(), same = old.address === address && old.account === o.account, saved = same ? await kept(old) : null;
       const c = new Nas({ address, account: String(o.account), password: String(o.password), deviceId: saved?.deviceId, device: env.device, pin: o.trust || (old.address === address ? old.pin : undefined) }, env.transport);
       try { await c.login(o.otp ? String(o.otp) : ''); } catch (e) { c.close(); throw e; }
-      const prev = nas; nas = c; round++; prev?.logout();
+      const prev = nas; nas = c; round++; prev?.logout(); c.onSession = v => env.session?.save(v); c.onSession({ account: c.auth.account, sid: c.sid, token: c.token });
       set({ address, account: c.auth.account, pin: c.auth.pin, secret: undefined, ...(!same && { dir: '', target: 'pc', place: undefined, work: undefined, works: undefined }) });
       if (o.keep) { await keep(c); c.onDevice = () => keep(c).catch(() => {}); }
       return info();
     },
-    async logout() { const c = nas, n = cfg(); nas = null; round++; env.save({ address: n.address, account: n.account, pin: n.pin, dir: n.dir, place: n.place, work: n.work, works: n.works }); // 같은 계정으로 돌아오면 쓰던 폴더에서 이어 간다
+    async logout() { const c = nas || (env.session?.load() ? await get().catch(() => null) : null), n = cfg(); nas = null; round++; env.session?.save(null); env.save({ address: n.address, account: n.account, pin: n.pin, dir: n.dir, place: n.place, work: n.work, works: n.works }); // 같은 계정으로 돌아오면 쓰던 폴더에서 이어 간다
       await c?.logout(); return info(); },
     spaces: async () => (await get()).spaces(),
     browse: async (space, id, offset) => (await get()).browse(space, id, offset),
@@ -430,7 +432,7 @@ function nasService(env) {
     catch (e) {
       if (!(e instanceof NasError)) { console.error(e); return { error: { code: 'unknown' } }; }
       // 저장된 비밀번호가 더는 맞지 않으면 계속 시도하다 계정이 잠기지 않게 잊는다
-      if (e.code === 'auth' && k !== 'login') { nas?.close(); nas = null; set({ secret: undefined }); }
+      if (e.code === 'auth' && k !== 'login') { nas?.close(); nas = null; env.session?.save(null); set({ secret: undefined }); }
       return { error: { code: e.code, auth: e.auth, status: e.status, fingerprint: e.fingerprint, changed: e.changed } };
     }
   }]));

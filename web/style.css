@@ -150,6 +150,8 @@ body:not([data-tab=edit],[data-tab=preset]) #licBtn{display:none}
 #panel button.flag{background:#f0f0f0;color:#111}
 #maskNew,#maskDone,#pickMore{width:100%;margin-top:10px}#maskKindsTitle{margin:12px 0 6px;color:var(--dim)}#maskKinds div{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}#maskKinds button{padding:0 4px}
 #maskHint{margin:10px 0 0}#maskHint:empty{display:none}#maskEdit{margin-top:10px}#maskTool{display:flex;flex-direction:column}
+/* 시놀로지에 까는 웹 버전은 로그인하기 전에 아무것도 보여 주지 않는다 */
+html[data-nas=web]:not(.in) body>:not(dialog){visibility:hidden}html[data-nas=web]:not(.in) .nasClose{display:none}
 dialog{border:0;border-radius:14px;background:#2c2c2e;color:var(--ink);width:min(400px,calc(100vw - 32px));padding:20px;max-height:90dvh}
 dialog::backdrop{background:#000a}
 dialog label{display:block;margin-top:10px;color:var(--dim)}

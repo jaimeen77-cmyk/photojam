@@ -3,7 +3,7 @@
 //   const faces=PhotojamFaces({ box:목록 자리, look:사진→그림, ready:()=>지금 찾아도 되는지, changed:()=>목록 다시 거르기, near:()=>먼저 찾을 사진들 })
 //   faces.feed(사진들, 앞부분): 다 읽은 작업 폴더의 사진. faces.test(사진): 고른 사람이 나온 사진인지. faces.clear(): 고른 사람 풀기
 self.PhotojamFaces=({box,look,ready,changed,near=()=>[]})=>{
-const NAME='photojam-faces', SIDE=1280, SMALL=36; // SMALL: 이보다 작은 얼굴(픽셀)은 구별하기 어려워 뺀다
+const NAME='photojam-faces'+(self.photojamNS||''), SIDE=1280, SMALL=36; // SMALL: 이보다 작은 얼굴(픽셀)은 구별하기 어려워 뺀다
 const SAME=.4, MERGE=.36; // 얼굴 사이의 평균 비슷함이 이보다 크면 같은 사람으로 본다. 얼굴 사진 760장(LFW)에서 다른 사람이 섞이는 일이 드문 값으로 골랐다
 const recs=new Map(), people=new Map(), picked=new Set(), roots=new Map(); // recs: 사진 이름 → {k,s,t,f:[{e:숫자, p:사람, q:대표 그림으로 좋은 정도}]}
 let db=null, on=false, stopped=false, next=1, running=false, note='', bad=0, all=false, todo=[], total=0, loaded=null, era=0;

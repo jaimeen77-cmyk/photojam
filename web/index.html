@@ -290,16 +290,17 @@
 <dialog id="nasBox" aria-labelledby="nasTitle">
   <form id="nasLogin">
     <h2>시놀로지 연결</h2>
-    <label for="nasAddr">주소</label>
+    <div id="nasAddrRow"><label for="nasAddr">주소</label>
     <input id="nasAddr" placeholder="192.168.0.10 또는 이름.synology.me" autocomplete="off" spellcheck="false" required>
-    <p class="hint">포트를 적지 않으면 5001로 연결해요.</p>
+    <p class="hint">포트를 적지 않으면 5001로 연결해요.</p></div>
+    <p id="nasHere" class="hint" hidden></p>
     <p id="nasPlain" class="hint warn" hidden>http 연결은 비밀번호가 암호화되지 않아요. 집 안 네트워크에서만 쓰세요.</p>
     <label for="nasId">계정</label>
     <input id="nasId" autocomplete="off" spellcheck="false" required>
     <label for="nasPw">비밀번호</label>
     <input id="nasPw" type="password" autocomplete="off" required>
     <div id="nasOtpRow" hidden><label for="nasOtp">2단계 인증 코드</label><input id="nasOtp" inputmode="numeric" autocomplete="off"></div>
-    <label id="nasKeepRow" class="check"><input id="nasKeep" type="checkbox">이 기기에 로그인 정보 저장 (암호화해서 보관해요)</label>
+    <label id="nasKeepRow" class="check"><input id="nasKeep" type="checkbox"><span id="nasKeepText">이 기기에 로그인 정보 저장 (암호화해서 보관해요)</span></label>
     <div id="nasCert" hidden><p id="nasCertText"></p><p class="hint">인증서 지문</p><p id="nasFp"></p></div>
     <p id="nasLoginMsg" role="alert"></p>
     <div class="row"><button type="button" class="nasClose">닫기</button><button id="nasGo" class="main">연결</button></div>
@@ -341,6 +342,7 @@
     <div class="row"><button id="askNo" type="button">취소</button><button id="askGo"></button></div>
   </form>
 </dialog>
+<script src="nas-web.js"></script>
 <script src="engine.js"></script>
 <script src="auto.js"></script>
 <script src="upright.js"></script>
@@ -358,6 +360,7 @@
 <script src="synology-core.js"></script>
 <script src="nas-android.js"></script>
 <script src="folders-android.js"></script>
+<script src="folders-web.js"></script>
 <script src="nas.js"></script>
 <script src="map-link.js"></script>
 <script src="photo-info.js"></script>
