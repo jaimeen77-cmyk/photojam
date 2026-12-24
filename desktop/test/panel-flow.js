@@ -39,6 +39,17 @@ async function engine(page) {
   assert.ok(r.ai[1] > r.ai[0] * 1.15 && r.ai[2] === 0, 'AI 선명 ' + r.ai); assert.ok(r.big[0] === 320 && r.big[1] === 240 && r.big[2] < 4, '슈퍼 해상도 ' + r.big); assert.equal(r.gl, 0, 'WebGL 오류가 없다');
 }
 
+// 곡선의 점을 두 번 누르기. 더한 점은 지워지고 양 끝은 처음 자리로 가며, 다른 점은 그대로 둔다
+async function curveTwice(page, tool) {
+  const dots = () => page.$$eval('#curve circle', l => l.map(c => [+c.getAttribute('cx'), +c.getAttribute('cy')])); await fold.only(page, 'curve'); await page.locator('#curve').scrollIntoViewIfNeeded(); await page.waitForTimeout(300);
+  const o = await page.locator('#curve').boundingBox(), at = ([x, y]) => [o.x + x, o.y + y], [p0, p1] = await dots(), near = (a, b, why) => assert.ok(a.length === b.length && a.every((p, i) => Math.hypot(p[0] - b[i][0], p[1] - b[i][1]) < 1), why + ' ' + JSON.stringify([a, b]));
+  const mid = [p0[0] + (p1[0] - p0[0]) * .5, p0[1] + (p1[1] - p0[1]) * .7]; await tool.drag(at(p0), [0, -50]); await tool.drag(at(p1), [0, 45]); await tool.drag(at(mid), [0, -20]);
+  const moved = await dots(); assert.equal(moved.length, 3); assert.ok(p0[1] - moved[0][1] > 40 && moved[2][1] - p1[1] > 35, '양 끝을 옮긴다 ' + JSON.stringify(moved));
+  await page.waitForTimeout(600); await tool.twice(at(moved[0])); near(await dots(), [p0, moved[1], moved[2]], '왼쪽 끝만 돌아간다');
+  await page.click('#undo'); near(await dots(), moved, '실행 취소'); await page.waitForTimeout(600); await tool.twice(at(moved[2])); near(await dots(), [moved[0], moved[1], p1], '오른쪽 끝만 돌아간다');
+  await page.waitForTimeout(600); await tool.twice(at(moved[1])); near(await dots(), [moved[0], p1], '더한 점은 지워진다'); await page.waitForTimeout(600); await tool.twice(at(moved[0])); near(await dots(), [p0, p1], '곧은 선'); assert.equal(await page.locator('.acc.changed[data-s=curve]').count(), 0, '처음과 같다');
+}
+
 async function pc(page) {
   await page.click('#tabs [data-t=edit]'); assert.deepEqual(await page.$$eval('[data-p=edit] .acc', l => l.map(s => s.dataset.s)), SECS); assert.equal(await page.locator('.acc .body:visible').count(), 0, '처음에는 모두 닫혀 있다'); await shot(page, '60-닫힌 항목');
   // 누르는 곳은 왼쪽에 폴더창이 있어 사진이 작아져도 사진 안에 든다
@@ -50,6 +61,7 @@ async function pc(page) {
   await page.click('#wbPick'); assert.ok(await page.isVisible('#aim')); await page.mouse.click(...on(.5, .28)); assert.equal(await page.isVisible('#aim'), false, '한 번 고르면 끝난다'); assert.equal(await page.inputValue('#wb'), 'custom'); await page.click('[data-reset=basic]'); assert.equal(await value(page, 'temp'), '0');
   // 곡선과 색상 혼합: 사진에서 끌기
   await fold.only(page, 'curve'); const pts = await page.locator('#curve circle').count(); await page.click('#curveAim'); await drag(on(.5, .4), 0, -50); assert.equal(await page.locator('#curve circle').count(), pts + 1, '누른 밝기에 점이 생긴다'); await page.click('#curveAim'); await page.click('[data-reset=curve]'); assert.equal(await page.locator('#curve circle').count(), pts);
+  await curveTwice(page, { drag: (p, d) => drag(p, ...d), twice: p => page.mouse.dblclick(...p, { delay: 30 }) });
   // 윈도우는 배경이 투명한 목록을 밝게 펼친다. 펼친 목록의 글자와 배경은 늘 직접 정한 색이어야 한다
   assert.deepEqual(await page.$$eval('select option', l => [...new Set(l.map(o => { const c = getComputedStyle(o); return c.color + ' / ' + c.backgroundColor; }))]), ['rgb(240, 240, 240) / rgb(31, 31, 32)'], '펼친 목록의 글자색');
   await fold.only(page, 'mix'); await page.selectOption('#mixBy', 'lu'); assert.ok(await page.isVisible('#lu0') && await page.isVisible('#lu7') && !await page.isVisible('#hue0')); await page.click('#mixAim'); await drag(on(.2, .68), 0, -60); assert.ok((await page.$$eval('[id^=lu][type=range]', l => l.some(i => +i.value > 0))), '누른 색의 광도가 오른다'); await page.click('#mixAim'); await page.selectOption('#mixBy', 'c');
@@ -70,6 +82,10 @@ async function phone(page) {
   for (const s of SECS) { await page.tap(`[data-s=${s}] .fold`); await page.waitForTimeout(150); const [a, b, w] = await page.evaluate(s => [document.querySelector(`[data-s=${s}]`).getBoundingClientRect().top, document.getElementById('panel').getBoundingClientRect().top, document.documentElement.scrollWidth], s); if (s !== 'calib') assert.ok(Math.abs(a - b) < 6, `${s}: 편 항목이 위로 온다 ${a} ${b}`); assert.ok(w <= 360, s + ' 옆으로 넘치지 않는다'); await shot(page, '65-휴대폰 ' + s); await page.tap(`[data-s=${s}] .fold`); }
   await fold.only(page, 'detail'); for (const k of ['srad', 'sdet', 'smask']) assert.ok(await page.isVisible('#' + k), k);
   const m = await page.evaluate(() => { const r = document.querySelector('.s:has(#shp)'), a = r.querySelector('.more').getBoundingClientRect(), b = r.querySelector('label').getBoundingClientRect(); return [a.width, a.height, Math.abs(a.y + a.height / 2 - b.y - b.height / 2)]; }); assert.ok(m[0] >= 40 && m[1] >= 38 && m[2] < 4, '세모 단추 ' + m);
+  // 누른 시각을 정해서 보내, 느린 기계에서도 간격이 같다. 손가락은 누를 때마다 조금씩 흔들린다
+  { const cdp = await page.context().newCDPSession(page), send = (type, p, timestamp) => cdp.send('Input.dispatchTouchEvent', { type, timestamp, touchPoints: p ? [{ x: p[0], y: p[1] }] : [] });
+    await curveTwice(page, { drag: async (p, [dx, dy]) => { await send('touchStart', p); for (let i = 1; i <= 5; i++) await send('touchMove', [p[0] + dx * i / 5, p[1] + dy * i / 5]); await send('touchEnd'); },
+      twice: async ([x, y]) => { const t = Date.now() / 1000 - .5; for (const s of [0, .38]) { await send('touchStart', [x, y], t + s); await send('touchMove', [x + 3, y + 4], t + s + .03); await send('touchEnd', null, t + s + .06); } } }); await cdp.detach(); }
   await fold.only(page, 'mix'); await page.tap('#ptPick'); const b = await page.locator('#stage').boundingBox(); await page.touchscreen.tap(b.x + b.width * .3, b.y + b.height * .6); assert.equal(await page.locator('#ptList button').count(), 1); await page.tap('#undo'); assert.equal(await page.locator('#ptList button').count(), 0); await fold.only(page, 'basic');
 }
 module.exports = { engine, pc, phone };
