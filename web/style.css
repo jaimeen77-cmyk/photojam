@@ -36,7 +36,8 @@ main{flex:1;min-height:0;display:flex;position:relative}
 /* 손가락으로 쓰거나 좁은 화면: 자르기 완료와 지우기가 옆 칸의 스크롤 아래로 숨지 않게 사진 위에 둔다 */
 @media(max-width:699px),(pointer:coarse){.crop #tools button:not(#cropOk),#panel #cropDone{display:none}.crop #tools #cropOk{display:block;background:var(--jam);padding:0 28px}
   #panel #eraseGo{display:none}body[data-tab=erase] #tools #eraseOk{display:block;background:var(--jam);padding:0 28px}body[data-tab=erase] #tools #eraseOk:disabled{background:#111c;opacity:1;color:#fff8}}
-#cropBox{position:absolute;border:1px solid #fff;box-shadow:0 0 0 9999px #000a;cursor:move;touch-action:none;background:linear-gradient(#fff6,#fff6) 33.33% 0/1px 100% no-repeat,linear-gradient(#fff6,#fff6) 66.66% 0/1px 100% no-repeat,linear-gradient(#fff6,#fff6) 0 33.33%/100% 1px no-repeat,linear-gradient(#fff6,#fff6) 0 66.66%/100% 1px no-repeat}
+#cropBox{position:absolute;border:1px solid #fff;box-shadow:0 0 0 9999px #000a;cursor:move;touch-action:none}
+#cropBox svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;fill:none}#cropBox path{stroke:#0006;stroke-width:3}#cropBox path+path{stroke:#fffb;stroke-width:1}
 #cropBox i{position:absolute;width:44px;height:44px;touch-action:none}
 #cropBox i::after{content:"";position:absolute;width:20px;height:20px;border:4px solid #fff;inset:18px auto auto 18px;border-right:0;border-bottom:0}
 i[data-h=nw]{left:-22px;top:-22px;cursor:nwse-resize}
@@ -81,7 +82,7 @@ h3{margin:10px 0 6px;font-size:14px;font-weight:500;color:var(--dim)}h2 .auto{ma
 #partNames input{width:100%;height:44px;border:1px solid #555;border-radius:8px;background:#1f1f20;padding:0 10px;font-size:16px}#partWhat h3{display:flex;align-items:center;justify-content:space-between}#partWhat h3 button{min-height:36px;font-size:13px}#syncWhat h3{display:flex;align-items:center;justify-content:space-between}#syncWhat h3 button{min-height:36px;font-size:13px}#syncNote:empty,#syncMsg:empty{display:none}#syncMsg{margin:8px 0 0;color:#ff9d9d}#syncFrom{width:100%}#syncList input:disabled{opacity:.3}#partList .check,#syncList .check{margin:0;min-height:38px}#partMsg{margin:8px 0 0;color:#ff9d9d}#partMsg:empty{display:none}
 #curve{display:block;width:100%;height:230px;margin-top:8px;background:#111;border-radius:6px;touch-action:none;cursor:crosshair}#curve path{fill:none;stroke-width:2}#curve .g{stroke:#3a3a3c;stroke-width:1}#curve circle{stroke:#111;stroke-width:1.5;cursor:grab}
 #ratios,#upright{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px}
-#ratios button,#upright button{padding:0}#ratios .on,#upright .on{background:#f0f0f0;color:#111}
+#ratios button,#upright button{padding:0}#compose{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:8px}#compose button{padding:0}#composeTurn[hidden],#composeTurn [hidden]{display:none}#ratios .on,#upright .on{background:#f0f0f0;color:#111}
 .row{display:flex;gap:8px;margin-top:8px}.row button{flex:1;padding:0 6px}
 #cropDone{width:100%;margin-top:12px}#resetAll{width:100%;margin-top:16px}#licBtn{display:block;margin:14px auto 0;background:none;color:var(--dim);font-size:13px}#licBox{width:min(680px,calc(100vw - 32px))}#licText{height:60dvh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;line-height:1.5;color:var(--dim)}
 #paint{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.erasing #view{cursor:none}
