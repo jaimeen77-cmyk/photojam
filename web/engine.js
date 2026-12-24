@@ -487,25 +487,35 @@ const SKIN_KEYS=['sm','tx','po','bl','fr','ev','sh','br','gl','dk']; // uSkA, uS
 const SKIN_MAX={bl:.2,fr:.3,br:.3,dk:.5}; // 막대를 끝까지 밀었을 때의 세기. 여기 없는 항목은 1이다
 // 몸의 점(격자의 칸 단위 [x, y, 보이는 정도])과 값으로 옮길 자리들을 만든다. 점 번호: 귀 7·8, 어깨 11·12, 팔꿈치 13·14, 손목 15·16, 엉덩이 23·24, 무릎 25·26, 발목 27·28
 const bump=r=>r<1?(1-r)**2:0, ease=x=>{ x=Math.max(0,Math.min(1,x)); return x*x*(3-2*x); };
-function bodySpots(p,B){
-  const see=(...l)=>l.every(i=>p[i][2]>.4), mid=(a,b)=>[(p[a][0]+p[b][0])/2,(p[a][1]+p[b][1])/2], out=[]; if(!see(11,12)) return out;
-  const sh=mid(11,12), hips=see(23,24), hp=mid(23,24), S=Math.hypot(p[11][0]-p[12][0],p[11][1]-p[12][1]), ear=mid(7,8), T=hips?Math.hypot(hp[0]-sh[0],hp[1]-sh[1]):0, W=Math.max(S,T*.62,2);
-  // 축 a→b의 둘레를 가늘게(k<0) 하거나 굵게 한다. half: 그 부위 너비의 절반, t0~t1: 축에서 닿는 곳(끝은 fade만큼 서서히)
-  const tube=(a,b,half,k,t0=0,t1=1,fade=.25)=>{ const L=Math.hypot(b[0]-a[0],b[1]-a[1]); if(!k||L<2) return; const ux=(b[0]-a[0])/L, uy=(b[1]-a[1])/L, r=half*2.3, m=(t0+t1)/2, cx=a[0]+ux*L*m, cy=a[1]+uy*L*m, R=Math.hypot(((t1-t0)/2+fade)*L,r);
-    out.push([cx,cy,R,(X,Y)=>{ const t=(X*ux+Y*uy)/L+m, e=-X*uy+Y*ux, f=bump((e/r)**2)*ease((t-t0+fade)/fade)*ease((t1+fade-t)/fade), q=-k*e*f; return [-uy*q,ux*q]; }]); };
-  const push=(c,r,x,y)=>{ if(x||y) out.push([c[0],c[1],r,(X,Y)=>{ const f=bump((X*X+Y*Y)/(r*r)); return [-x*f,-y*f]; }]); }, swell=(c,r,k)=>{ if(k) out.push([c[0],c[1],r,(X,Y)=>{ const f=-k*bump((X*X+Y*Y)/(r*r)); return [X*f,Y*f]; }]); };
+// 머리를 두르는 타원. 1 안쪽은 머리카락과 귀까지 든 머리, 턱끝이 1이다. face: 얼굴의 점(칸 단위로 읽는 함수), 없으면 귀와 어깨로 어림한다
+function headOf(at,p){ let top,chin,rx,ry,c,u;
+  if(at){ top=at(10); chin=at(152); const L=Math.hypot(top[0]-chin[0],top[1]-chin[1])||1, a=at(234), b=at(454), F=Math.max(Math.hypot(a[0]-b[0],a[1]-b[1]),L*.72); u=[(top[0]-chin[0])/L,(top[1]-chin[1])/L]; ry=L*.7; rx=F*.7; c=[chin[0]+u[0]*ry,chin[1]+u[1]*ry]; c.F=F; }
+  else { const e=[(p[7][0]+p[8][0])/2,(p[7][1]+p[8][1])/2], s=[(p[11][0]+p[12][0])/2,(p[11][1]+p[12][1])/2], L=Math.hypot(e[0]-s[0],e[1]-s[1])||1, S=Math.max(Math.hypot(p[11][0]-p[12][0],p[11][1]-p[12][1]),L); u=[(e[0]-s[0])/L,(e[1]-s[1])/L]; rx=S*.28; ry=Math.min(S*.36,L*.8); c=[e[0]+u[0]*ry*.15,e[1]+u[1]*ry*.15]; c.F=rx/.7; chin=[c[0]-u[0]*ry,c[1]-u[1]*ry]; }
+  return {c,u,rx,ry,chin,F:c.F,far:Math.max(rx,ry)*1.45,r:(x,y)=>{ const X=x-c[0], Y=y-c[1]; return Math.hypot((-X*u[1]+Y*u[0])/rx,(X*u[0]+Y*u[1])/ry); }}; }
+const guard=(heads,x,y)=>{ let g=1; for(const h of heads) if(g>0&&Math.abs(x-h.c[0])<h.far&&Math.abs(y-h.c[1])<h.far) g=Math.min(g,ease((h.r(x,y)-1)/.45)); return g; }; // 머리 안은 0, 목으로 내려가며 1
+// heads: 사진 속 모든 머리, mine: 이 몸의 머리. 몸을 바꿀 때 머리는 그대로 두고, 목 길이와 머리 크기만 이 머리를 움직인다
+function bodySpots(p,B,w,h,heads,mine){
+  // 사진 밖에 있다고 어림한 점은 믿지 않는다. 얼굴이 크게 나온 사진에서는 그 점이 몸을 엉뚱한 쪽으로 끈다
+  const see=(...l)=>l.every(i=>p[i][2]>.4&&p[i][0]>-.12*w&&p[i][0]<1.12*w&&p[i][1]>-.12*h&&p[i][1]<1.12*h), mid=(a,b)=>[(p[a][0]+p[b][0])/2,(p[a][1]+p[b][1])/2], out=[]; if(!see(11,12)) return out;
+  const sh=mid(11,12), hips=see(23,24), S=Math.hypot(p[11][0]-p[12][0],p[11][1]-p[12][1]), hip=mid(23,24), T=hips?Math.hypot(hip[0]-sh[0],hip[1]-sh[1]):0, W=Math.max(S,T*.62,mine.F*1.6,2);
+  // 몸의 위쪽 방향. 엉덩이가 보이지 않으면 어깨선에 수직으로 잡는다. 고개만 기울인 사진에서 몸까지 기울었다고 보지 않게 한다
+  let up; if(hips) up=[(sh[0]-hip[0])/(T||1),(sh[1]-hip[1])/(T||1)]; else { const a=[mine.c[0]-sh[0],mine.c[1]-sh[1]], l=Math.hypot(...a)||1, n=[-(p[11][1]-p[12][1])/(S||1),(p[11][0]-p[12][0])/(S||1)], g=Math.sign(n[0]*a[0]+n[1]*a[1])||1, k=ease((S/mine.F-.6)/.8), x=n[0]*g*k+a[0]/l*(1-k), y=n[1]*g*k+a[1]/l*(1-k), m=Math.hypot(x,y)||1; up=[x/m,y/m]; }
+  const hp=hips?hip:[sh[0]-up[0]*W*1.5,sh[1]-up[1]*W*1.5];
+  const put=(cx,cy,R,f)=>out.push([cx,cy,R,(X,Y)=>{ const g=guard(heads,cx+X,cy+Y); if(!g) return [0,0]; const [a,b]=f(X,Y); return [a*g,b*g]; }]);
+  // 축 a→b의 둘레를 가늘게(k<0) 하거나 굵게 한다. half: 그 부위 너비의 절반, t0~t1: 축에서 닿는 곳(끝은 fade만큼 서서히), core: 축에서 이만큼은 그대로
+  const tube=(a,b,half,k,t0=0,t1=1,fade=.25,core=0)=>{ const L=Math.hypot(b[0]-a[0],b[1]-a[1]); if(!k||L<2) return; const ux=(b[0]-a[0])/L, uy=(b[1]-a[1])/L, r=half*2.3, m=(t0+t1)/2, cx=a[0]+ux*L*m, cy=a[1]+uy*L*m, R=Math.hypot(((t1-t0)/2+fade)*L,r);
+    put(cx,cy,R,(X,Y)=>{ const t=(X*ux+Y*uy)/L+m, e=-X*uy+Y*ux, f=bump((e/r)**2)*ease((t-t0+fade)/fade)*ease((t1+fade-t)/fade)*(core?ease((Math.abs(e)/core-.4)/1.2):1), q=-k*e*f; return [-uy*q,ux*q]; }); };
+  const push=(c,r,x,y)=>{ if(x||y) put(c[0],c[1],r,(X,Y)=>{ const f=bump((X*X+Y*Y)/(r*r)); return [-x*f,-y*f]; }); }, swell=(c,r,k)=>{ if(k) put(c[0],c[1],r,(X,Y)=>{ const f=-k*bump((X*X+Y*Y)/(r*r)); return [X*f,Y*f]; }); };
   const arm=.28*(B.ar+B.wd*.4), leg=.24*(B.lg+B.wd*.5);
   for(const [s,e,h] of [[11,13,15],[12,14,16]]){ if(see(s,e)) tube(p[s],p[e],W*.15,arm,.35,.9,.2); if(see(e,h)) tube(p[e],p[h],W*.12,arm,.1,.65,.2); }
   for(const [s,e,f] of [[23,25,27],[24,26,28]]){ if(see(s,e)) tube(p[s],p[e],W*.22,leg,.35,.9,.2); if(see(e,f)) tube(p[e],p[f],W*.19,leg,.1,.6,.3); }
-  // 몸의 위쪽 방향. 엉덩이가 보이지 않으면 귀 쪽으로 잡는다
-  const from=hips?hp:sh, to=hips?sh:ear, l=Math.hypot(to[0]-from[0],to[1]-from[1])||1, up=[(to[0]-from[0])/l,(to[1]-from[1])/l];
-  if(hips){ tube(sh,hp,W*.55,.22*B.wd,.1,1.1,.3); tube(sh,hp,W*.5,.24*B.ws,.66,.72,.3); tube(sh,hp,W*.56,.2*B.hp,1.02,1.1,.26); }
-  const low=[sh[0]-up[0]*W,sh[1]-up[1]*W]; tube(sh,low,W*.62,.24*B.sw,-.05,.12,.28);
+  tube(sh,hp,W*.55,.22*B.wd,.12,1.1,.24); if(hips){ tube(sh,hp,W*.5,.24*B.ws,.66,.72,.3); tube(sh,hp,W*.56,.2*B.hp,1.02,1.1,.26); }
+  const low=[sh[0]-up[0]*W,sh[1]-up[1]*W]; tube(sh,low,W*.62,.24*B.sw,-.02,.14,.26,W*.2);
   if(B.tr) for(const s of [11,12]){ const c=[p[s][0]*.5+sh[0]*.5+up[0]*W*.13,p[s][1]*.5+sh[1]*.5+up[1]*W*.13]; push(c,W*.3,-up[0]*W*.06*B.tr,-up[1]*W*.06*B.tr); }
   if(B.ch||B.cu) for(const s of [-1,1]){ const c=[sh[0]-up[0]*W*.52-up[1]*W*.23*s,sh[1]-up[1]*W*.52+up[0]*W*.23*s]; swell(c,W*.36,.2*B.ch); push(c,W*.4,up[0]*W*.07*B.cu,up[1]*W*.07*B.cu); }
-  if((B.nk||B.hd)&&see(7,8)){ const N=Math.hypot(ear[0]-sh[0],ear[1]-sh[1])||1, n=[(ear[0]-sh[0])/N,(ear[1]-sh[1])/N], H=W*.3, chin=[sh[0]+n[0]*N*.62,sh[1]+n[1]*N*.62], g=B.nk*W*.13, end=N+H*1.6, r=H*2.6;
-    if(g) out.push([sh[0]+n[0]*end/2,sh[1]+n[1]*end/2,Math.hypot(end/2+H*2,r),(X,Y)=>{ const s=X*n[0]+Y*n[1]+end/2, e=-X*n[1]+Y*n[0], f=bump((e/r)**2)*ease((s-N*.08)/(N*.6))*ease((end+H*2-s)/(H*2)); return [-n[0]*g*f,-n[1]*g*f]; }]);
-    swell([chin[0]+n[0]*H*.5,chin[1]+n[1]*H*.5],H*3.4,.22*B.hd); }
+  if(B.nk||B.hd){ const {c,u,rx,ry,chin}=mine, rest=heads.filter(h=>h!==mine), far=Math.max(.45,Math.min(1.1,mine.r(...sh)-1)), g=B.nk*Math.min(W*.13,far*ry*.42), k=.22*B.hd, R=Math.max(rx,ry);
+    const free=(reach,f)=>out.push([c[0],c[1],R*(1+reach),(X,Y)=>{ const x=c[0]+X, y=c[1]+Y, q=(1-ease((mine.r(x,y)-1)/reach))*guard(rest,x,y); return q?f(x,y,q):[0,0]; }]); // 머리 안은 모양 그대로 옮기거나 키운다
+    if(g) free(far,(x,y,q)=>[-u[0]*g*q,-u[1]*g*q]); if(k) free(1.4,(x,y,q)=>[(chin[0]-x)*k*q,(chin[1]-y)*k*q]); }
   return out; }
 // 다리 길이: 엉덩이와 발목 사이를 늘이고, 그 위는 통째로 위로 올린다. 배경의 곧은 선이 휘지 않게 사진의 가로세로 방향으로만 하므로, 누워 있거나 앉은 사람에게는 하지 않는다
 function legStretch(p,k,w,h){ if(!(k>0)||[23,24,25,26].some(i=>p[i][2]<.4)) return null; const m=(a,b,c)=>(p[a][c]+p[b][c])/2, foot=p[27][2]>.4&&p[28][2]>.4?[27,28]:[25,26], dx=m(...foot,0)-m(23,24,0), dy=m(...foot,1)-m(23,24,1), c=Math.abs(dy)>Math.abs(dx)?1:0, main=c?dy:dx, side=c?dx:dy; if(Math.abs(side)>Math.abs(main)*.5) return null;
@@ -524,7 +534,8 @@ class SkinEngine {
     this.size=this.E.newTex(14,false); this.bent=null; this.bend(null); }
   // 눈과 몸의 모양: 보이는 자리마다 원본의 어디를 읽을지. 값이 바뀔 때만 다시 만든다
   bend(P){ const {size,sw,sh,faces,eyes,poses}=this.wide, E=this.E, v=P?.person?.v||{}, E6=EYE_SHAPE.flatMap(k=>[(v[k+'R']||0)/100,(v[k+'L']||0)/100]), B=Object.fromEntries(BODY_SHAPE.map(k=>[k,(v[k]||0)/100])), body=poses.length>0&&BODY_SHAPE.some(k=>B[k]), key=E6.join()+'|'+Object.values(B).join(); if(key===this.bent) return; this.bent=key; this.bends=faces.length>0&&E6.some(Boolean)||body;
-    const gl=E.gl, k=this.bends?Math.min(1,768/Math.max(E.w,E.h)):0, w=k?Math.max(2,Math.round(E.w*k)):sw, h=k?Math.max(2,Math.round(E.h*k)):sh, d=new Float32Array(w*h*4);
+    // 몸의 모양은 완만하므로 눈을 바꾸지 않을 때는 성근 격자로 계산해 막대가 바로 따라오게 한다
+    const gl=E.gl, k=this.bends?Math.min(1,(E6.some(Boolean)?768:384)/Math.max(E.w,E.h)):0, w=k?Math.max(2,Math.round(E.w*k)):sw, h=k?Math.max(2,Math.round(E.h*k)):sh, d=new Float32Array(w*h*4);
     for(let y=0,i=0;y<h;y++) for(let x=0;x<w;x++,i+=4){ if(!k){ d[i+2]=size[y*w+x]; continue; } const X=Math.max(0,Math.min(sw-1.001,(x+.5)/w*sw-.5)), Y=Math.max(0,Math.min(sh-1.001,(y+.5)/h*sh-.5)), a=X|0, b=Y|0, f=X-a, g=Y-b, z=b*sw+a; d[i+2]=(size[z]*(1-f)+size[z+1]*f)*(1-g)+(size[z+sw]*(1-f)+size[z+sw+1]*f)*g; }
     this.grid=k?{w,h,d}:null;
     // spots: [가운데 x, y, 닿는 반지름, (dx, dy)→옮길 거리]. 모두 격자의 칸 단위이고, 끝으로 갈수록 0이 된다
@@ -535,11 +546,20 @@ class SkinEngine {
       spots.push([cx,cy,R*2.2,(X,Y)=>{ const a=(X*ux+Y*uy)/R, b=(X*vx+Y*vy)/R, r=(a*a+b*b*1.7)/4, q=((a-1)**2+b*b*1.4)/1.4; let da=0, db=0;
         if(r<1){ const f=(1-r)**2; da-=f*a*(size6*.2+ex*.2)+f*eg*.16; db-=f*b*(size6*.2+ey*.28); } if(q<1){ const f=(1-q)**2; da-=f*el*.22; db+=f*ea*.24; }
         return [(da*ux+db*vx)*R,(da*uy+db*vy)*R]; }]); });
-    if(body) poses.forEach((p,i)=>{ const l=bodySpots(p.map(([x,y,v])=>[x*w,y*h,v]),B); spots.push(...l); if(!i) long=legStretch(p.map(([x,y,v])=>[x*w,y*h,v]),B.ll,w,h); });
+    if(body) this.people(w,h).forEach(({p,heads,mine},i)=>{ spots.push(...bodySpots(p,B,w,h,heads,mine)); if(!i) long=legStretch(p,B.ll,w,h); });
     const add=(x,y,i,[cx,cy,R,f],px,py)=>{ const X=px-cx, Y=py-cy; if(X*X+Y*Y>=R*R) return; const [a,b]=f(X,Y); d[i]+=a/w; d[i+1]+=b/h; };
     if(long) for(let y=0,i=0;y<h;y++) for(let x=0;x<w;x++,i+=4){ const [a,b]=long(x+.5,y+.5); d[i]=(a-x-.5)/w; d[i+1]=(b-y-.5)/h; for(const s of spots) add(x,y,i,s,a,b); }
     else for(const s of spots){ const [cx,cy,R]=s; for(let y=Math.max(0,Math.floor(cy-R));y<=Math.min(h-1,cy+R);y++) for(let x=Math.max(0,Math.floor(cx-R));x<=Math.min(w-1,cx+R);x++) add(x,y,(y*w+x)*4,s,x+.5,y+.5); }
+    // 사진 밖을 읽지 않게, 가장자리에 가까울수록 덜 옮긴다. 몸이 사진 끝에 닿아 있으면 끝에 붙은 채로 바뀐다
+    if(k) for(let y=0,i=0;y<h;y++) for(let x=0;x<w;x++,i+=4) for(const [c,q] of [[0,(x+.5)/w],[1,(y+.5)/h]]){ const v=d[i+c], a=v<0?q:1-q, u=a/(3*Math.abs(v)||1); if(v&&u<1) d[i+c]=v*u*(2-u); }
+    // 여러 막대를 끝까지 밀면 옮길 자리가 서로 엇갈려 그림이 접힌다. 접히지 않을 만큼 전체를 줄인다
+    if(body) for(let n=0;n<12;n++){ let least=1; for(let y=0;y<h-1;y++) for(let x=0,i=y*w*4;x<w-1;x++,i+=4){ const j=(1+(d[i+4]-d[i])*w)*(1+(d[i+w*4+1]-d[i+1])*h)-(d[i+w*4]-d[i])*w*(d[i+5]-d[i+1])*h; if(j<least) least=j; } if(least>.2) break; for(let i=0;i<d.length;i+=4){ d[i]*=.9; d[i+1]*=.9; } }
     gl.activeTexture(gl.TEXTURE14); gl.bindTexture(gl.TEXTURE_2D,this.size); gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,w,h,0,gl.RGBA,gl.FLOAT,d); }
+  // 몸마다 점과 머리(w×h의 칸 단위). 얼굴을 찾은 몸은 그 얼굴로, 못 찾은 몸은 귀로 머리를 잡는다
+  people(w,h){ const {faces,poses}=this.wide, F=faces.map(f=>headOf(i=>[f[i*2]*w,f[i*2+1]*h])), l=poses.map(q=>{ const p=q.map(([x,y,v])=>[x*w,y*h,v]), near=F.filter(o=>o.r(p[0][0],p[0][1])<1.2).sort((a,b)=>a.r(p[0][0],p[0][1])-b.r(p[0][0],p[0][1]))[0]; return {p,mine:near||headOf(null,p)}; }), heads=[...new Set([...F,...l.map(o=>o.mine)])]; return l.map(o=>({...o,heads})); }
+  // 이 사진에서 쓸 수 있는 몸 항목. 그 부위가 사진에 나오지 않으면 막대를 밀어도 바뀌는 곳이 없다
+  can(k){ const {w,h}=this.E, B=Object.fromEntries(BODY_SHAPE.map(q=>[q,q===k?1:0])); if(!this.wide?.poses.length) return false;
+    return this.people(w,h).some(({p,heads,mine},i)=>k==='ll'?!i&&!!legStretch(p,1,w,h):bodySpots(p,B,w,h,heads,mine).some(([cx,cy,R,f])=>{ for(let y=.5;y<40;y++) for(let x=.5;x<40;x++){ const X=x*w/40-cx, Y=y*h/40-cy; if(X*X+Y*Y<R*R&&Math.hypot(...f(X,Y))>mine.F*.02) return true; } return false; })); }
   // 보이는 자리(원본 0~1)에서 실제로 읽는 자리까지의 거리
   shift(P,u,v){ if(!this.at||!this.tex||!P.person) return [0,0]; this.bend(P); const g=this.grid; if(!g||!(u>=0&&v>=0&&u<=1&&v<=1)) return [0,0]; const X=Math.max(0,Math.min(g.w-1.001,u*g.w-.5)), Y=Math.max(0,Math.min(g.h-1.001,v*g.h-.5)), a=X|0, b=Y|0, f=X-a, t=Y-b, at=(x,y,c)=>g.d[(y*g.w+x)*4+c];
     return [0,1].map(c=>(at(a,b,c)*(1-f)+at(a+1,b,c)*f)*(1-t)+(at(a,b+1,c)*(1-f)+at(a+1,b+1,c)*f)*t); }
