@@ -9,6 +9,7 @@ test('고른 폴더 밖은 읽지 않는다', () => {
 test('추가한 작업 폴더 가운데 하나 안이면 읽는다', () => { assert.equal(any(['/a', '/b'], '/b/c.jpg'), path.resolve('/b/c.jpg')); for (const l of [[], ['/a']]) assert.throws(() => any(l, '/b/c.jpg'), /denied/); });
 test('하위 폴더와 사진만 준다', async () => {
   fs.mkdirSync(path.join(tmp, '봄')); fs.mkdirSync(path.join(tmp, '.숨김')); fs.writeFileSync(path.join(tmp, 'a.JPG'), 'abc'); fs.writeFileSync(path.join(tmp, '메모.txt'), 'x');
+  for (const n of ['a_포토잼.mp4', 'a_포토잼 (2).mp4', '캠코더.mp4']) fs.writeFileSync(path.join(tmp, n), 'v'); assert.deepEqual((await scan(tmp)).items.map(i => i.name).filter(n => /mp4$/.test(n)).sort(), ['a_포토잼 (2).mp4', 'a_포토잼.mp4']); for (const n of fs.readdirSync(tmp)) if (/mp4$/.test(n)) fs.rmSync(path.join(tmp, n)); // 포토잼이 만든 영상만 보인다
   const r = await scan(tmp); assert.deepEqual(r.folders, [{ id: show(tmp) + '/봄', name: '봄' }]); assert.deepEqual(r.items.map(i => [i.name, i.size, i.ref]), [['a.JPG', 3, { path: show(tmp) + '/a.JPG', pc: true }]]); assert.ok(r.items[0].time > 1e9);
 });
 test('RAW에서 카메라가 넣은 그림과 방향을 꺼낸다', async () => {
