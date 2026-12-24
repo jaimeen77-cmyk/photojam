@@ -66,8 +66,9 @@ class Nas {
     return { p, route, path: a.path };
   }
   async login(otp) {
+    await this.discover();
     if (!this.auth.password) throw new NasError('signed-out'); // 웹 버전은 비밀번호 없이 로그인 번호만 이어 쓴다. 빈 비밀번호로 시도하면 접속이 차단될 수 있다
-    await this.discover(); this.sid = this.token = '';
+    this.sid = this.token = '';
     const a = this.auth, { p, route, path } = this.form('SYNO.API.Auth', 7, 'login', { account: a.account, passwd: a.password, format: 'sid',
       enable_syno_token: 'yes', enable_device_token: 'yes', device_name: a.device || 'PhotoJam', otp_code: otp || undefined, device_id: otp ? undefined : a.deviceId || undefined });
     let d;
