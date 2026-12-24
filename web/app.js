@@ -354,15 +354,14 @@ function develop(id,f,half,fine,early=false){
     raws.put(id,f,d); return d; } finally{ if(job===me) job=null; } })();
   return me.done;
 }
+const rawTool=async()=>{ wasm??=fetch('vendor/libraw.wasm').then(r=>{ if(!r.ok) throw new Error('wasm'); return r.arrayBuffer(); }); try{ return await wasm; }catch(e){ wasm=null; throw new Error('raw-tool'); } };
+const askRaw=async(w,m)=>{ try{ return await new Promise((ok,no)=>{ w.onmessage=e=>e.data.error?no(Object.assign(new Error(e.data.error),{say:e.data.say})):ok(e.data); w.onerror=e=>no(new Error(e.message||'worker')); w.postMessage(m,[m.file]); }); } finally{ w.terminate(); } };
 async function decodeRaw(f,half,fine){
-  const me=++turn;
-  wasm??=fetch('vendor/libraw.wasm').then(r=>{ if(!r.ok) throw new Error('wasm'); return r.arrayBuffer(); });
-  let bin; try{ bin=await wasm; }catch(e){ wasm=null; throw new Error('raw-tool'); }
-  const buf=await f.arrayBuffer(); if(me!==turn) throw new Error('old'); worker?.terminate(); // 그 사이 다른 사진을 열었으면 그 작업을 끊지 않는다
-  const w=worker=new Worker('raw-worker.js');
-  try{ return await new Promise((ok,no)=>{ w.onmessage=e=>e.data.error?no(new Error(e.data.error)):ok(e.data); w.onerror=e=>no(new Error(e.message||'worker')); w.postMessage({wasm:bin,file:buf,half,fine},[buf]); }); }
-  finally{ w.terminate(); }
+  const me=++turn, bin=await rawTool(), buf=await f.arrayBuffer(); if(me!==turn) throw new Error('old'); worker?.terminate(); // 그 사이 다른 사진을 열었으면 그 작업을 끊지 않는다
+  return askRaw(worker=new Worker('raw-worker.js'),{wasm:bin,file:buf,half,fine});
 }
+// 센서 값 그대로. 픽셀시프트 합치기가 쓴다. 멈추면 stop 신호로 끝낸다
+async function sensorRaw(f,stop){ const bin=await rawTool(), buf=await f.arrayBuffer(); stop.throwIfAborted(); const w=new Worker('raw-worker.js'); return Promise.race([askRaw(w,{wasm:bin,file:buf,cfa:true}),new Promise((_,no)=>stop.addEventListener('abort',()=>{ w.terminate(); no(stop.reason); }))]); }
 async function bitmap(f){ try{ return await createImageBitmap(f); }catch{ const u=URL.createObjectURL(f); try{ const i=new Image(); i.src=u; await i.decode(); const c=document.createElement('canvas'); c.width=i.naturalWidth; c.height=i.naturalHeight; c.getContext('2d').drawImage(i,0,0); return c; } finally{ URL.revokeObjectURL(u); } } }
 // 다음 사진 미리 열기: PC는 두 장, 휴대폰과 메모리가 적은 PC는 한 장. 아주 큰 사진은 파일만 읽어 둔다
 const ahead=PhotojamAhead({read:p=>readPhoto(p),isRaw:f=>isRaw(f),has:at=>raws.has(at),
@@ -393,7 +392,7 @@ async function openFile(f,keep,params,from=null,again=null,was=null){
       try{ E.setRaw16(d.px,d.w,d.h,d.lens,d.cam); if(E.gl.getError()===E.gl.OUT_OF_MEMORY) throw 0; }
       catch(e){ if(half) throw new Error('memory'); half=true; d=await develop(id,f,true,0); if(me!==seq) return; E.setRaw16(d.px,d.w,d.h,d.lens,d.cam); }
       await cams.load(d); if(me!==seq) return;
-      note=(d.camera?d.camera+' ':'')+'RAW, '+d.w+'×'+d.h+(d.halved?' (이 기기에 맞춰 가로세로 절반 크기로 열었어요)':'');
+      note=(d.camera?d.camera+' ':'')+'RAW, '+d.w+'×'+d.h+(d.halved?' (이 기기에 맞춰 가로세로 '+(d.part>2?'4분의 1':'절반')+' 크기로 열었어요)':'');
     } else { const b=await ahead.image(f)||await bitmap(f); if(me!==seq) return b.close?.(); E.setImage(b); b.close?.(); await cams.photo(f); if(me!==seq) return; if(E.shrunk) note='이 기기에서 다룰 수 있는 크기인 '+E.w+'×'+E.h+'로 줄여서 열었어요'; }
   }catch(e){ if(me!==seq) return; console.error(e);
     const heic=/\.(heic|heif)$/i.test(f.name||'');
@@ -431,7 +430,7 @@ const lib=ns?PhotojamLibrary(ns,folders,{open:openNas,sync:(l,grid)=>syncer.open
 // 고른 사진으로 GIF, 영상 만들기 (make.js). 만든 파일은 첫 사진이 있는 폴더에 넣고 목록을 새로 고친다
 const folderOf=p=>p.ref.path.slice(0,p.ref.path.lastIndexOf('/'));
 const player=PhotojamPlayer({read:p=>readPhoto(p),store:{get,put}});
-const maker=lib&&PhotojamMake({
+const maker=lib&&PhotojamMake({ read:readPhoto, head:p=>(p.ref.pc?folders:ns).part(p.ref.path,0,65536),
   shots:()=>PhotojamShots({get,read:readPhoto,thumb:(p,n)=>lib.thumb(p,n),isRaw,bitmap,zero:ZERO,same,phone,profiles:(E,d)=>cams.lend(E,d),
     async develop(f,fine){ const id=await raws.id(f)+(fine?'|fine':''); return raws.get(id)?.d||develop(id,f,phone,fine); }}),
   thumb:async p=>(await get('edit:'+p.key))?.img||lib.thumb(p), play:(b,n)=>player.show(b,n), folder:p=>{ const d=folderOf(p); return (p.ref.pc&&folders.label?folders.label(d):d).split('/').pop()||d; },
@@ -442,7 +441,7 @@ const maker=lib&&PhotojamMake({
   elsewhere:{ name:cap?'휴대폰 갤러리에 저장':pc?'저장 폴더에 저장':'내려받기',
     async save({blob,name}){ if(cap){ await saveToGallery(blob,name); return name+' 파일을 갤러리의 포토잼 앨범에 저장했어요.'; } if(pc){ const n=await pc.save(name,await blob.arrayBuffer()); return n+' 파일을 저장 폴더('+await pc.folder()+')에 저장했어요.'; }
       const a=document.createElement('a'), u=URL.createObjectURL(blob); a.href=u; a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(u),60000); return name+' 파일을 내려받았어요.'; } }});
-if(maker){ PhotojamMakeMovie(maker,{phone}); PhotoCombineKinds(maker,{phone}); }
+if(maker){ PhotojamMakeMovie(maker,{phone}); PhotoCombineKinds(maker,{phone}); if(!phone) PhotojamShift(maker,{isRaw:PhotojamInfo.raw,decode:sensorRaw}); } // 픽셀시프트는 메모리를 많이 써서 PC에서만 된다
 // 사람별로 사진 찾기: 사진 목록이 보이는 동안 얼굴을 찾고, 검색 창에 "사람" 줄을 붙인다
 const facesBox=document.createElement('div'); facesBox.id='people';
 const faces=lib&&PhotojamFaces({box:facesBox,ready:()=>body.classList.contains('gridOn'),changed:()=>lib.filterChanged(),near:()=>lib.photos(),
