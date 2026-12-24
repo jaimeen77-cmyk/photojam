@@ -147,7 +147,7 @@ $('nasDelete').onclick=async()=>{ const l=chosen(), me=turn, items=l.map(b=>b.it
   if(me!==turn||!box.open||!await question({title:'정말 '+l.length+'장을 삭제할까요?',text,go:'네, 삭제할게요',stop:true,swap:true})||me!==turn||!box.open) return;
   each(l,'지우는 중','삭제했어요',p=>nas.remove(p)); };
 // 옮길 폴더를 고르는 동안 사진 목록은 접어 두었다가 그대로 되돌린다
-const title=m=>{ mode=m; box.dataset.mode=m; $('nasTitle').textContent=m==='pick'?want.title||'저장할 시놀로지 폴더':m==='move'?moving.length+'장을 옮길 폴더':'시놀로지'; $('nasPick').textContent=m==='move'?'여기로 이동':want.go||'이 폴더에 저장'; };
+const title=m=>{ mode=m; box.dataset.mode=m; $('nasTitle').textContent=m==='pick'?want.title||'내보낼 시놀로지 폴더':m==='move'?moving.length+'장을 옮길 폴더':'시놀로지'; $('nasPick').textContent=m==='move'?'여기로 이동':want.go||'이 폴더에 저장'; };
 function drop(){ if(!stash) return; stash.urls.forEach(u=>URL.revokeObjectURL(u)); stash=null; moving=[]; }
 $('nasMove').onclick=async()=>{ const l=chosen(), me=turn; if(!l.length) return; let dir=dest; busy=true; hold();
   try{ dir||=await ask(nas.folderOf(l[0].item)); }catch(e){ if(me!==turn) return; busy=false; hold(); return ['auth','signed-out','cert'].includes(e.nas?.code)?fail(e):note(e.message); }
