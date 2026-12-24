@@ -12,6 +12,16 @@ const draw = () => { const W=900,H=700,c=document.createElement('canvas'); c.wid
  x.fillStyle='#b4525a'; x.beginPath(); x.moveTo(402,425); x.quadraticCurveTo(436,408,450,415); x.quadraticCurveTo(464,408,498,425); x.quadraticCurveTo(450,462,402,425); x.fill(); x.strokeStyle='#6d2a30'; x.lineWidth=3; x.beginPath(); x.moveTo(404,425); x.quadraticCurveTo(450,434,496,425); x.stroke();
  el(370,385,7,7,'#b05545'); el(535,390,6,6,'#b05545'); el(230, 560, 45, 120, '#d9a080'); el(670, 560, 45, 120, '#d9a080'); return c; };
 
+// 코드로 그린 전신. 배경의 격자로 둘레가 얼마나 휘는지 볼 수 있다
+const figure = face=>{ const W=700,H=1100,c=document.createElement('canvas'); c.width=W; c.height=H; const x=c.getContext('2d'); x.fillStyle='#b9c4cc'; x.fillRect(0,0,W,H); x.strokeStyle='#a3afb8'; x.lineWidth=2; for(let i=0;i<W;i+=50){ x.beginPath(); x.moveTo(i,0); x.lineTo(i,H); x.stroke(); } for(let i=0;i<H;i+=50){ x.beginPath(); x.moveTo(0,i); x.lineTo(W,i); x.stroke(); }
+ const limb=(a,b,w0,w1,f)=>{ const L=Math.hypot(b[0]-a[0],b[1]-a[1]), nx=-(b[1]-a[1])/L, ny=(b[0]-a[0])/L; const g=x.createLinearGradient(a[0]-nx*w0,a[1]-ny*w0,a[0]+nx*w0,a[1]+ny*w0); g.addColorStop(0,f[1]); g.addColorStop(.5,f[0]); g.addColorStop(1,f[1]); x.fillStyle=g; x.beginPath(); x.moveTo(a[0]+nx*w0,a[1]+ny*w0); x.lineTo(b[0]+nx*w1,b[1]+ny*w1); x.lineTo(b[0]-nx*w1,b[1]-ny*w1); x.lineTo(a[0]-nx*w0,a[1]-ny*w0); x.fill(); x.beginPath(); x.arc(b[0],b[1],w1,0,7); x.fill(); x.beginPath(); x.arc(a[0],a[1],w0,0,7); x.fill(); };
+ const sk=['#e6b494','#c98f70'], pt=['#4a5468','#333b4c'], sh=['#e8e4dc','#bdb8ae'];
+ limb([385,560],[400,760],42,30,pt); limb([400,760],[405,960],30,19,pt); limb([315,560],[300,760],42,30,pt); limb([300,760],[295,960],30,19,pt); for(const X of [290,410]){ x.fillStyle='#2a2626'; x.beginPath(); x.ellipse(X,985,26,16,0,0,7); x.fill(); }
+ limb([432,330],[490,450],22,17,sk); limb([490,450],[520,570],17,12,sk); limb([268,330],[210,450],22,17,sk); limb([210,450],[180,570],17,12,sk); for(const X of [524,176]){ x.fillStyle=sk[0]; x.beginPath(); x.ellipse(X,592,13,22,0,0,7); x.fill(); }
+ x.fillStyle=sk[1]; x.fillRect(327,240,46,60); const g=x.createLinearGradient(260,0,440,0); g.addColorStop(0,sh[1]); g.addColorStop(.5,sh[0]); g.addColorStop(1,sh[1]); x.fillStyle=g; x.beginPath(); x.moveTo(325,285); x.quadraticCurveTo(275,295,246,325); x.lineTo(238,385); x.lineTo(280,390); x.quadraticCurveTo(300,470,272,570); x.lineTo(428,570); x.quadraticCurveTo(400,470,420,390); x.lineTo(462,385); x.lineTo(454,325); x.quadraticCurveTo(425,295,375,285); x.quadraticCurveTo(350,310,325,285); x.fill();
+ x.strokeStyle='rgba(90,80,70,.4)'; x.lineWidth=5; for(const y of [430,460,495,525]){ x.beginPath(); x.moveTo(305,y); x.quadraticCurveTo(350,y+16,395,y-6); x.stroke(); }
+ const f=face; const o=document.createElement('canvas'); o.width=o.height=440; const z=o.getContext('2d'); z.beginPath(); z.ellipse(220,220,176,216,0,0,7); z.clip(); z.drawImage(f,-230,-70); x.imageSmoothingQuality='high'; x.drawImage(o,350-72,105,144,170); return c; };
+
 async function engine(page) {
   const r = await page.evaluate(async ([src, SPOT, [W, H]]) => {
     const face = (0, eval)('(' + src + ')')(), Z = { exp: 0, con: 0, hi: 0, sh: 0, wh: 0, bl: 0, temp: 0, tint: 0, vib: 0, sat: 0, cla: 0, shp: 0, vig: 0, grain: 0, srad: 1, sdet: 25, smask: 0, nl: 0, nd: 50, nc: 0, fp: 0, fg: 0, glow: 0, glr: 50, rot: 0, flip: 0, angle: 0, crop: { x: 0, y: 0, w: 1, h: 1 }, masks: [], erase: [], eyes: [], person: null };
@@ -62,6 +72,23 @@ const info = (page, re) => page.waitForFunction(s => new RegExp(s).test(document
 const shot = async (page, k) => { if (process.env.PHOTOJAM_SHOTS) { await page.waitForTimeout(400); await page.screenshot({ path: path.join(process.env.PHOTOJAM_SHOTS, k + '.png') }); } };
 const back = async page => { await open(page, ''); await page.waitForFunction(() => document.getElementById('fileName').textContent === '예시 사진.jpg'); };
 
+// 몸매와 비율: 고른 부위의 너비와 길이가 맞는 쪽으로 바뀌고, 떨어진 배경은 그대로다. 옷과 머리선은 아는 자리를 넣고 본다
+async function shape(page) {
+  const r = await page.evaluate(async ([fsrc, bsrc]) => {
+    const face = (0, eval)('(' + fsrc + ')')(), img = (0, eval)('(' + bsrc + ')')(face), W = 700, H = 1100, Z = { exp: 0, con: 0, hi: 0, sh: 0, wh: 0, bl: 0, temp: 0, tint: 0, vib: 0, sat: 0, cla: 0, shp: 0, vig: 0, grain: 0, srad: 1, sdet: 25, smask: 0, nl: 0, nd: 50, nc: 0, fp: 0, fg: 0, glow: 0, glr: 50, rot: 0, flip: 0, angle: 0, crop: { x: 0, y: 0, w: 1, h: 1 }, masks: [], erase: [], eyes: [], person: null };
+    const E = new PhotoEngine(document.createElement('canvas')), out = { at: {} }; E.setImage(img); const f = await PhotojamPerson.find(E, Z); out.poses = f.poses.length; if (!out.poses) return out; out.hip = [23, 24].map(i => [f.poses[0][i][0] * W, f.poses[0][i][1] * H]); E.skin.set(PhotojamPerson.plane(f)); E.read(Z, 70, 110); E.read({ ...Z, person: { v: { ws: 1 } } }, 70, 110);
+    const at = { 허리: [402, 480], 골반: [428, 560], 다리: [430, 660], 팔: [507, 460], 어깨: [462, 335], 정수리: [350, 110], 배경: [650, 700], 구석: [30, 1060], 가슴: [385, 380] };
+    for (const k of ['wd', 'ws', 'ar', 'lg', 'hp', 'sw', 'tr', 'nk', 'll', 'hd', 'ch', 'cu']) { const P = { ...Z, person: { v: { [k]: 100 } } }; out.at[k] = Object.fromEntries(Object.entries(at).map(([n, [x, y]]) => { const q = E.toSrc(P, x / W, y / H), b = E.fromSrc(P, ...q); return [n, [q[0] * W - x, q[1] * H - y, Math.hypot(b[0] * W - x, b[1] * H - y)]]; })); }
+    const s = { x: W / 2, y: H / 2, s: H, a: 0, n: 256, face: new Uint8Array(65536), body: new Uint8Array(65536), hair: new Uint8Array(65536), cloth: new Uint8Array(65536) }; for (let j = 0, i = 0; j < 256; j++) for (let k = 0; k < 256; k++, i++) { const x = (k + .5) / 256 * H + (W - H) / 2, y = (j + .5) / 256 * H; if (x > 290 && x < 410 && y > 300 && y < 560) s.cloth[i] = 255; if (((x - 350) / 57) ** 2 + ((y - 203) / 73) ** 2 < 1) s.face[i] = 255; else if (((x - 350) / 72) ** 2 + ((y - 191) / 85) ** 2 < 1) s.hair[i] = 255; }
+    f.segs = [s]; const lay = hl => E.skin.set(PhotojamPerson.plane(f, {}, true, hl)); lay(null); const see = (v, c) => { const px = E.read({ ...Z, person: { v, c } }, W, H); return [[350, 400], [350, 468], [350, 484], [650, 700], [350, 138]].map(([x, y]) => [...px.slice((y * W + x) * 4, (y * W + x) * 4 + 3)]); };
+    out.plain = see({}); out.dye = see({ cc: 100 }, { w: '#b03a48' }); out.flat = see({ cw: 100 }); lay(Array.from({ length: 5 }, () => [0, -.02])); out.line = see({ hl: 100 }); out.gl = E.gl.getError(); E.gl.getExtension('WEBGL_lose_context')?.loseContext(); return out;
+  }, [draw.toString(), figure.toString()]);
+  assert.equal(r.poses, 1); const a = r.at; for (const k in a) { for (const s of k === 'll' ? ['구석'] : ['구석', '배경']) assert.ok(Math.hypot(a[k][s][0], a[k][s][1]) < .5, `${k}: 떨어진 배경은 그대로다 ${a[k][s]}`); for (const s in a[k]) assert.ok(a[k][s][2] < .6, `${k} ${s}: 보이는 자리와 원본 자리를 오간다 ${a[k][s]}`); }
+  for (const [k, s] of [['wd', '허리'], ['ws', '허리'], ['hp', '골반'], ['lg', '다리'], ['ar', '팔'], ['sw', '어깨']]) assert.ok(a[k][s][0] < -1, `${k}: ${s}의 바깥쪽이 더 넓어진다 ${a[k][s]}`);
+  for (const k of ['nk', 'll', 'hd']) assert.ok(a[k]['정수리'][1] > 2, `${k}: 머리 위쪽이 올라간다 ${a[k]['정수리']}`); assert.ok(Math.hypot(...a.ch['가슴'].slice(0, 2)) > .3 && a.cu['가슴'][1] > .5);
+  const sum = q => q[0] + q[1] + q[2]; assert.ok(r.dye[0][0] - r.dye[0][1] > 60, '옷 색 ' + r.dye[0]); assert.deepEqual(r.dye[3], r.plain[3]); assert.ok(Math.abs(sum(r.flat[0]) - sum(r.plain[0])) < 30, '옷의 색은 그대로다'); assert.equal(r.gl, 0);
+}
+
 async function pc(page) {
   await page.click('#tabs [data-t=person]'); await info(page, '찾지 못했어요'); assert.ok(await page.isDisabled('#p_sm') && await page.isDisabled('#personSets button:text-is("화사하게")'), '사람이 없으면 쓸 수 없다');
   await open(page, draw.toString()); await info(page, '하나를 찾았어요'); assert.ok(await page.isEnabled('#p_dk'));
@@ -71,7 +98,10 @@ async function pc(page) {
   const chips = () => page.$$eval('#personChanged button', l => l.map(b => b.textContent)), n0 = (await chips()).length; await page.click('[data-s=p-shape] .fold'); await page.click('#personEye1'); await page.fill('#p_ezN', '40'); await page.press('#p_ezN', 'Tab'); assert.ok((await chips()).includes('눈 크기(왼쪽) 40'));
   await page.click('#personEye2'); assert.equal(await page.inputValue('#p_ezN'), '0'); await page.click('#personEye0'); await page.fill('#p_ezN', '30'); await page.press('#p_ezN', 'Tab'); assert.ok((await chips()).includes('눈 크기 30')); await page.click('#personChanged button:text-is("눈 크기 30")'); assert.equal((await chips()).length, n0);
   await page.click('[data-s=p-makeup] .fold'); await page.click('#personLooks button:has-text("레드 포인트")'); assert.equal(await page.inputValue('#p_mlN'), '80'); assert.equal(await page.inputValue('#p_brN'), '10', '화장은 피부 보정을 바꾸지 않는다'); await page.click('#personSets button:text-is("화사하게")'); assert.equal(await page.inputValue('#p_mlN'), '80', '빠른 설정은 화장을 바꾸지 않는다'); await page.click('#undo');
-  await page.click('#personBare'); assert.equal(await page.getAttribute('#personBare', 'aria-pressed'), 'true'); await page.click('#personBare'); await page.click('[data-s=p-makeup] .reset'); assert.equal((await chips()).length, n0); await shot(page, '인물-화장');
+  await page.click('#personBare'); assert.equal(await page.getAttribute('#personBare', 'aria-pressed'), 'true'); await page.click('#personBare'); await page.click('[data-s=p-makeup] .reset');
+  // 머리선: 켜면 점 다섯 개가 나오고, 끌면 저장된다
+  await page.click('[data-s=p-hair] .fold'); await page.click('#personLine'); assert.equal(await page.inputValue('#p_hlN'), '80'); assert.equal(await page.locator('#faceLayer .line').count(), 5); const dot = page.locator('#faceLayer [data-h="line:2"] circle').last(), d0 = await dot.boundingBox(); await page.mouse.move(d0.x + 7, d0.y + 7); await page.mouse.down(); await page.mouse.move(d0.x + 7, d0.y - 13, { steps: 3 }); await page.mouse.up(); assert.ok(Math.abs((await dot.boundingBox()).y - d0.y + 20) < 3); assert.ok(await page.isEnabled('#personLineOff')); await shot(page, '인물-머리선'); await page.click('[data-s=p-hair] .reset'); await page.click('#personLine');
+  assert.equal((await chips()).length, n0); await shot(page, '인물-화장');
   await page.click('#personFit'); const h = await page.locator('#faceLayer [data-h="move:0"] circle').last().boundingBox(), x = h.x + h.width / 2, y = h.y + h.height / 2; await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + 40, y + 10, { steps: 4 }); await page.mouse.up();
   const g = await page.locator('#faceLayer [data-h="move:0"] circle').last().boundingBox(); assert.ok(Math.abs(g.x - h.x - 40) < 3 && Math.abs(g.y - h.y - 10) < 3, '끈 만큼 옮겨진다'); assert.equal(await page.inputValue('#p_blN'), '80');
   await page.click('#personFitOff'); const o = await page.locator('#faceLayer [data-h="move:0"] circle').last().boundingBox(); assert.ok(Math.abs(o.x - h.x) < 2); assert.ok(await page.isDisabled('#personFitOff')); await page.click('#personFit');
@@ -87,4 +117,4 @@ async function phone(page) {
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.getElementById('panel').scrollWidth <= document.getElementById('panel').clientWidth), '옆으로 넘치지 않는다');
   await page.evaluate(() => document.querySelector('#personSets button:last-child').click()); await back(page); await page.tap('#tabs [data-t=edit]');
 }
-module.exports = { engine, pc, phone, draw };
+module.exports = { engine, shape, pc, phone, draw, figure };
