@@ -487,6 +487,7 @@ void main(){ vec4 m=texture(uAt,vec3(vUV,0.)); vec3 c=clamp(textureLod(uSrc,vUV,
 const BODY_SHAPE=['wd','ws','ar','lg','hp','sw','tr','nk','ll','hd','ch','cu'];
 const EYE_SHAPE=['ez','ex','ey','el','ea','eg'], TINT={l:'#c0566a',c:'#f08c8c',s:'#b98470',w:'#3a5a8c',h:'#5a3a28'}; // 눈 크기, 좌우, 위아래, 가로 길이, 눈꼬리, 간격(뒤에 R, L이 붙는다). 입술, 볼, 섀도, 옷, 머리의 처음 색. BODY_SHAPE: 몸매, 비율, 가슴
 const SKIN_KEYS=['sm','tx','po','bl','fr','ev','sh','br','gl','dk']; // uSkA, uSkB, uSkC의 순서
+const SKIN_MAX={bl:.2,fr:.3,br:.3,dk:.5}; // 막대를 끝까지 밀었을 때의 세기. 여기 없는 항목은 1이다
 // 몸의 점(격자의 칸 단위 [x, y, 보이는 정도])과 값으로 옮길 자리들을 만든다. 점 번호: 귀 7·8, 어깨 11·12, 팔꿈치 13·14, 손목 15·16, 엉덩이 23·24, 무릎 25·26, 발목 27·28
 const bump=r=>r<1?(1-r)**2:0, ease=x=>{ x=Math.max(0,Math.min(1,x)); return x*x*(3-2*x); };
 function bodySpots(p,B){
@@ -515,7 +516,7 @@ function legStretch(p,k,w,h){ if(!(k>0)||[23,24,25,26].some(i=>p[i][2]<.4)) retu
   const top=Math.max(0,at(m(7,8,c))-T*.4), D=Math.min(k*.16*L,top*.9); if(D<.5) return null; // 머리가 잘리지 않을 만큼만
   const f=s=>s>=end?s:s>=hip-D?end-(end-s)*L/(L+D):s+D; return c?(x,y)=>[x,at(f(at(y)))]:(x,y)=>[at(f(at(x))),y]; }
 class SkinEngine {
-  constructor(E){ this.E=E; this.at=this.size=this.tex=null; }
+  constructor(E){ this.E=E; this.max=SKIN_MAX; this.at=this.size=this.tex=null; }
   // plane()의 결과를 받는다. at: w×h RGBA8 한 장(얼굴, 몸, 눈 밑, 미간)이나 다섯 장, size: sw×sh의 얼굴 너비(원본 픽셀, log2/16), hue: 피부의 붉은 정도, faces: 얼굴마다 점(원본 0~1)
   set({at,w,h,size,sw,sh,hue=0,faces=[],eyes,poses=[],up=null}){ const gl=this.E.gl, n=at.length/(w*h*4); this.reset(); this.hue=hue; this.more=n>1; this.up=up; this.wide={size,sw,sh,faces,eyes,poses};
     this.at=gl.createTexture(); gl.activeTexture(gl.TEXTURE13); gl.bindTexture(gl.TEXTURE_2D_ARRAY,this.at); gl.texImage3D(gl.TEXTURE_2D_ARRAY,0,gl.RGBA8,w,h,n,0,gl.RGBA,gl.UNSIGNED_BYTE,at);
@@ -565,6 +566,7 @@ class SkinEngine {
     gl.bindFramebuffer(gl.FRAMEBUFFER,null); gl.activeTexture(gl.TEXTURE12); gl.bindTexture(gl.TEXTURE_2D,this.tex); gl.generateMipmap(gl.TEXTURE_2D); this.tones(); }
   ready(P){ return !!(P.person?.v&&this.tex); }
   bind(P,l){ const gl=this.E.gl, v=P.person?.v, on=this.ready(P), a=on?(this.bend(P),SKIN_KEYS.map(k=>(v[k]||0)/100)):[]; for(const i of [3,4]) if(on) a[i]=1-(1-a[i])**2; // 잡티와 주근깨는 가운데 값에서도 눈에 띄게 준다
+    SKIN_KEYS.forEach((k,i)=>{ if(on) a[i]*=this.max[k]??1; });
     gl.uniform4f(l.uSkC,a[8]||0,a[9]||0,P.person?.body===0?0:1,on?this.bends?2:1:0); if(!on) return;
     gl.uniform4f(l.uSkA,...a.slice(0,4)); gl.uniform4f(l.uSkB,...a.slice(4,8)); gl.uniform1f(l.uSkPx,this.px); gl.uniform1f(l.uSkinGain,2**(this.E.base/2.3));
     for(const [u,t] of [[12,this.tex],[14,this.size]]){ gl.activeTexture(gl.TEXTURE0+u); gl.bindTexture(gl.TEXTURE_2D,t); } gl.activeTexture(gl.TEXTURE13); gl.bindTexture(gl.TEXTURE_2D_ARRAY,this.at); }
