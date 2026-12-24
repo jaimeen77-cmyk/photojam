@@ -55,6 +55,8 @@ async function phoneLibrary(page, shot, pick, read, answer) { // answer(누르�
   await answer(() => page.click('#infoDo [data-do=trash]'), false); await page.waitForFunction(() => !document.querySelector('#infoDo [data-do=trash]').disabled); assert.ok(await there('섬_포토잼.jpg')); await text(page, 'gridInfo', '2장');
   await answer(() => page.click('#infoDo [data-do=trash]'), true); await text(page, 'gridDoText', '1장을 휴대폰의 휴지통으로'); await text(page, 'gridInfo', '1장'); assert.ok(!await there('섬_포토잼.jpg')); await shot('47-휴대폰 휴지통');
   await answer(() => page.click('#gridDoBack'), true); await text(page, 'gridDoText', '1장을 되돌렸어요'); await text(page, 'gridInfo', '2장'); assert.ok(await there('섬_포토잼.jpg'));
+  // 끝난 일을 알리는 글은 잠시 뒤에 저절로 사라진다
+  assert.ok(await page.isVisible('#gridDoEnd')); await page.waitForSelector('#gridDo', { state: 'hidden', timeout: 12000 });
   await page.locator('#grid button[title*="/섬.jpg"]').click(); await two.click({ modifiers: ['Control'] }); await page.waitForSelector('#gridPick', { state: 'visible' }); await page.waitForTimeout(200); await shot('48-휴대폰 여러 장'); assert.ok(await whole('#gridPick [data-do=trash]')); await answer(() => page.click('#gridPick [data-do=trash]'), true); await text(page, 'gridDoText', '2장을 휴대폰의 휴지통으로'); assert.ok(!await there('섬.jpg')); await answer(() => page.click('#gridDoBack'), true); await text(page, 'gridInfo', '2장'); await page.waitForSelector('#grid .ed');
   // 시놀로지와 휴대폰의 작업 폴더를 함께 두고 오간다
   await drawer(page); await node(page, 'photo').click(); await text(page, 'gridTitle', 'photo'); assert.ok(await page.isVisible('#lib'), '오가는 동안 폴더창은 열려 있다'); await node(page, '여행 2026').waitFor(); await page.waitForTimeout(250); await shot('44-함께 둔 작업 폴더');

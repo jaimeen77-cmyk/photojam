@@ -46,9 +46,10 @@ echo '{"defaults":{"run-as":"package"}}' > "$SPK/conf/privilege"
 # /photojam/update: 패키지 센터의 패키지 소스 주소. 패키지 센터는 소스에 POST를 보내는데 GitHub는 POST를 거절하므로, 303으로 GET으로 바꿔 넘긴다
 # 규칙이 틀리면 DSM 화면까지 안 열릴 수 있으니, 고치면 desktop/test/spk-nginx.sh로 확인한다
 mkdir -p dist-spk/pkg/etc
-cat > dist-spk/pkg/etc/photojam.conf <<'EOF'
-location = /photojam { absolute_redirect off; return 302 /webman/3rdparty/photojam/index.html; }
-location = /photojam/ { absolute_redirect off; return 302 /webman/3rdparty/photojam/index.html; }
+# v=: 새로 깔면 주소가 달라져서 브라우저가 갖고 있던 옛 첫 화면을 쓰지 않는다
+cat > dist-spk/pkg/etc/photojam.conf <<EOF
+location = /photojam { absolute_redirect off; return 302 /webman/3rdparty/photojam/index.html?v=$BUILD; }
+location = /photojam/ { absolute_redirect off; return 302 /webman/3rdparty/photojam/index.html?v=$BUILD; }
 location = /photojam/update { return 303 https://raw.githubusercontent.com/jaimeen77-cmyk/photojam-release/main/synology.json; }
 EOF
 echo '{"web-config":{"nginx-static-config":{"enable":[{"type":"dsm","relpath":"etc/photojam.conf"}]}}}' > "$SPK/conf/resource"

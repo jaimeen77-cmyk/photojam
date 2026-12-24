@@ -114,7 +114,7 @@ $('nasAll').onclick=async()=>{ if(next===null&&chosen().length===tiles().length)
   if(me!==turn) return; busy=false; hold(); note(next===null?'':'나머지 사진을 불러오지 못해 보이는 사진만 골랐어요.'); if(picking){ tiles().forEach(b=>b.setAttribute('aria-pressed',true)); tools(); } };
 
 // 물어보는 창. 취소하면 null, 확인하면 true나 새 이름을 돌려준다
-function question({title,text='',names=[],go,stop=false,swap=false,name}){
+function question({title,text='',names=[],go,stop=false,swap=false,yes=false,name}){ // yes: Enter를 누르면 바로 하겠다고 답한다. 되살릴 수 있는 일에만 쓴다
   const d=$('nasAsk'), dot=name?.lastIndexOf('.')??-1, ext=dot>0?name.slice(dot):'';
   $('askTitle').textContent=title; $('askText').textContent=text; $('askText').hidden=!text; $('askGo').textContent=go; $('askGo').className='main'+(stop?' stop':''); d.classList.toggle('swap',swap); $('askMsg').textContent='';
   $('askNames').hidden=!names.length; $('askNames').replaceChildren(...[...names.slice(0,5),...(names.length>5?['외 '+(names.length-5)+'장']:[])].map(n=>{ const l=document.createElement('li'); l.textContent=n; return l; }));
@@ -124,7 +124,7 @@ function question({title,text='',names=[],go,stop=false,swap=false,name}){
       if(name!=null){ const n=$('askName').value.trim(); if(!n||/[<>:"/\\|?*]/.test(n)||n[0]==='.'){ $('askMsg').textContent=n?'이름에는 < > : " / \\ | ? * 를 쓸 수 없고, 점으로 시작할 수 없어요.':'이름을 넣어 주세요.'; return $('askName').focus(); } r=n+ext; } else r=true; d.close(); };
     // 두 번째 확인은 연달아 누른 손가락에 눌리지 않게 잠깐 막고 단추 자리도 바꾼다
     $('askGo').disabled=swap; if(swap) setTimeout(()=>{ $('askGo').disabled=false; },800);
-    d.showModal(); if(name!=null){ $('askName').focus(); $('askName').select(); } else $('askNo').focus(); });
+    d.showModal(); if(name!=null){ $('askName').focus(); $('askName').select(); } else $(yes?'askGo':'askNo').focus(); });
 }
 const RENAMED='이름을 바꿨어요';
 // 한 장씩 차례로 한다. 창을 닫으면 하던 한 장까지만 하고 멈춘다

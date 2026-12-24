@@ -18,7 +18,7 @@ nginx -t -c "$T/nginx.conf"; nginx -c "$T/nginx.conf"
 for p in /photojam /photojam/; do
   # 공유기가 다른 포트로 넘겨줘도 주소가 바뀌지 않도록, 넘겨줄 곳은 주소 없이 경로만 준다
   L=$(curl -s --noproxy '*' -D - -o /dev/null -H 'Host: nas.example:9999' "http://127.0.0.1:18500$p" | tr -d '\r' | sed -n 's/^Location: //p')
-  [ "$L" = /webman/3rdparty/photojam/index.html ] || { echo "$p -> $L" >&2; exit 1; }
+  echo "$L" | grep -Eqx '/webman/3rdparty/photojam/index\.html\?v=[0-9]+' || { echo "$p -> $L" >&2; exit 1; }
   curl -sfL --noproxy '*' "http://127.0.0.1:18500$p" | grep -q '<title>포토잼</title>'
 done
 # 패키지 소스: 패키지 센터처럼 POST로 물어도 넘겨준다
