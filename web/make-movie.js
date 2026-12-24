@@ -64,7 +64,8 @@ async function movie(l,{canvas,live,say,frame}){ for(const [k,c] of small) if(!l
   const arrange=end=>{ const next=planner(w,h), o=[]; let at=0; for(let i=0;i<had.length;){ const {clip,used}=next(had[i].o,had[i+1]?.o); o.push({clip,at,ph:had.slice(i,i+used).map(v=>v.p)}); at+=clip.dur; i+=used; } if(end&&o.length) o.at(-1).clip.last=true; clips=o; };
   const tick=()=>{ if(!live()) return; const all=clips.reduce((s,c)=>s+c.clip.dur,0), t=(performance.now()-t0)/1000%all; let i=clips.length-1; while(i&&clips[i].at>t) i--; const c=clips[i], b=clips[i-1]; PhotoScenes.draw(x,w,h,t-c.at,c.clip,c.ph,b?.clip,b?.ph,V.fit==='blur'); requestAnimationFrame(tick); };
   for(const p of l){ try{ let c=small.get(p.key); if(!c){ c=await frame(p,540); small.set(p.key,c); } if(!live()) return;
-      if(!x){ [W,H]=videoSize(c.width/c.height); const f=Math.min(1,640/Math.max(W,H)); w=canvas.width=Math.round(W*f); h=canvas.height=Math.round(H*f); x=canvas.getContext('2d'); PhotoScenes.draw(x,w,h,0,planner(w,h)({a:c.width/c.height,f:{x:.5,y:.5},faces:[]}).clip,[asPhoto(c)],null,null,V.fit==='blur'); say(total()); // 얼굴을 찾는 동안 먼저 보인다 }
+      // 얼굴을 찾는 동안에는 첫 사진을 멈춘 채로 먼저 보인다
+      if(!x){ [W,H]=videoSize(c.width/c.height); const f=Math.min(1,640/Math.max(W,H)); w=canvas.width=Math.round(W*f); h=canvas.height=Math.round(H*f); x=canvas.getContext('2d'); PhotoScenes.draw(x,w,h,0,planner(w,h)({a:c.width/c.height,f:{x:.5,y:.5},faces:[]}).clip,[asPhoto(c)],null,null,V.fit==='blur'); say(total()); }
       const o=await about(p,c); if(!live()) return; had.push({p:asPhoto(c),o}); arrange(); if(had.length===1){ t0=performance.now(); tick(); } }
     catch(e){ if(!live()) return; console.warn(p.name,e); bad++; } }
   if(had.length){ arrange(true); say(total()); } }
