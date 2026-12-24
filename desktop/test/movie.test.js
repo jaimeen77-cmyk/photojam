@@ -1,0 +1,9 @@
+// 추억 영상의 장면 정하기(web/movie-scenes.js): 같은 씨앗이면 늘 같고, 사진을 빠뜨리지 않고, 얼굴로 다가간다
+const { test } = require('node:test'), assert = require('node:assert/strict'); globalThis.self = globalThis; require('../../web/movie-scenes.js');
+const wide = { a: 1.5, f: { x: .4, y: .5 }, faces: [] }, tall = { a: .67, f: { x: .5, y: .5 }, faces: [] }, face = { a: 1.5, f: { x: .9, y: .9 }, faces: [{ x: .3, y: .35, s: .12 }] };
+const run = (l, o) => { const next = PhotoScenes.planner({ W: 1920, H: 1080, style: 'memory', sec: 3, fit: 'blur', seed: 1, ...o }), r = []; for (let i = 0; i < l.length;) { const { clip, used } = next(l[i], l[i + 1]); r.push({ clip, used }); i += used; } return r; };
+test('같은 씨앗이면 같고, 다르게 섞으면 달라진다', () => { const l = [wide, tall, tall, face, wide, tall, tall]; assert.deepEqual(run(l), run(l)); assert.notDeepEqual(run(l), run(l, { seed: 2 })); });
+test('모든 사진을 한 번씩 쓰고, 세로 사진 둘은 나란히 놓기도 한다', () => { let two = 0; for (let seed = 1; seed < 20; seed++) { const r = run([wide, tall, tall, face], { seed }); assert.equal(r.reduce((s, c) => s + c.used, 0), 4); for (const c of r) { assert.equal(c.clip.cells.length, c.used); two += c.used === 2; } } assert.ok(two > 5); });
+test('이어지는 두 장면의 움직임과 넘어가는 방식이 다양하다', () => { const r = run(Array(40).fill(face)), cuts = new Set(r.slice(1).map(c => c.clip.cut)), moves = new Set(r.map(c => c.clip.cells[0].move)); assert.ok(cuts.size >= 5 && moves.size >= 3); r.reduce((a, b) => { assert.notEqual(a.clip.cells[0].move, b.clip.cells[0].move); return b; }); });
+test('얼굴이 있으면 얼굴로 다가간다', () => { const c = run(Array(40).fill(face)).map(c => c.clip.cells[0]).find(c => c.move === 'punch'), end = c.keys.at(-1); assert.ok(Math.abs(end.x - .3) < .01 && end.z > 1.3); });
+test('잔잔하게는 겹치며 천천히 확대만 한다', () => { for (const { clip } of run([wide, tall, tall, face], { style: 'calm' }).slice(1)) { assert.equal(clip.cut, 'fade'); assert.ok(Math.max(...clip.cells[0].keys.map(k => k.z)) < 1.2); } });
