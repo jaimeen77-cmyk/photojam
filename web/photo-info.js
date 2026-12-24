@@ -132,5 +132,5 @@ return { ready, load, left,
   feed(photos){ ready.then(()=>{ const q={pc:[],nas:[]}; for(const p of photos) if(!rec(p)&&!bad.has(p.key)&&!doing.has(p.key)) q[p.ref.pc?'pc':'nas'].push(p); for(const k in lanes){ lanes[k].q=q[k].reverse(); pump(lanes[k]); } tell(); }); },
   forget:()=>bad.clear() };
 };
-Object.assign(root.PhotojamInfo,{facts,kind,fired,raw:n=>RAW.test(n)});
+Object.assign(root.PhotojamInfo,{read:readInfo,facts,kind,fired,local,raw:n=>RAW.test(n)});
 })(globalThis);

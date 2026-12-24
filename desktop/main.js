@@ -35,7 +35,7 @@ handle('open', async () => {
 });
 handle('folder', folder);
 handle('choose-folder', async () => {
-  const r = await dialog.showOpenDialog(win, { title: '저장할 폴더 고르기', defaultPath: folder(), properties: ['openDirectory', 'createDirectory'] });
+  const r = await dialog.showOpenDialog(win, { title: '내보낼 폴더 고르기', defaultPath: folder(), properties: ['openDirectory', 'createDirectory'] });
   if (!r.canceled) setCfg({ saveDir: r.filePaths[0] });
   return folder();
 });
