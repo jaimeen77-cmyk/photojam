@@ -20,10 +20,11 @@ const { nasFlow } = require('./nas-flow.js'), { pcLibrary } = require('./library
     const shown = await app.evaluate(({ BrowserWindow }) => new Promise(ok => {
       const w = BrowserWindow.getAllWindows()[0]; if (w.isVisible()) ok(true); else { w.once('show', () => ok(true)); setTimeout(() => ok(false), 15000); } }));
     assert.ok(shown, '창이 보여야 한다');
+    assert.equal(await page.locator('h1 small').innerText(), await app.evaluate(({ app }) => app.getVersion()), '제목 옆에 설치된 버전이 보인다');
     await app.evaluate(({ dialog }, dir) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [dir] }); }, out);
     // 어디에서 오래 걸리거나 멈췄는지 알 수 있게 걸린 시간을 적는다
     const steps = { tone, retouch, slider, presets, masks, tabs, panel, person, faces, applied, compare };
-    for (const k of ['panel.engine', 'panel.pc', 'tone.engine', 'retouch.engine', 'slider.pc', 'tone.pc', 'retouch.pc', 'presets.engine', 'presets.pc', 'presets.strength', 'masks.engine', 'masks.effects', 'masks.pc', 'masks.ai', 'tabs.engine', 'tabs.pc', 'person.engine', 'person.pc', 'faces.engine', 'applied.pc', 'compare.pc']) { const [m, f] = k.split('.'), t = Date.now(); await steps[m][f](page); console.log(`${k}: ${((Date.now() - t) / 1000).toFixed(1)}초`); }
+    for (const k of ['panel.engine', 'panel.pc', 'tone.engine', 'retouch.engine', 'slider.pc', 'tone.pc', 'retouch.pc', 'presets.engine', 'presets.pc', 'presets.strength', 'masks.engine', 'masks.effects', 'masks.pc', 'masks.ai', 'tabs.engine', 'tabs.pc', 'person.engine', 'person.shape', 'person.pc', 'faces.engine', 'applied.pc', 'compare.pc']) { const [m, f] = k.split('.'), t = Date.now(); await steps[m][f](page); console.log(`${k}: ${((Date.now() - t) / 1000).toFixed(1)}초`); }
     await page.fill('#expN', '1'); await page.press('#expN', 'Tab');
     await page.click('#save'); await page.click('#dirPick');
     await page.waitForFunction(d => document.getElementById('dir').textContent === d, out);
