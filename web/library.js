@@ -80,13 +80,16 @@ function came(p,dir){ for(const b of booksOf(p.ref.pc)) if(b.x.dirs.has(dir)) pu
 async function moved(p,dir){ const a=p.key, path=dir+'/'+p.name, k=keyOf(!!p.ref.pc,path), u=urls.get(a); gone(p); info.move(a,k); edited.delete(k); if(edited.delete(a)) edited.add(k); if(u!==undefined){ urls.delete(a); urls.set(k,u); } if(cur===a) cur=k; const kept=app.moved(a,k,path); came({name:p.name,size:p.size,time:p.time,ref:{...p.ref,path}},dir); await kept; }
 // 목록에 없던 폴더로 옮겼거나 읽는 도중이었으면 다시 읽는다
 function done(onPc,dir){ for(const b of booksOf(onPc)) if(b.busy||dir&&inside(dir,b.root)&&!b.x.dirs.has(dir)) read(onPc,b.root,true); else for(const f of onBook) f(b.key+'/',stills(b.x.photos),b.x.bad>0); refresh(); feed(); }
-const arrange=PhotojamArrange({ns,pc,again(){ for(const b of booksOf(true)) read(true,b.root,true); },gone,came,moved,done,at:p=>where(p.key),targets(){ const l=picked(), p=chosen(); return l.length?l:p?[p]:[]; },
+const arrange=PhotojamArrange({ns,pc,grab(p){ last=null; if(!picks.has(p.key)) many?add(p):select(p); },
+  // 끄는 동안 폴더 목록을 보여 준다. 보여 주려고 바꾼 것이 있으면 true이고, 다 끌면 처음대로 돌린다
+  tree(on){ if(on){ was=side; if(seen()!=='folder') setSide('folder'); else was=null; const out=getComputedStyle($('lib')).display==='none'; if(out) drawTree(true); return out||was!==null; } closeTree(); if(was!==null) setSide(was); was=null; return false; },
+  again(){ for(const b of booksOf(true)) read(true,b.root,true); },gone,came,moved,done,at:p=>where(p.key),targets(){ const l=picked(), p=chosen(); return l.length?l:p?[p]:[]; },
   here:()=>root?{onPc:pcOn,dir:here,name:book(pcOn,root)?.x?.dirs.get(here)?.name||nameOf(pcOn,here)}:null,
   // 하던 자리의 다음 사진을 고른다. 못 옮긴 사진이 있으면 고른 채로 둔다
   next(i){ refresh(); if(picks.size){ if(!picks.has(sel)) focusOn(picked()[0]); return; } many=false; const p=list[Math.min(Math.max(i,0),list.length-1)]; if(p&&!touch.matches) select(p); else { sel=null; unselect(); panel.show(null); count(); } }});
 function fail(b){ const e=b?.err, login=LOST.includes(e?.nas?.code); $('gridMsg').replaceChildren(!e?'':(used().length>1?nameOf(b.onPc,b.root)+': ':'')+(e.nas?e.message:'작업 폴더를 읽지 못했어요. 폴더가 있는지, 드라이브가 연결되어 있는지 확인해 주세요.'));
   if(e){ const t=document.createElement('button'); t.type='button'; t.textContent=login?'다시 연결':'다시 시도'; t.onclick=()=>login?ns.open(b.root).catch(e=>{ $('gridMsg').textContent=e.message; }):read(b.onPc,b.root,true); $('gridMsg').append(t); } }
-let laterT=0; const later=(ms=300)=>{ laterT||=setTimeout(refresh,ms); };
+let was=null, laterT=0; const later=(ms=300)=>{ laterT||=setTimeout(refresh,ms); };
 const byName=(a,b)=>a.name.localeCompare(b.name,'ko',{numeric:true});
 const day=(a,b)=>{ const x=info.day(a), y=info.day(b); return x<y?-1:x>y?1:0; };
 const SORT={new:(a,b)=>day(b,a)||byName(b,a),old:(a,b)=>day(a,b)||byName(a,b),name:byName,star:(a,b)=>info.stars(b)-info.stars(a)||day(b,a)||byName(b,a)};
@@ -169,7 +172,7 @@ function photos(host,row){
   const jump=y=>{ host.style.scrollSnapType='none'; host.scrollTop=y; }; // 화면 맞춤에서 아직 만들지 않은 칸으로 갈 때, 가까운 칸으로 끌려가지 않게 한다. 칸을 놓은 뒤에 되돌린다
   const tile=p=>{ const b=document.createElement('button'), s=document.createElement('span'), n=document.createElement('b'), k=document.createElement('i'); b.type='button'; b.title=p.ref.path+(p.size?' ('+(p.size/1048576).toFixed(1)+'MB)':''); n.textContent=p.name; k.textContent=PhotojamInfo.kind(p.name); k.className=PhotojamInfo.raw(p.name)?'raw':''; b.append(s,n,k);
     if(!row){ const e=document.createElement('em'); e.setAttribute('aria-hidden','true'); for(let i=1;i<=5;i++){ const s=document.createElement('s'); s.textContent='★'; s.dataset.v=i; e.append(s); } b.append(e); }
-    mark(b,p); b.onclick=e=>row?pressFilm(p,e):press(p,e); hold(b,row?()=>{ if(!ticks.has(p.key)) tick(p); }:()=>holdGrid(p)); pad.append(b); return b; };
+    mark(b,p); b.onclick=e=>row?pressFilm(p,e):press(p,e); hold(b,row?()=>{ if(!ticks.has(p.key)) tick(p); }:()=>holdGrid(p)); if(!row) arrange.drag(b,p); pad.append(b); return b; };
   const mark=(b,p)=>{ const me=p.key===(row?cur:sel), n=info.stars(p), on=row?ticking&&ticks.has(p.key):(many||picks.size>1)&&picks.has(p.key); b.classList.toggle('pick',on); b.classList.toggle('cur',me); b.classList.toggle('ed',edited.has(p.key)); if(me) b.setAttribute('aria-current','true'); else b.removeAttribute('aria-current');
     if(row) b.setAttribute('aria-label',p.name+(on?', 선택함':'')); else if((b.dataset.n!==String(n)||b.dataset.on!==String(on))){ b.dataset.n=n; b.dataset.on=on; b.setAttribute('aria-label',p.name+(n?', 별 '+n+'개':'')+(on?', 선택함':'')); for(const s of b.lastChild.children) s.classList.toggle('on',s.dataset.v<=n); } };
   function draw(){ q=false; const W=host.clientWidth, H=host.clientHeight; if(!W||!H) return;
