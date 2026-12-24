@@ -1,0 +1,36 @@
+// 고른 사진 여러 장을 한 장으로 합치기: 초점 합성과 파노라마. 계산은 combine-worker.js가 맡고, 여기서는 사진을 건네고 결과를 받는다. 사진은 기기 밖으로 나가지 않는다
+//   const c=PhotoCombine('stack'|'pano', 사진 수, async (번호, 긴 변, 나중에 받을 긴 변)=>캔버스나 ImageBitmap, {phone, step(글,0~1)});
+//   await c.preview(설정) → {view:ImageData, note}, await c.make(설정) → {done:Blob, w, h, note}, c.stop()
+self.PhotoCombine=(kind,n,frame,{phone=false,step}={})=>{
+  const w=new Worker('combine-worker.js'), mem=navigator.deviceMemory||(phone?4:8); let wait=null, dead=null, line=Promise.resolve();
+  const end=e=>{ dead??=e; w.terminate(); const q=wait; wait=null; q?.no(e); };
+  const give=async(i,edge,like)=>{ let c=null; try{ c=await frame(i,edge,like); if(dead) return; const b=c instanceof ImageBitmap?c:await createImageBitmap(c); w.postMessage({frame:i,bitmap:b},[b]); }catch(e){ if(!dead){ console.error(e.cause||e); w.postMessage({frame:i,error:e.message||'frame',say:!!(e.say||e.nas)}); } } finally{ if(c&&!(c instanceof ImageBitmap)) c.width=c.height=0; } }; // 다 쓴 큰 캔버스는 바로 비운다
+  w.onmessage=({data:d})=>{ if(d.need!==undefined) return give(d.need,d.edge,d.like); if(d.step) return step?.(...d.step); const q=wait; wait=null; d.error?q?.no(Object.assign(new Error(d.error),{say:d.say})):q?.ok(d); };
+  w.onerror=e=>end(new Error(e.message||'combine-worker'));
+  const send=m=>new Promise((ok,no)=>{ if(dead) return no(dead); wait={ok,no}; w.postMessage(m); }), run=m=>{ const r=line.then(()=>send(m)); line=r.catch(()=>{}); return r; };
+  const ready=run({start:{kind,n,phone,mem}}); ready.catch(end); // 시작하지 못했으면 다음에 부르는 것도 같은 까닭으로 끝난다
+  return { preview:o=>ready.then(()=>run({preview:o})), make:o=>ready.then(()=>run({make:o})), stop:()=>end(new DOMException('취소','AbortError')), get dead(){ return !!dead; } };
+};
+// 만들기 화면(make.js)에 두 가지를 넣는다. 미리보기에서 맞춰 본 것은 만들 때도 그대로 쓴다
+self.PhotoCombineKinds=(make,{phone=false}={})=>{
+  const {choice,range}=PhotojamMake, wait=ms=>new Promise(r=>setTimeout(r,ms)); let now=null, idle=0; // now: {id, c, live, say, frame, line}. 지금 고른 사진들로 하고 있는 계산
+  const drop=()=>{ clearTimeout(idle); now?.c.stop(); now=null; };
+  // 설정을 바꾸면 live가 잠깐 거짓이 되었다가 새것으로 바뀐다. 조금 기다려도 그대로면 창을 닫았거나 멈춘 것이다
+  function get(kind,list,how){ const id=kind+'|'+list.map(p=>p.key).join('|'); if(now?.id!==id||now.c.dead){ drop(); const me=now={id,line:Promise.resolve()};
+      me.c=PhotoCombine(kind,list.length,async(i,edge,like)=>{ for(let k=0;k<10&&!me.live();k++) await wait(50); if(!me.live()){ if(now===me) drop(); throw new DOMException('취소','AbortError'); }
+        try{ return await me.frame(list[i],edge,like); }catch(e){ throw e.nas||e.say?e:Object.assign(new Error(list[i].name+' 사진을 열지 못했어요. 이 사진을 빼고 다시 해 주세요.'),{say:true,cause:e}); } },{phone,step:(t,p)=>{ if(me.live()) me.say(t,p); }}); }
+    clearTimeout(idle); return Object.assign(now,how); }
+  const rest=s=>{ if(now!==s) return; clearTimeout(idle); idle=setTimeout(drop,60e3); }; // 1분 동안 안 쓰면 메모리를 비운다
+  const read=(k,o)=>{ try{ return {...o,...JSON.parse(localStorage.getItem(k))}; }catch{ return o; } }, keep=(k,o)=>{ try{ localStorage.setItem(k,JSON.stringify(o)); }catch{} };
+  const add=(id,name,most,hint,o,fields)=>{ const many=l=>l.length>most?'한 번에 '+most+'장까지 합칠 수 있어요. 사진을 빼 주세요.':''; make.add({ id, name, min:2, hint,
+    settings(host,changed){ fields(host,k=>v=>{ o[k]=v; keep('photojam-'+id,o); changed(); }); },
+    async preview(list,{canvas,live,say,frame}){ if(many(list)) return say(many(list)); const s=get(id,list,{live,say,frame});
+      const r=s.line.then(()=>live()?s.c.preview({...o}):null); s.line=r.catch(()=>{}); // 막대를 끄는 동안 밀린 것은 건너뛴다
+      try{ const d=await r; if(!d||!live()) return; canvas.width=d.view.width; canvas.height=d.view.height; canvas.getContext('2d').putImageData(d.view,0,0); say(d.note); }
+      catch(e){ if(!e.say) throw e; say(e.message); } finally{ rest(s); } },
+    async make(list,{progress,live,frame}){ if(many(list)) throw Object.assign(new Error(many(list)),{say:true}); const s=get(id,list,{live,say:progress,frame}), poll=setInterval(()=>{ if(!live()&&now===s) drop(); },200); // 멈추면 하던 계산을 바로 끝낸다
+      try{ const r=await s.c.make({...o}); return {blob:r.done,name:list[0].name.replace(/\.[^.]+$/,'')+'_'+name.replace(' ','')+'.jpg',note:[r.w+'×'+r.h+' 크기예요.',r.note].filter(Boolean).join(' ')}; } finally{ clearInterval(poll); rest(s); } } }); };
+  const S=read('photojam-stack',{soft:25}), N=read('photojam-pano',{edge:'cut',shape:'auto'});
+  add('stack','초점 합성',phone?30:100,'같은 자리에서 초점만 옮겨 가며 찍은 사진을 앞에서 뒤까지 또렷한 한 장으로 합쳐요. 삼각대로 찍은 사진이 가장 잘 돼요.',S,(h,set)=>range(h,'경계 부드럽게',{min:0,max:100,value:S.soft,zero:25},set('soft')));
+  add('pano','파노라마',phone?15:40,'옆 사진과 30%쯤 겹치게 돌아가며 찍은 사진을 넓게 이어요. 순서와 방향은 알아서 찾아요.',N,(h,set)=>{ choice(h,'가장자리',[['cut','반듯하게 잘라내기'],['keep','그대로 두기 (빈 곳은 흰색)']],N.edge,set('edge')); choice(h,'모양',[['auto','자동'],['flat','평평하게 (곧은 선이 그대로)'],['round','둥글게 (넓은 풍경)']],N.shape,set('shape')); });
+};

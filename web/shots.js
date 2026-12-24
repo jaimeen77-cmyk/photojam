@@ -10,7 +10,7 @@ function shrink(src,n){ let w=src.width, h=src.height, from=src; const [W,H]=siz
   for(;;){ const a=Math.max(W,Math.ceil(w/2)), b=Math.max(H,Math.ceil(h/2)), c=document.createElement('canvas'); c.width=a; c.height=b; const x=c.getContext('2d'); if(!x) throw new Error('canvas'); x.imageSmoothingQuality='high'; x.drawImage(from,0,0,a,b); if(from===src) src.close?.(); else from.width=from.height=0; from=c; w=a; h=b; if(a===W&&b===H) return c; } }
 const long=b=>Math.max(b.width,b.height);
 
-async function draw(p,n,tell){
+async function draw(p,n,tell,like=n){
   const e=await get('edit:'+p.key), P=e?.size===p.size?{...zero(),...e.p}:zero(), plain=!e?.find&&same(P,zero());
   // 보정하면서 만들어 둔 그림(1080px)으로 되는 크기면 그것을 쓴다
   if(!plain&&n&&n<=1080&&e.img&&!e.rough&&!e.find){ const b=await createImageBitmap(e.img).catch(()=>null); if(b&&long(b)>=n*.95) return shrink(b,n); b?.close(); }
@@ -18,7 +18,7 @@ async function draw(p,n,tell){
   tell('원본을 읽는 중이에요'); const f=await read(p), raw=await isRaw(f);
   if(plain&&!raw) return shrink(await bitmap(f),n);
   // 보정하지 않은 RAW는 카메라가 넣어 둔 그림이 넉넉하면 그것을 쓴다. 현상보다 훨씬 빠르다
-  if(plain&&n){ const b=await thumb(p,n).then(createImageBitmap).catch(()=>null); if(b&&long(b)>=n*.8) return shrink(b,n); b?.close(); }
+  if(plain&&n){ const b=await thumb(p,like).then(createImageBitmap).catch(()=>null); if(b&&long(b)>=like*.8) return shrink(b,n); b?.close(); }
   E??=new PhotoEngine(document.createElement('canvas')); const fine=+!!(P.rd&&!phone); let d=null;
   if(raw){ tell('RAW 파일을 현상하는 중이에요'); d=await develop(f,fine); E.setRaw16(d.px,d.w,d.h,d.lens,d.cam); } else { const b=await bitmap(f); E.setImage(b); b.close?.(); }
   if(plain) return (await E.render(P,n)).canvas;
@@ -39,7 +39,8 @@ async function draw(p,n,tell){
 }
 return {
   // 여러 번 불러도 차례대로 한 장씩 한다
-  frame(p,n=0,tell=()=>{}){ const r=last.then(()=>draw(p,n,tell)); last=r.catch(()=>{}); return r; },
+  // like: 나중에 같은 사진을 이 크기로 또 꺼낼 때. RAW에 들어 있는 그림과 현상한 것은 자리가 조금 달라서, 두 번 모두 같은 쪽을 쓰게 한다
+  frame(p,n=0,tell=()=>{},like){ const r=last.then(()=>draw(p,n,tell,like)); last=r.catch(()=>{}); return r; },
   close(){ last=last.then(()=>{ if(!E) return; E.free(); E.gl.getExtension('WEBGL_lose_context')?.loseContext(); E=null; }); },
 };
 };

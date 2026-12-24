@@ -440,7 +440,7 @@ const maker=lib&&PhotojamMake({
   elsewhere:{ name:cap?'휴대폰 갤러리에 저장':pc?'저장 폴더에 저장':'내려받기',
     async save({blob,name}){ if(cap){ await saveToGallery(blob,name); return name+' 파일을 갤러리의 포토잼 앨범에 저장했어요.'; } if(pc){ const n=await pc.save(name,await blob.arrayBuffer()); return n+' 파일을 저장 폴더('+await pc.folder()+')에 저장했어요.'; }
       const a=document.createElement('a'), u=URL.createObjectURL(blob); a.href=u; a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(u),60000); return name+' 파일을 내려받았어요.'; } }});
-if(maker) PhotojamMakeMovie(maker,{phone});
+if(maker){ PhotojamMakeMovie(maker,{phone}); PhotoCombineKinds(maker,{phone}); }
 // 사람별로 사진 찾기: 사진 목록이 보이는 동안 얼굴을 찾고, 검색 창에 "사람" 줄을 붙인다
 const facesBox=document.createElement('div'); facesBox.id='people';
 const faces=lib&&PhotojamFaces({box:facesBox,ready:()=>body.classList.contains('gridOn'),changed:()=>lib.filterChanged(),near:()=>lib.photos(),

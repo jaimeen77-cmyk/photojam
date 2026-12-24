@@ -2,7 +2,7 @@
 // PHOTOJAM_EXE가 있으면 설치된 앱을, 없으면 이 폴더의 소스를 실행한다.
 const { _electron } = require('playwright-core');
 const assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
-const { nasFlow } = require('./nas-flow.js'), { pcLibrary } = require('./library-flow.js'), { moves } = require('./move-flow.js'), masks = require('./mask-flow.js'), tone = require('./tone-flow.js'), retouch = require('./retouch-flow.js'), raw = require('./raw-flow.js'), making = require('./make-flow.js'), slider = require('./slider-flow.js'), presets = require('./preset-flow.js'), tabs = require('./tab-flow.js'), panel = require('./panel-flow.js'), person = require('./person-flow.js'), faces = require('./face-flow.js'), applied = require('./applied-flow.js'), compare = require('./compare-flow.js');
+const { nasFlow } = require('./nas-flow.js'), { pcLibrary } = require('./library-flow.js'), { moves } = require('./move-flow.js'), masks = require('./mask-flow.js'), tone = require('./tone-flow.js'), retouch = require('./retouch-flow.js'), raw = require('./raw-flow.js'), making = require('./make-flow.js'), combine = require('./combine-flow.js'), slider = require('./slider-flow.js'), presets = require('./preset-flow.js'), tabs = require('./tab-flow.js'), panel = require('./panel-flow.js'), person = require('./person-flow.js'), faces = require('./face-flow.js'), applied = require('./applied-flow.js'), compare = require('./compare-flow.js');
 
 (async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'photojam-')), out = path.join(tmp, '저장 폴더');
@@ -38,7 +38,7 @@ const { nasFlow } = require('./nas-flow.js'), { pcLibrary } = require('./library
     await page.click('#saveCancel');
     await nasFlow(page, tmp, { library: async s => { await pcLibrary(page, app, tmp); await moves(page, app, tmp, s); }, stored: async () => { // 설정 파일에 비밀번호가 그대로 있으면 안 된다
       const text = fs.readFileSync(path.join(await app.evaluate(({ app }) => app.getPath('userData')), 'settings.json'), 'utf8'); return { text, must: process.platform === 'win32', secret: JSON.parse(text).nas.secret }; } });
-    await raw.pc(page, app, tmp); await raw.ahead(page, app, tmp); await making.pc(page, app, tmp, async k => process.env.PHOTOJAM_SHOTS && page.screenshot({ path: path.join(process.env.PHOTOJAM_SHOTS, '75-' + k + '.png') }));
+    await raw.pc(page, app, tmp); await raw.ahead(page, app, tmp); const snap = async k => process.env.PHOTOJAM_SHOTS && page.screenshot({ path: path.join(process.env.PHOTOJAM_SHOTS, '76-' + k + '.png') }); await combine.pc(page, app, tmp, snap); await making.pc(page, app, tmp, async k => process.env.PHOTOJAM_SHOTS && page.screenshot({ path: path.join(process.env.PHOTOJAM_SHOTS, '75-' + k + '.png') }));
     console.log('확인 완료:', files.join(', '));
   } finally { await app.close(); }
 })().catch(e => { console.error(e); process.exit(1); });
