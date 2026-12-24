@@ -77,7 +77,10 @@ const rootNow=()=>root;
 const booksOf=onPc=>[...books.values()].filter(b=>b.onPc===!!onPc&&b.x);
 function gone(p){ for(const {x} of booksOf(p.ref.pc)) if(x.paths.delete(p.ref.path)){ x.photos=x.photos.filter(q=>q.ref.path!==p.ref.path); for(let d=p.dir;x.dirs.has(d);d=up(d)) x.dirs.get(d).n--; } picks.delete(p.key); later(); }
 function came(p,dir){ for(const b of booksOf(p.ref.pc)) if(b.x.dirs.has(dir)) put(b.x,{...p},dir); later(); }
-async function moved(p,dir){ const a=p.key, path=dir+'/'+p.name, k=keyOf(!!p.ref.pc,path), u=urls.get(a); gone(p); info.move(a,k); edited.delete(k); if(edited.delete(a)) edited.add(k); if(u!==undefined){ urls.delete(a); urls.set(k,u); } if(cur===a) cur=k; const kept=app.moved(a,k,path); came({name:p.name,size:p.size,time:p.time,ref:{...p.ref,path}},dir); await kept; }
+// onPc: 옮긴 곳이 이 기기인지, left: 원본도 그대로 있는지(시놀로지와 이 기기 사이에서 복사만 된 경우). 남았으면 보정값과 별점은 양쪽에 둔다
+async function moved(p,dir,onPc,left){ const a=p.key, path=dir+'/'+p.name, k=keyOf(onPc,path), u=urls.get(a), had=edited.has(a), ref=onPc===!!p.ref.pc?{...p.ref,path}:{path,...(onPc?{pc:true}:{sm:true})};
+  if(!left) gone(p); info.move(a,k,left); edited.delete(k); if(had){ edited.add(k); if(!left) edited.delete(a); } if(u!==undefined&&!left){ urls.delete(a); urls.set(k,u); } if(cur===a&&!left) cur=k;
+  const kept=app.moved(a,k,path,onPc,left); came({name:p.name,size:p.size,time:p.time,ref},dir); await kept; }
 // 목록에 없던 폴더로 옮겼거나 읽는 도중이었으면 다시 읽는다
 function done(onPc,dir){ for(const b of booksOf(onPc)) if(b.busy||dir&&inside(dir,b.root)&&!b.x.dirs.has(dir)) read(onPc,b.root,true); else for(const f of onBook) f(b.key+'/',stills(b.x.photos),b.x.bad>0); refresh(); feed(); }
 const arrange=PhotojamArrange({ns,pc,grab(p){ last=null; if(!picks.has(p.key)) many?add(p):select(p); },
@@ -241,13 +244,16 @@ function step(d){ const i=where(); let j=i+d; while(list[j]&&PhotojamSynology.pl
 let way=1; // 바로 앞 사진으로 갔으면 -1. 미리 열 사진을 그쪽에서 고른다
 function opened(k){ if(cur===(k||null)) return; const was=where(); cur=k||null; way=was>0&&where()===was-1?-1:1; if(cur){ sel=cur; many=false; picks.clear(); picks.add(sel); from=sel; count(); } body.classList.toggle('filmOn',where()>=0); film.reveal(where()); grid.draw(); panel.show(chosen()); }
 // 목록에서 화살표로 옮기고(Shift와 함께면 범위를 넓히고), Ctrl+A로 모두 고르고, Esc로 하나만 남기고, Enter로 보정하고, Delete로 휴지통에 보내고, 0~5로 별을 매긴다
-addEventListener('keydown',e=>{ if(!body.classList.contains('gridOn')||document.querySelector('dialog[open]')||e.altKey||/^(INPUT|SELECT)$/.test(e.target.tagName)) return;
+addEventListener('keydown',e=>{ if(!body.classList.contains('gridOn')||document.querySelector('dialog[open]')||e.altKey) return;
+  // Delete는 "모두 선택"이나 왼쪽 폴더의 네모를 누른 바로 뒤에도 된다. 글자를 쓰는 칸에서만 뺀다
+  if(e.key==='Delete'&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.target.matches?.('select,textarea,input:not([type=checkbox])')){ e.preventDefault(); if(!e.repeat) arrange.trash(); return; }
+  if(/^(INPUT|SELECT)$/.test(e.target.tagName)) return;
   if(e.ctrlKey||e.metaKey){ if(e.key.toLowerCase()==='a'&&!e.shiftKey){ e.preventDefault(); everything(); } return; }
   if(e.key==='Escape'){ onlyOne(); return; }
   const i=where(sel), p=list[i], go={ArrowLeft:-1,ArrowRight:1,ArrowUp:-grid.cols(),ArrowDown:grid.cols()}[e.key], own=e.target===body||['grid','info','gridSize'].some(id=>$(id).contains(e.target)), see=view==='fit'&&!e.shiftKey?grid.top():i;
   if(go&&own){ e.preventDefault(); const q=i<0&&see<0?list[0]:list[see+go]; // 화면 맞춤에서는 보이는 사진에서 앞뒤로 간다
     if(q){ e.shiftKey&&i>=0?range(q):select(q); grid.reveal(where(sel)); } }
-  else if(e.key==='Enter'&&p&&(e.target===body||$('grid').contains(e.target))){ e.preventDefault(); start(p); } else if(e.key==='Delete'&&own&&!e.repeat){ e.preventDefault(); arrange.trash(); } else if(/^[0-5]$/.test(e.key)&&p&&own) rate(p,+e.key); });
+  else if(e.key==='Enter'&&p&&(e.target===body||$('grid').contains(e.target))){ e.preventDefault(); start(p); } else if(/^[0-5]$/.test(e.key)&&p&&own) rate(p,+e.key); });
 
 /* 화면 바꾸기: 사진 목록과 보정 화면 */
 function show(on){ if(on&&!works().length) return false; const was=body.classList.contains('gridOn'); if(on===was) return false; if(ticking) strip(false); body.classList.toggle('gridOn',on); body.classList.toggle('picked',on&&!!sel&&!mid.matches); closeTree();

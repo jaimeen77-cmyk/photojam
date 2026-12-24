@@ -7,6 +7,46 @@ const { chromium } = require('playwright-core'), { execFileSync } = require('nod
 const assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const { nasFlow } = require('./nas-flow.js'), { SITE, fakeNas } = require('./fake-nas.js'), { dng } = require('./raw-flow.js'), fold = require('./fold.js'), ROOT = path.join(__dirname, '../..'), plain = process.argv.includes('plain');
 
+// 고른 사진을 왼쪽 폴더로 끌기. https면 PC 폴더끼리, PC와 시놀로지 사이로 옮기고 되돌린다. http면 시놀로지로 복사만 된다
+async function drags(page, s, name, plain, photo) {
+  const N = '/photo/끌기', B = '옮길 곳', shot = n => process.env.PHOTOJAM_SHOTS && page.screenshot({ path: path.join(process.env.PHOTOJAM_SHOTS, n + '.png') }), row = p => page.locator(`#tree .nm[title="${p}"]`), tile = p => page.locator(`#grid button[title^="${p}"]`), mid = async l => { const r = await l.boundingBox(); return [r.x + r.width / 2, r.y + r.height / 2]; };
+  const said = t => page.waitForFunction(t => document.getElementById('gridDoText').textContent.includes(t), t).catch(async e => { throw new Error(`"${t}" 대신 "${await page.textContent('#gridDoText')}"\n` + e.message); }), tip = t => page.waitForFunction(t => !document.getElementById('dragTip').hidden && document.getElementById('dragTip').textContent.includes(t), t);
+  const haul = async (p, to, t) => { await tile(p).waitFor(); await page.waitForTimeout(300); await page.mouse.move(...await mid(tile(p))); await page.mouse.down(); const q = await mid(row(to)); await page.mouse.move(q[0] + 30, q[1], { steps: 6 }); await page.mouse.move(...q); await tip(t); await shot('w-끌기 ' + t); await page.mouse.up(); };
+  const has = p => page.evaluate(async p => { let d = await navigator.storage.getDirectory(); const l = p.split('/'), f = l.pop(); for (const n of l) d = await d.getDirectoryHandle(n); return d.getFileHandle(f).then(async h => (await h.getFile()).size, () => 0); }, p);
+  s.dirs.add(N); s.files.set(N + '/하나.jpg', photo); s.files.set(N + '/같은.jpg', Buffer.from('원래 있던 파일'));
+  if (!await page.isVisible('#grid')) await page.click('#libBtn'); await page.click('#addNas'); await page.click('#nasGrid .f[title=photo]'); await page.click('#nasGrid .f[title=끌기]'); await page.waitForFunction(() => /끌기$/.test(document.getElementById('nasPath').textContent)); await page.click('#nasPick'); await tile(N + '/하나.jpg').waitFor();
+  if (plain) {
+    await haul(N + '/하나.jpg', name, 'http 주소에서는'); await page.waitForTimeout(300); assert.ok(s.files.has(N + '/하나.jpg'));
+    await row(name).click(); await haul(name + '/집.jpg', N, '‘끌기’ 폴더에 복사'); await said('1장을 ‘끌기’ 폴더에 복사했어요. 원본은 그대로 있어요. http 주소에서는'); await tile(name + '/집.jpg').click(); await page.keyboard.press('Delete'); await page.waitForFunction(() => document.getElementById('gridDoText').textContent.startsWith('http 주소에서는')); assert.deepEqual(s.files.get(N + '/집.jpg'), photo); await tile(name + '/집.jpg').waitFor();
+  } else {
+    await page.evaluate(async ({ B, b }) => { const r = await (await navigator.storage.getDirectory()).getDirectoryHandle(B, { create: true }); for (const n of ['가.jpg', '같은.jpg']) { const w = await (await r.getFileHandle(n, { create: true })).createWritable(); await w.write(Uint8Array.from(atob(b), c => c.charCodeAt(0))); await w.close(); } self.showDirectoryPicker = async () => r; }, { B, b: photo.toString('base64') });
+    await page.click('#addPc'); await haul(B + '/가.jpg', name, `‘${name}’ 폴더로 이동`); await said('폴더로 옮겼어요'); assert.equal(await has(name + '/가.jpg'), photo.length); assert.equal(await has(B + '/가.jpg'), 0);
+    await page.click('#gridDoBack'); await said('원래 폴더로'); assert.equal(await has(B + '/가.jpg'), photo.length); assert.equal(await has(name + '/가.jpg'), 0);
+    // 시놀로지로. 같은 이름이 있으면 양쪽 다 그대로
+    await haul(B + '/가.jpg', N, '‘끌기’ 폴더로 이동'); await said('1장을 ‘끌기’'); assert.deepEqual(s.files.get(N + '/가.jpg'), photo); assert.equal(await has(B + '/가.jpg'), 0); await page.click('#gridDoBack'); await said('원래 폴더로'); assert.equal(await has(B + '/가.jpg'), photo.length); assert.ok(!s.files.has(N + '/가.jpg'));
+    await haul(B + '/같은.jpg', N, '‘끌기’'); await said('같은 이름이 이미 있어요'); assert.equal(s.files.get(N + '/같은.jpg').toString(), '원래 있던 파일'); assert.equal(await has(B + '/같은.jpg'), photo.length);
+    // 덜 올라가면 PC의 원본을 지우지 않는다
+    s.cut = true; await haul(B + '/가.jpg', N, '‘끌기’'); await said('온전히 들어가지 않았어요'); s.cut = false; assert.equal(await has(B + '/가.jpg'), photo.length); s.files.delete(N + '/가.jpg');
+    // Delete: 묻고, 네를 누르면 PC 사진은 작업 폴더 안의 휴지통 폴더로. 이름이 같으면 번호를 붙인다
+    const ask = t => page.waitForFunction(t => document.getElementById('nasAsk').open && document.getElementById('askTitle').textContent.includes(t), t), bin = B + '/#포토잼 휴지통/';
+    await tile(B + '/가.jpg').click(); await page.keyboard.press('Delete'); await ask('사진 1장을 휴지통으로'); await shot('w-삭제 확인'); await page.click('#askNo'); await page.waitForTimeout(200); assert.equal(await has(B + '/가.jpg'), photo.length);
+    await page.keyboard.press('Delete'); await ask('1장'); await page.keyboard.press('Enter'); await said('1장을 휴지통으로 보냈어요'); assert.equal(await has(B + '/가.jpg'), 0); assert.equal(await has(bin + '가.jpg'), photo.length);
+    await page.evaluate(async ({ B, b }) => { const r = await (await navigator.storage.getDirectory()).getDirectoryHandle(B), w = await (await r.getFileHandle('가.jpg', { create: true })).createWritable(); await w.write(Uint8Array.from(atob(b), c => c.charCodeAt(0))); await w.close(); }, { B, b: photo.toString('base64') }); await page.click('#gridAgain');
+    await tile(B + '/가.jpg').click(); await tile(B + '/같은.jpg').click({ modifiers: ['Control'] }); await page.click('#pickAll'); await page.keyboard.press('Delete'); await ask('사진 2장을'); await page.keyboard.press('Enter'); await said('2장을 휴지통으로'); assert.equal(await has(bin + '가 (2).jpg'), photo.length); assert.equal(await has(bin + '같은.jpg'), photo.length); assert.equal(await page.locator('#tree .nm[title*="휴지통"]').count(), 0);
+    // PC로
+    await row(N).click(); await haul(N + '/하나.jpg', B, '‘옮길 곳’ 폴더로 이동'); await said('1장을 ‘옮길 곳’'); assert.equal(await has(B + '/하나.jpg'), photo.length); assert.ok(!s.files.has(N + '/하나.jpg'));
+  }
+  for (const f of [...s.files.keys()]) if (f.startsWith(N + '/')) s.files.delete(f); await page.locator('#tree .d', { has: page.locator(`.nm[title="${N}"]`) }).locator('.rm').click(); await page.click('#libDrop'); await row(N).waitFor({ state: 'detached' }); await row(name).click(); await page.waitForTimeout(500); console.log('끌어서 옮기기 확인 완료');
+}
+// 새로 깐 뒤에 브라우저가 옛 첫 화면을 보여 주면 스스로 다시 열고, 켜 둔 탭에서는 묻는다
+async function swaps(s, page, site, url, plain) {
+  const index = path.join(site, 'index.html'), old = fs.readFileSync(index, 'utf8'), v = /<base href="(v\d+)\/">/.exec(old)[1], base = () => page.evaluate(() => document.querySelector('base').getAttribute('href')); fs.cpSync(path.join(site, v), path.join(site, 'v99'), { recursive: true });
+  let stale = plain ? 0 : 1; await page.route(url, r => r.request().isNavigationRequest() && stale-- > 0 ? r.fulfill({ contentType: 'text/html', body: old }) : r.continue()); // http에서는 크롬이 이렇게 바꿔 준 화면에서 집 안의 주소를 막아서 해 보지 못한다
+  fs.writeFileSync(index, old.replace(`href="${v}/"`, 'href="v99/"'));
+  await page.goto(url); await page.waitForFunction(() => document.querySelector('base')?.getAttribute('href') === 'v99/'); await page.unroute(url); assert.match(await page.textContent('h1 small'), /^\d+\.\d+\.\d+$/);
+  await page.waitForSelector('html.in'); fs.writeFileSync(index, old); await page.evaluate(() => { const t = Date.now; Date.now = () => t() + 10000; new Worker('없는 파일.js'); }); await page.waitForFunction(() => document.getElementById('update').textContent.includes('시놀로지에 새 버전이 설치됐어요')); assert.equal(await base(), 'v99/'); await page.click('#update .main'); await page.waitForFunction(v => document.querySelector('base')?.getAttribute('href') === v, v + '/'); await page.waitForSelector('html.in');
+  fs.rmSync(path.join(site, 'v99'), { recursive: true }); s.missing.length = 0; console.log('옛 화면 바꾸기 확인 완료');
+}
 // 로그인과 이 기기의 사진
 async function folders(context, page, site, plain, host, bad) {
   const photo = fs.readFileSync(path.join(ROOT, 'web/sample.jpg')), nas = await fakeNas({ site, photo }), s = nas.state, url = nas.url.replace('127.0.0.1', host) + SITE + 'index.html';
@@ -33,10 +73,11 @@ async function folders(context, page, site, plain, host, bad) {
     await page.click('#save'); assert.equal(await page.locator('#srcOpt').isDisabled(), plain, '읽기만 되는 폴더에는 저장할 곳으로 나오지 않는다');
     if (!plain) { await page.selectOption('#target', 'src'); await page.click('#saveGo'); await text(page, 'saveInfo', '원본이 있는 폴더에 섬_포토잼.jpg'); await page.click('#saveGo'); await text(page, 'saveInfo', '섬_포토잼 (2).jpg'); }
     else { const [d] = await Promise.all([page.waitForEvent('download'), page.click('#saveGo')]); assert.ok(fs.statSync(await d.path()).size > 50000); }
-    await page.click('#saveCancel');
+    await page.click('#saveCancel'); await drags(page, s, name, plain, photo);
     // 새로고침해도 로그인과 하던 보정이 이어진다
     await page.reload(); await page.waitForSelector('html.in'); await text(page, 'fileName', '섬.jpg'); await page.waitForFunction(() => document.getElementById('expN').value === '1');
     if (!plain) { await page.evaluate(() => 0); await text(page, 'gridInfo', '5장'); } else assert.equal(await page.locator('#tree .rm').count(), 0);
+    await swaps(s, page, site, url, plain); await text(page, 'fileName', '섬.jpg');
     // 로그인이 끝나면 비밀번호 없이 다시 시도하지 않고 막는다
     const n = s.logins; s.sid = ''; await page.reload(); await text(page, 'nasLoginMsg', '로그인이 끝났어요'); assert.ok(!await page.isVisible('#open')); assert.equal(s.logins, n);
     // 다른 계정으로 들어오면 앞 사람의 사진과 폴더가 나오지 않고, 돌아오면 그대로 있다

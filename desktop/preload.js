@@ -16,7 +16,8 @@ contextBridge.exposeInMainWorld('photojamPC', {
   map: (site, lat, lon) => ipcRenderer.invoke('map', site, lat, lon),
   // PC에 있는 작업 폴더
   local: {
-    ...Object.fromEntries(['info', 'pick', 'at', 'on', 'drop', 'scan', 'thumb', 'part', 'open', 'save', 'show', 'dest', 'move', 'trash'].map(k => [k, (...a) => ipcRenderer.invoke('local-' + k, ...a)])),
+    ...Object.fromEntries(['info', 'pick', 'at', 'on', 'drop', 'scan', 'thumb', 'part', 'open', 'save', 'show', 'dest', 'move', 'put', 'trash'].map(k => [k, (...a) => ipcRenderer.invoke('local-' + k, ...a)])),
+    away: p => ipcRenderer.invoke('local-trash', p), // 시놀로지로 옮긴 사진의 원본은 PC의 휴지통으로
     // 탐색기에서 끌어다 놓은 파일(File)을 작업 폴더에 복사한다. 화면은 경로를 정할 수 없다
     take: (file, dir) => fromFile('local-take', file, dir),
   },

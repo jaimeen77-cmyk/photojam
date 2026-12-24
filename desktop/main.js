@@ -70,6 +70,7 @@ handle('local-dest', async (n, at) => {
   return r.canceled ? null : dest = local.show(r.filePaths[0]);
 });
 handle('local-move', tried((p, dir) => local.move(mine(p), dest && dir === dest ? local.real(dest) : mine(dir))));
+handle('local-put', tried((name, data, dir, time) => local.put(name, Buffer.from(data), mine(dir), time)));
 handle('local-trash', tried(p => local.trash(mine(p), shell)));
 // 탐색기에서 끌어다 놓은 사진. 경로는 화면이 아니라 preload.js가 놓은 파일에서 알아낸다
 const dropped = p => { if (typeof p !== 'string' || !path.isAbsolute(p) || !local.isPhoto(p)) throw new Error('denied'); return path.resolve(p); };
