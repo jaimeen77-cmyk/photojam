@@ -15,7 +15,14 @@ async function folders(context, page, site, plain, host, bad) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'photos-')), name = path.basename(dir), sub = path.join(dir, '바다'); fs.mkdirSync(sub);
   fs.writeFileSync(path.join(dir, '집.jpg'), photo); fs.writeFileSync(path.join(sub, '섬.jpg'), photo); fs.writeFileSync(path.join(sub, '메모.txt'), 'x'); fs.writeFileSync(path.join(sub, '샘플.dng'), dng(600, 400, 1));
   try {
-    await page.goto(url); await login(page);
+    // 새 버전 알림. 같은 버전이면 조용하고, 새 버전이면 우리 릴리스의 파일만 받게 한다
+    const now = JSON.parse(fs.readFileSync(path.join(ROOT, 'desktop/package.json'))).version, link = v => `https://github.com/jaimeen77-cmyk/photojam-release/releases/download/v${v}/photojam-nas-${v}.spk`; let list = { version: now + '-1', link: link(now) };
+    await context.route('https://raw.githubusercontent.com/**', r => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { packages: [list] } }));
+    const checked = () => page.waitForResponse(/synology\.json/).then(() => page.waitForTimeout(200));
+    await Promise.all([checked(), page.goto(url)]); await login(page); assert.ok(!await page.isVisible('#update'));
+    list = { version: '99.0.0-1', link: 'https://example.com/a.spk' }; await Promise.all([checked(), page.reload()]); await page.waitForSelector('html.in'); assert.ok(!await page.isVisible('#update'));
+    list.link = link('99.0.0'); await Promise.all([checked(), page.reload()]); await page.waitForSelector('html.in'); await text(page, 'update', '새 버전(99.0.0)이 나왔어요'); if (process.env.PHOTOJAM_SHOTS) await page.screenshot({ path: path.join(process.env.PHOTOJAM_SHOTS, 'w-새 버전.png') });
+    await page.evaluate(() => { self.open = u => { self.went = u; }; }); await page.click('#update .main'); assert.equal(await page.evaluate(() => self.went), link('99.0.0')); await text(page, 'update', '수동 설치'); await page.click('#update button:last-child');
     if (!plain) { // 진짜 폴더 고르기 창은 시험에서 못 누르므로, 브라우저 안의 저장소에 같은 모양의 폴더를 만들어 돌려준다
       await page.evaluate(async ({ name, b }) => { const r = await (await navigator.storage.getDirectory()).getDirectoryHandle(name, { create: true }), sea = await r.getDirectoryHandle('바다', { create: true }), put = async (d, n) => { const w = await (await d.getFileHandle(n, { create: true })).createWritable(); await w.write(Uint8Array.from(atob(b), c => c.charCodeAt(0))); await w.close(); };
         await put(r, '집.jpg'); await put(sea, '섬.jpg'); await put(sea, '샘플.dng'); FileSystemHandle.prototype.queryPermission ??= async () => 'granted'; self.showDirectoryPicker = async () => r; }, { name, b: photo.toString('base64') });

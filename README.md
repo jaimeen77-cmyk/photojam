@@ -91,7 +91,7 @@ cd desktop && npm ci && node test/web.js && node test/web.js plain   # 가짜 �
 - 화면 파일만 내려주고, 사진 계산은 여는 기기의 브라우저가 합니다. 시놀로지에서 따로 도는 프로그램은 없습니다.
 - 브라우저는 주소나 포트가 다른 곳의 요청을 막습니다. 그래서 Web Station이 아니라 DSM과 같은 주소에 두어야 시놀로지에 연결됩니다(`web/nas-web.js`).
 - http로 열면 브라우저가 로그인 저장과 WebGPU를 막습니다. https가 좋습니다.
-- 업데이트: 패키지 센터 > 설정 > 패키지 소스에 `http://127.0.0.1:5000/photojam/update`를 한 번 추가하면 새 버전이 패키지 센터에 나옵니다. 목록은 릴리스할 때 `photojam-release`의 `synology.json`에 적습니다(`scripts/spk-catalog.js`).
+- 업데이트: 패키지 센터 > 설정 > 패키지 소스에 `http://127.0.0.1:5000/photojam/update`를 한 번 추가하면 새 버전이 패키지 센터에 나옵니다. 목록은 릴리스할 때 `photojam-release`의 `synology.json`에 적습니다(`scripts/spk-catalog.js`). 패키지 센터가 이 주소를 받아 주는지는 아직 확인하지 못해서, 포토잼 화면도 같은 목록을 보고 새 버전을 알려 주고 설치 파일을 받게 합니다(`web/update.js`).
 - 기기의 사진(`web/folders-web.js`): PC에서는 폴더를, 휴대폰에서는 사진을 골라 추가합니다. https로 연 크롬과 엣지에서는 폴더를 기억하고 그 폴더에 저장까지 합니다. http나 다른 브라우저에서는 읽기만 하고, 새로고침하면 다시 골라야 합니다.
 - 실제 DSM에서는 화면이 열리는 것까지 확인했고, 아이폰 사파리에서는 아직 확인하지 않았습니다.
 
