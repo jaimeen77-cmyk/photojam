@@ -84,6 +84,9 @@ async function pc(page) {
   await kind(page, '선형'); await drag([.5, .2], [.5, .5]); assert.deepEqual(await names(page), ['마스크 1']);
   await page.fill('#m_expN', '-1.5'); await page.press('#m_expN', 'Tab'); assert.equal(await page.isChecked('#maskSee'), false, '보정하면 빨간 표시가 꺼진다');
   await page.click('#maskNew'); await kind(page, '방사형'); await drag([.5, .5], [.65, .65]);
+  const top = async s => (await page.locator(s).boundingBox()).y; // 고르는 칸은 누른 단추 쪽에, 새 마스크는 그 아래에 있다
+  for (const t of ['더하기', '빼기', '교차']) { await page.click(`#maskList button:text-is("${t}")`); const y = [await top(`#maskList button:text-is("${t}")`), await top('#maskKinds'), await top('#maskNew')]; assert.ok(y[0] < y[1] && y[1] < y[2], t + ' 단추 차례 ' + y); }
+  await shot(page, '65-마스크 교차 고르기'); await page.click('#maskList .mk:not(.on) .nm'); assert.equal(await page.isVisible('#maskKinds'), false); await page.click('#maskList .mk:not(.on) .nm');
   await page.click('#maskList button:text-is("빼기")'); await kind(page, '브러시'); await drag([.45, .5], [.55, .5]);
   assert.equal(await page.locator('#maskList .mp').count(), 2); assert.deepEqual(await names(page), ['마스크 1', '마스크 2']);
   await page.click('#maskNew'); await kind(page, '색상 범위'); await page.mouse.click(...at(.5, .4)); await page.click('#maskNew'); await kind(page, '밝기 범위'); assert.equal((await names(page)).length, 4);

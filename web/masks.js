@@ -121,7 +121,7 @@ self.PhotojamMasks=function(app){
   const btn=(t,label,fn,c='')=>{ const b=document.createElement('button'); b.type='button'; b.textContent=t; b.title=label; b.setAttribute('aria-label',label); b.className=c; b.onclick=fn; return b; };
   const nameOf=p=>KINDS[p.kind==='ai'?p.what:p.kind];
   function render(){
-    const host=$('maskList'), m=mask(), p=piece(), some=list().length>0; host.replaceChildren();
+    const host=$('maskList'), kinds=$('maskKinds'), m=mask(), p=piece(), some=list().length>0; $('maskNew').after(kinds); host.replaceChildren();
     for(const q of list()){ const d=document.createElement('div'), cur=q===m; d.className='mk'+(cur?' on':'')+(q.off?' off':'');
       const nm=btn(q.name,q.name+' 고르기',()=>{ pending=asking=null; more=false; if(sel!==q.id){ sel=q.id; part=q.parts.at(-1)?.id; see=!Object.values(q.adj).some(Boolean); } render(); app.paint(); },'nm'); nm.setAttribute('aria-pressed',cur);
       nm.ondblclick=()=>rename(q,nm);
@@ -135,7 +135,7 @@ self.PhotojamMasks=function(app){
       const a=document.createElement('div'); a.className='row'; for(const k of ['add','sub','int']){ const b=btn(OPS[k][1],'이 마스크에 '+OPS[k][1],()=>{ pending=null; asking=asking?.op===k&&asking.into===q.id?null:{op:k,into:q.id}; render(); }); if(asking?.op===k) b.classList.add('flag'); a.append(b); }
       const c=document.createElement('div'); c.className='row'; const inv=btn('반전','마스크 전체 반전',()=>{ q.inv=!q.inv; app.commit(); },q.inv?'flag':''); inv.setAttribute('aria-pressed',q.inv);
       c.append(inv,btn('복제','마스크 복제',()=>{ if(list().length>=MAX) return app.say('마스크는 '+MAX+'개까지 만들 수 있어요.',4000); const [n]=copy([q]); n.id=uid(); n.name=q.name+' 복사'; n.parts.forEach(p=>p.id=uid()); app.P().masks=[...list(),n]; sel=n.id; part=n.parts.at(-1)?.id; app.commit(); }),btn('이름','마스크 이름 바꾸기',()=>rename(q,nm)),btn('삭제','마스크 삭제',()=>{ app.P().masks=list().filter(x=>x!==q); sel=part=null; app.commit(); }));
-      host.append(a,c); }
+      host.append(a,c); if(asking?.into===q.id) host.append(kinds); } // 더하기, 빼기, 교차를 누르면 고르는 칸이 그 마스크의 단추 바로 아래에 나오고 새 마스크는 그 밑으로 내려간다
     const choosing=!pending&&(asking||!some);
     $('maskNew').hidden=!some||!!choosing&&!asking?.into; $('maskNew').textContent=pending?'취소':'새 마스크';
     $('maskKinds').hidden=!choosing; $('maskKindsTitle').textContent=asking?.into?'무엇을 '+({add:'더할까요?',sub:'뺄까요?',int:'교차할까요?'})[asking.op]:'어디를 고를까요?'; for(const b of $('maskKinds').querySelectorAll('button')) b.disabled=busy||!app.loaded();
