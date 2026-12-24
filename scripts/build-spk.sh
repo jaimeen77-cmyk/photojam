@@ -21,9 +21,9 @@ for n in 16 24 32 48 64 72 256; do cp "assets/spk/icon_$n.png" "$UI/images/photo
 cat > "$UI/manifest.json" <<EOF
 {"name":"포토잼","short_name":"포토잼","start_url":"index.html","scope":"./","display":"standalone","background_color":"#1c1c1d","theme_color":"#1c1c1d","icons":[{"src":"images/photojam_256.png","sizes":"256x256","type":"image/png"}]}
 EOF
-# DSM 메인 메뉴의 아이콘. 누르면 새 탭으로 연다
+# DSM 메인 메뉴의 아이콘. 누르면 새 탭으로 연다. 주소는 /부터 적는다. 개발자 문서의 예처럼 3rdparty/로 시작하면 DSM 7은 /webman/을 빼고 열어 페이지를 찾지 못한다
 cat > "$UI/config" <<EOF
-{".url":{"kr.photojam.app":{"type":"url","title":"포토잼","desc":"사진 보정","icon":"images/photojam_{0}.png","url":"3rdparty/photojam/index.html","allUsers":true}}}
+{".url":{"kr.photojam.app":{"type":"url","title":"포토잼","desc":"사진 보정","icon":"images/photojam_{0}.png","url":"/webman/3rdparty/photojam/index.html","allUsers":true}}}
 EOF
 cat > "$SPK/INFO" <<EOF
 package="photojam"

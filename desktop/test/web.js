@@ -4,13 +4,15 @@
 //   node desktop/test/web.js plain      집 안에서 http로 열었을 때(브라우저가 일부 기능을 막는다)
 const { chromium } = require('playwright-core'), { execFileSync } = require('node:child_process');
 const assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
-const { nasFlow } = require('./nas-flow.js'), ROOT = path.join(__dirname, '../..'), plain = process.argv.includes('plain');
+const { nasFlow } = require('./nas-flow.js'), { SITE } = require('./fake-nas.js'), ROOT = path.join(__dirname, '../..'), plain = process.argv.includes('plain');
 
 (async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'photojam-')), out = path.join(ROOT, 'dist-spk'), spk = fs.readdirSync(out).find(f => f.endsWith('.spk'));
   execFileSync('tar', ['xf', path.join(out, spk), '-C', tmp]); execFileSync('tar', ['xzf', path.join(tmp, 'package.tgz'), '-C', tmp]);
   const site = path.join(tmp, 'ui'), app = JSON.parse(fs.readFileSync(path.join(site, 'config')))['.url'], info = fs.readFileSync(path.join(tmp, 'INFO'), 'utf8');
   assert.ok(app[/dsmappname="(.+)"/.exec(info)[1]]); assert.match(info, /^version="\d+(\.\d+)*-\d+"$/m);
+  // DSM 7은 메뉴의 주소를 맨 위(/)에서부터 푼다
+  assert.equal(new URL(app['kr.photojam.app'].url, 'http://nas/').pathname, SITE + 'index.html');
   // 이름으로 열면 http에서는 진짜 시놀로지처럼 안전하지 않은 곳으로 친다(127.0.0.1은 예외라 시험이 안 된다)
   const host = plain ? 'nas.test' : '127.0.0.1', browser = await chromium.launch({ executablePath: process.env.CHROME || '/opt/pw-browsers/chromium', args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--host-resolver-rules=MAP nas.test 127.0.0.1'] });
   const context = await browser.newContext({ viewport: { width: 1400, height: 900 }, ignoreHTTPSErrors: true }), page = await context.newPage(), bad = [];
