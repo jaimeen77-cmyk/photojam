@@ -9,7 +9,8 @@ async function nasFlow(page, tmp, { host = '127.0.0.1', stored, library, site, p
   const shot = n => SHOT && page.screenshot({ path: path.join(SHOT, n + '.png') });
   try {
     if (site) await page.goto(url + SITE + 'index.html');
-    if (site) { await page.waitForSelector('#nasId'); await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); assert.ok(await page.isVisible('#nasId') && !await page.isVisible('#open') && !await page.isVisible('.nasClose'), '로그인하기 전에는 아무것도 보이지 않는다'); }
+    if (site) { await page.waitForSelector('#nasId'); await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); assert.ok(!await page.isVisible('#open') && !await page.isVisible('.nasClose'), '로그인하기 전에는 아무것도 보이지 않는다');
+      await page.waitForSelector('#nasId', { timeout: 5000 }); assert.ok(!await page.isVisible('#open')); } // 크롬은 Esc를 두 번 누르면 창을 닫고, 앱이 바로 다시 연다(web/nas.js의 onclose). 그 사이의 짧은 틈을 기다린다
     else await page.click('#nasBtn'); if (site) { assert.ok(!await page.isVisible('#nasAddr')); if (await page.isVisible('#nasKeep')) await page.check('#nasKeep'); } else await page.fill('#nasAddr', url); await page.fill('#nasId', s.account); await page.fill('#nasPw', s.password); await page.click('#nasGo');
     if (!site) { await page.waitForSelector('#nasCert:not([hidden])'); assert.equal(s.logins, 0, '인증서를 허락하기 전에는 로그인하지 않는다'); await shot('1-인증서'); await page.click('#nasGo'); }
     await page.waitForSelector('#nasOtpRow:not([hidden])'); await shot('2-2단계'); await page.fill('#nasOtp', s.otp); await page.click('#nasGo');
