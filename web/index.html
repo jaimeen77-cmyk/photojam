@@ -77,7 +77,7 @@
     <canvas id="paint" hidden></canvas>
     <svg id="maskLayer" hidden aria-label="마스크 손잡이"></svg>
     <img id="peek" alt="" hidden>
-    <div id="cropBox" hidden><i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i></div>
+    <div id="cropBox" hidden><svg preserveAspectRatio="none" aria-hidden="true"><path/><path/></svg><i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i></div>
     <svg id="guides" hidden></svg>
     <svg id="eyeLayer" hidden></svg>
     <svg id="spotLayer" hidden></svg>
@@ -179,6 +179,9 @@
       <div class="pane" data-p="crop">
       <section data-s="crop"><h2>자르기 <button data-reset="crop">초기화</button></h2>
         <div id="ratios"></div>
+        <h3>구도 보기</h3>
+        <div id="compose" title="다음 구도 (O)"></div>
+        <div id="composeTurn" class="row" hidden><button type="button" title="구도 안내선만 90도 돌리기 (Shift+O)">구도 돌리기</button><button type="button" title="구도 안내선만 좌우로 뒤집기">구도 뒤집기</button></div>
         <h3>수평 맞추기</h3>
         <div id="upright"><button data-m="off">끄기</button><button data-m="auto">자동</button><button data-m="level">수평</button><button data-m="vertical">수직</button><button data-m="full">전체</button><button data-m="guide">안내선</button></div>
         <div class="sliders"></div>
@@ -382,6 +385,7 @@
 <script src="sync.js"></script>
 <script src="applied.js"></script>
 <script src="compare.js"></script>
+<script src="compose.js"></script>
 <script src="shots.js"></script>
 <script src="make.js"></script>
 <script src="make-movie.js"></script>
