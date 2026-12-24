@@ -30,7 +30,7 @@ $('makeSort').onchange=()=>{ const f=ORDER[$('makeSort').value]; if(f){ list.sor
 
 let lookT=0; // 막대를 끄는 동안 미리보기를 너무 자주 다시 만들지 않는다
 function look(wait=0){ clearTimeout(lookT); const me=++turn, live=()=>me===turn&&box.open&&!busy(); $('makeSay').textContent=''; if(list.length<now.min) return;
-  lookT=setTimeout(()=>Promise.resolve(now.preview([...list],{canvas:$('makeView'),live,say:t=>{ if(live()) $('makeSay').textContent=t; },frame:(p,n)=>shots().frame(p,n)})).catch(e=>{ if(!live()) return; console.error(e); $('makeSay').textContent='미리보기를 만들지 못했어요.'; }),wait); }
+  lookT=setTimeout(()=>Promise.resolve(now.preview([...list],{canvas:$('makeView'),live,say:t=>{ if(live()) $('makeSay').textContent=t; },frame:(p,n,like)=>shots().frame(p,n,undefined,like)})).catch(e=>{ if(!live()) return; console.error(e); $('makeSay').textContent='미리보기를 만들지 못했어요.'; }),wait); }
 function choose(k){ now=k; kept=null; $('makeMsg').textContent=''; try{ localStorage.setItem('photojam-make',k.id); }catch{} const c=$('makeView'); c.width=300; c.height=200; for(const h of $('makeSet').children) h.hidden=h.dataset.k!==k.id; draw(); look(); }
 
 async function open(l,when){ if(box.open||!l.length||!kinds.size) return; day=when; list=[...l].sort(ORDER.old); cur=null; kept=null; $('makeSort').value='old'; $('makeDir').textContent=folder(l[0]); let id=''; try{ id=localStorage.getItem('photojam-make'); }catch{}
@@ -46,7 +46,7 @@ const why=e=>e.nas||e.say?e.message:/memory|alloc|canvas|too-large/i.test(e.mess
 
 async function go(){ const k=now, l=[...list], me=++runs, live=()=>me===runs&&box.open; work=1; turn++; kept=null; $('makeMsg').textContent=''; const say=(t,q)=>{ if(!live()) return; $('makeDo').textContent=t; if(q!=null) $('makeBar').value=q; }; say('준비하는 중이에요',0); draw();
   navigator.wakeLock?.request('screen').then(w=>{ if(live()&&busy()) wake=w; else w.release(); },()=>{}); // 휴대폰 화면이 꺼지면 계산이 멈춘다
-  let r=null; try{ r=await k.make(l,{progress:say,live,frame:(p,n)=>shots().frame(p,n,t=>say(p.name+': '+t))}); if(!live()) return;
+  let r=null; try{ r=await k.make(l,{progress:say,live,frame:(p,n,like)=>shots().frame(p,n,t=>say(p.name+': '+t),like)}); if(!live()) return;
     if(!r?.blob) throw new Error('blob'); say('원본이 있는 폴더에 저장하는 중이에요',1); const n=await save(r,l[0]); if(!live()) return note(n+' 파일을 저장했어요.'); finish(); note(n+' 파일을 '+folder(l[0])+' 폴더에 만들었어요.'+(r.note?' '+r.note:''),r); }
   catch(e){ if(!live()) return; if(!e.nas&&!e.say) console.error(e); stop(); if(r?.blob){ kept=r; $('makeElse').textContent=elsewhere.name; }
     $('makeMsg').textContent=r?.blob?(e.say?e.message:'원본이 있는 폴더에 저장하지 못했어요. '+(e.nas?e.message:'쓰기 권한과 남은 공간을 확인해 주세요.'))+' 만든 파일은 아래 단추로 받을 수 있어요.':why(e)||'만들지 못했어요. 다시 해 보세요.'; draw(); } }

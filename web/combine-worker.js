@@ -1,12 +1,12 @@
 // 초점 합성과 파노라마의 작업자. 화면이 멈추지 않게 따로 돈다. 부르는 쪽은 combine.js
 //   사진은 need로 한 장씩 받아 쓰고 바로 버린다. 처음에 작은 크기로 모두 한 번(맞추기와 미리보기), 만들 때 큰 크기로 한 번씩 더 받는다
-//   받는 것: {start:{kind,n,phone,mem}}, {preview:설정}, {make:설정}, {frame:번호,bitmap|error}. 보내는 것: {need,edge}, {step:[글,0~1]}, {view,note}, {done,w,h,note}, {error}
+//   받는 것: {start:{kind,n,phone,mem}}, {preview:설정}, {make:설정}, {frame:번호,bitmap|error}. 보내는 것: {need,edge,like}(like: 나중에 받을 큰 크기), {step:[글,0~1]}, {view,note}, {done,w,h,note}, {error}
 importScripts('align.js','stack.js','pano.js');
 {
 const S=PhotoStack, A=PhotoAlign, Q=PhotoPano;
 let kind='', n=0, small=[], edge=1400, room={}, plan=null, asked=null, line=Promise.resolve();
 const step=(t,p)=>postMessage({step:[t,p]}), fail=t=>Object.assign(new Error(t),{say:true});
-const ask=(need,edge)=>new Promise((ok,no)=>{ asked={ok,no}; postMessage({need,edge}); });
+const ask=(need,edge)=>new Promise((ok,no)=>{ asked={ok,no}; postMessage({need,edge,like:Math.round(Math.sqrt(room.frame*1.5))}); });
 const board=(w,h)=>{ const c=new OffscreenCanvas(w,h), x=c.getContext('2d',{willReadFrequently:true}); if(!x) throw new Error('canvas'); x.imageSmoothingQuality='high'; return [c,x]; };
 function pixels(b,most){ const f=Math.min(1,most/Math.max(b.width,b.height)), w=Math.max(1,Math.round(b.width*f)), h=Math.max(1,Math.round(b.height*f)), [c,x]=board(w,h); x.fillStyle='#fff'; x.fillRect(0,0,w,h); x.drawImage(b,0,0,w,h); b.close(); const d=x.getImageData(0,0,w,h); c.width=c.height=0; return {w,h,d:d.data}; }
 // 큰 결과를 몇백 줄씩 채워 JPEG로 만든다. fill(색들,첫 줄,줄 수)
@@ -40,7 +40,7 @@ async function stackView(o){ const {w,h}=plan, [x0,y0,W,H]=span(w,h), [c,x]=boar
   // 찍는 동안 밝기가 조금씩 달라졌으면 가운데 사진에 맞춘다. 초점이 달라도 평균 밝기는 거의 같다
   if(!plan.pick){ const mean=plan.at.map((p,i)=>{ if(!p) return null; const d=draw(i).getImageData(0,0,W,H).data, v=[1,1,1]; for(let q=0;q<d.length;q+=28) for(let c=0;c<3;c++) v[c]+=d[q+c]; return v; }), ref=mean[n>>1]; plan.gain=mean.map(v=>v?v.map((a,c)=>Math.max(.75,Math.min(1.33,ref[c]/a))):null); }
   const r=await fuse(draw,W,H,1,{...o,pick:plan.pick}); plan.pick=r.pick; const d=new ImageData(W,H); r.fill(d.data,0,H); c.width=c.height=0; return d; }
-async function stackMake(o){ const a=plan.w/plan.h, most=Math.round(Math.sqrt(room.frame*Math.max(a,1/a))), {used}=plan, blobs=[]; let W,H,x0,y0,full=null,k,c,x;
+async function stackMake(o){ const most=Math.round(Math.sqrt(room.frame*1.5)), {used}=plan, blobs=[]; let W,H,x0,y0,full=null,k,c,x;
   if(!plan.pick) await stackView(o); // 밝기를 맞출 값을 구한다
   const draw=async(i,turn)=>{ if(turn){ const b=await createImageBitmap(blobs[i]); x.drawImage(b,0,0); b.close(); return x; }
     const b=await ask(i,most); if(!full){ const f=Math.min(1,most/Math.max(b.width,b.height)); full={w:Math.round(b.width*f),h:Math.round(b.height*f)}; k=full.w/plan.w; [x0,y0,W,H]=span(full.w,full.h); [c,x]=board(W,H); }
