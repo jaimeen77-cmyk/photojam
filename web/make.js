@@ -5,6 +5,7 @@
 //     sample:{svg,text},                     // 없어도 된다. 미리보기가 나오기 전과 만들 수 없을 때 보일 예시 그림과 설명
 //     make(list, {progress(글,0~1),live,frame}) → {blob,name,note,poster} }) // name: 확장자까지, note: 끝난 뒤 덧붙일 말, poster: 목록에 보일 그림(영상만)
 //   frame(사진, 긴 변 픽셀 또는 0=원본): 보정한 모습의 캔버스(shots.js). 다 쓰면 width=height=0으로 비운다
+//     close()                                // 창이 닫힐 때. 미리보기에 쓴 그림을 비운다
 //   멈춤을 누르면 live()가 거짓이 되고, 그 뒤에 던진 오류나 돌려준 값은 버린다
 {
 const $=id=>document.getElementById(id), el=(tag,cls,text)=>{ const e=document.createElement(tag); if(cls) e.className=cls; if(text) e.textContent=text; if(tag==='button') e.type='button'; return e; };
@@ -41,7 +42,7 @@ async function open(l,when){ if(box.open||!l.length||!kinds.size) return; day=wh
   note(''); box.showModal(); strip(); choose(kinds.get(id)||[...kinds.values()][0]);
   for(const p of l){ if(!box.open) return; if(urls.has(p.key)) continue; try{ const b=await thumb(p); if(!box.open) return; urls.set(p.key,URL.createObjectURL(b)); strip(); }catch{} } }
 shots=(make=>()=>tool??=make())(shots);
-box.onclose=()=>{ turn++; work=0; kept=null; tool?.close(); tool=null; for(const u of urls.values()) URL.revokeObjectURL(u); urls.clear(); const c=$('makeView'); c.width=c.height=0; };
+box.onclose=()=>{ turn++; work=0; kept=null; for(const k of kinds.values()) k.close?.(); tool?.close(); tool=null; for(const u of urls.values()) URL.revokeObjectURL(u); urls.clear(); const c=$('makeView'); c.width=c.height=0; };
 box.oncancel=e=>{ if(busy()) e.preventDefault(); }; // 만드는 동안에는 Esc로 닫히지 않는다. 멈춤을 누른다
 const stop=()=>{ work=0; runs++; wake?.release?.().catch(()=>{}); wake=null; tool?.close(); tool=null; }; let runs=0;
 $('makeNo').onclick=()=>{ if(!busy()) return box.close(); stop(); $('makeMsg').textContent='멈췄어요. 만든 파일은 없어요.'; draw(); look(); };
