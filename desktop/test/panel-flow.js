@@ -61,7 +61,9 @@ async function pc(page) {
   await page.click('#wbPick'); assert.ok(await page.isVisible('#aim')); await page.mouse.click(...on(.5, .28)); assert.equal(await page.isVisible('#aim'), false, '한 번 고르면 끝난다'); assert.equal(await page.inputValue('#wb'), 'custom'); await page.click('[data-reset=basic]'); assert.equal(await value(page, 'temp'), '0');
   // 곡선과 색상 혼합: 사진에서 끌기
   await fold.only(page, 'curve'); const pts = await page.locator('#curve circle').count(); await page.click('#curveAim'); await drag(on(.5, .4), 0, -50); assert.equal(await page.locator('#curve circle').count(), pts + 1, '누른 밝기에 점이 생긴다'); await page.click('#curveAim'); await page.click('[data-reset=curve]'); assert.equal(await page.locator('#curve circle').count(), pts);
-  await curveTwice(page, { drag: (p, d) => drag(p, ...d), twice: p => page.mouse.dblclick(...p, { delay: 30 }) });
+  // 누른 시각을 정해서 보내, 느린 기계에서도 간격이 같다
+  { const cdp = await page.context().newCDPSession(page); await curveTwice(page, { drag: (p, d) => drag(p, ...d), twice: async ([x, y]) => { await page.mouse.move(x, y); const t = Date.now() / 1000 - .4;
+    for (const [type, clickCount, at] of [['mousePressed', 1, 0], ['mouseReleased', 1, .05], ['mousePressed', 2, .25], ['mouseReleased', 2, .3]]) await cdp.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount, timestamp: t + at }); } }); await cdp.detach(); }
   // 윈도우는 배경이 투명한 목록을 밝게 펼친다. 펼친 목록의 글자와 배경은 늘 직접 정한 색이어야 한다
   assert.deepEqual(await page.$$eval('select option', l => [...new Set(l.map(o => { const c = getComputedStyle(o); return c.color + ' / ' + c.backgroundColor; }))]), ['rgb(240, 240, 240) / rgb(31, 31, 32)'], '펼친 목록의 글자색');
   await fold.only(page, 'mix'); await page.selectOption('#mixBy', 'lu'); assert.ok(await page.isVisible('#lu0') && await page.isVisible('#lu7') && !await page.isVisible('#hue0')); await page.click('#mixAim'); await drag(on(.2, .68), 0, -60); assert.ok((await page.$$eval('[id^=lu][type=range]', l => l.some(i => +i.value > 0))), '누른 색의 광도가 오른다'); await page.click('#mixAim'); await page.selectOption('#mixBy', 'c');
