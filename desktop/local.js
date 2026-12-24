@@ -1,5 +1,5 @@
 // PC에 있는 작업 폴더: 폴더 읽기, 작은 그림, 사진 읽기. 화면에는 어디서나 /로 나눈 경로를 넘기고, 고른 작업 폴더 밖은 읽지 않는다
-const fs = require('node:fs'), path = require('node:path'), { movie } = require('./www/synology-core.js');
+const fs = require('node:fs'), path = require('node:path'), { movie, safeName } = require('./www/synology-core.js');
 const PHOTO = /\.(jpe?g|png|webp|avif|bmp|gif|arw|rw2|dng|cr2|cr3|crw|nef|nrw|sr2|srf|raf|orf|pef|srw|x3f|3fr|iiq|rwl|erf|mrw)$/i;
 const PLAIN = /\.(jpe?g|png|webp|avif|bmp|gif)$/i;
 const show = p => p.split(path.sep).join('/').replace(/\/+$/, ''); // D:\ 는 D: 로
@@ -79,6 +79,13 @@ async function copy(file, dir) {
   try { await fs.promises.copyFile(file, to); await fs.promises.utimes(to, was.atime, was.mtime); if ((await fs.promises.stat(to)).size !== was.size) throw fail('short'); return path.basename(to); }
   catch (e) { await fs.promises.unlink(to).catch(() => {}); throw e; }
 }
+// 시놀로지에서 받은 사진을 이름 그대로 넣는다. time: 파일 날짜(밀리초)
+async function put(name, data, dir, time) {
+  name = String(name); if (name !== path.basename(name) || safeName(name) !== name) throw fail('name');
+  const to = path.join(dir, name), h = await fs.promises.open(to, 'wx');
+  try { await h.writeFile(data); await h.close(); if (time > 0) await fs.promises.utimes(to, new Date(), new Date(time)); if ((await fs.promises.stat(to)).size !== data.length) throw fail('short'); return name; }
+  catch (e) { await h.close().catch(() => {}); await fs.promises.unlink(to).catch(() => {}); throw e; }
+}
 // 휴지통으로 보낸다. 휴지통이 없는 드라이브면 지우지 않고 실패한다(윈도우의 일렉트론이 그렇게 한다)
 async function trash(file, shell) {
   if (!(await fs.promises.stat(file)).isFile()) throw fail('ENOENT');
@@ -87,6 +94,6 @@ async function trash(file, shell) {
   return true;
 }
 // 실패한 까닭을 화면에 넘길 말로
-const why = e => ({ ENOENT: 'gone', EEXIST: 'exists', EPERM: 'locked', EACCES: 'locked', EBUSY: 'locked', EROFS: 'locked', ENOSPC: 'full', trash: 'trash', 'same-dir': 'same-dir' })[e.code] || 'failed';
+const why = e => ({ ENOENT: 'gone', EEXIST: 'exists', EPERM: 'locked', EACCES: 'locked', EBUSY: 'locked', EROFS: 'locked', ENOSPC: 'full', trash: 'trash', name: 'name', 'same-dir': 'same-dir' })[e.code] || 'failed';
 const isPhoto = p => PHOTO.test(p);
-module.exports = { move, copy, trash, why, isPhoto, scan, thumb, part, preview, within, any, show, real };
+module.exports = { move, copy, put, trash, why, isPhoto, scan, thumb, part, preview, within, any, show, real };

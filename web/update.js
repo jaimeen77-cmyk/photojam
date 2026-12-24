@@ -25,6 +25,14 @@ else if(cap){
 
 // 시놀로지에 까는 웹 버전: 공개된 목록(scripts/spk-catalog.js)을 보고 알린다. 화면에서는 패키지를 설치할 수 없어 받은 파일을 패키지 센터에서 고르게 한다
 else if(document.documentElement.dataset.nas==='web'){
+  // 패키지를 새로 깔아도 브라우저가 갖고 있던 옛 첫 화면을 보여 줄 수 있다. 시놀로지에 있는 첫 화면이 가리키는 폴더(v시각/)와 다르면 다시 연다
+  const mine=document.querySelector('base')?.getAttribute('href'), other=async()=>{ const r=await fetch(location.pathname,{cache:'reload'}), m=/<base href="(v\d+\/)">/.exec(await r.text()); return mine&&m&&m[1]!==mine?m[1]:''; };
+  const swap=()=>{ text.textContent='시놀로지에 새 버전이 설치됐어요.'; go.textContent='새로고침'; go.onclick=()=>location.reload(); bar.hidden=false; }, quiet=e=>console.warn('설치된 버전 확인 실패',e?.message);
+  other().then(v=>{ if(!v) return; if(sessionStorage.getItem('photojam-swap')===v) return swap(); sessionStorage.setItem('photojam-swap',v); location.reload(); }).catch(quiet); // 다시 열어도 그대로면 되풀이하지 않는다
+  // 켜 둔 탭에서는 하던 일이 있을 수 있어 묻기만 한다
+  let seen=Date.now(); const look=ms=>{ if(document.hidden||Date.now()-seen<ms) return; seen=Date.now(); other().then(v=>{ if(v) swap(); }).catch(quiet); }; document.addEventListener('visibilitychange',()=>look(60000));
+  // 새로 깔면 옛 폴더가 지워져서, 켜 둔 탭은 뒤에서 일하는 파일과 AI 모델을 받지 못한다. 그때도 살펴본다
+  self.Worker=class extends self.Worker{ constructor(...a){ super(...a); this.addEventListener('error',()=>look(3000)); this.addEventListener('message',e=>{ if(e.data?.error) look(3000); }); } };
   const RELEASES='https://github.com/jaimeen77-cmyk/photojam-release/releases/download/', nums=v=>String(v).split('-')[0].split('.').map(Number);
   const newer=(a,b)=>{ for(let i=0;i<3;i++) if(a[i]!==b[i]) return a[i]>b[i]; return false; };
   go.textContent='받기';

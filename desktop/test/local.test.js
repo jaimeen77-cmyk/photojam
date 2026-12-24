@@ -1,6 +1,6 @@
 // PC 작업 폴더: 폴더 밖 막기, 목록, RAW 안의 작은 그림
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
-const { move, copy, trash, why, scan, thumb, part, preview, within, any, show } = require('../local.js');
+const { move, copy, put, trash, why, scan, thumb, part, preview, within, any, show } = require('../local.js');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'photojam-')), jpeg = Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.alloc(40000)]);
 test('고른 폴더 밖은 읽지 않는다', () => {
   const r = show(tmp); assert.equal(within(r, r + '/a/b.jpg'), path.join(tmp, 'a', 'b.jpg')); assert.equal(within(r, r), path.resolve(tmp)); assert.ok(within(r, r + '/..사진/a.jpg'));
@@ -37,6 +37,10 @@ test('옮길 때 덮어쓰지 않고, 실패하면 원본이 남는다', async (
     fs.unlinkSync(to); put(); P.rename = async (x, y) => { await rename(x, y); return err('EIO')(); }; await assert.rejects(move(f, b)); is(f, null); is(to, '원본');
   } finally { Object.assign(P, { rename, copyFile, unlink }); }
   await assert.rejects(trash(to, { trashItem: err('x') }), code('trash')); is(to, '원본'); await assert.rejects(trash(to, { trashItem: async () => {} }), code('trash')); await trash(to, { trashItem: unlink }); is(to, null);
+});
+test('시놀로지에서 받은 사진을 이름 그대로 넣고 덮어쓰지 않는다', async () => {
+  const d = path.join(tmp, '받음'), f = path.join(d, '새.jpg'), old = 1600000000000; fs.mkdirSync(d); assert.equal(await put('새.jpg', Buffer.from('사진'), d, old), '새.jpg'); assert.equal(fs.readFileSync(f, 'utf8'), '사진'); assert.equal(fs.statSync(f).mtimeMs, old);
+  await assert.rejects(put('새.jpg', Buffer.from('다른'), d, old), e => why(e) === 'exists'); assert.equal(fs.readFileSync(f, 'utf8'), '사진'); for (const n of ['../밖.jpg', 'a/b.jpg', 'a:b.jpg', '']) await assert.rejects(put(n, Buffer.from('x'), d, old), e => why(e) === 'name'); assert.deepEqual(fs.readdirSync(d), ['새.jpg']);
 });
 test('복사할 때 원본을 건드리지 않고 덮어쓰지 않는다', async () => {
   const a = path.join(tmp, '복사 1'), b = path.join(tmp, '복사 2'), f = path.join(a, 'c.jpg'), to = path.join(b, 'c.jpg'), old = new Date(1600000000000), P = fs.promises, { copyFile } = P; fs.mkdirSync(a); fs.mkdirSync(b); fs.writeFileSync(f, '원본'); fs.utimesSync(f, old, old);

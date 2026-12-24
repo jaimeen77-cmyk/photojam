@@ -21,6 +21,23 @@ async function allow(h,mode='read'){ if(await h.queryPermission({mode})==='grant
 const gone=e=>{ throw e.name==='NotFoundError'?say('파일이나 폴더를 찾지 못했어요. 옮겼거나 지워졌으면 새로고침을 눌러 주세요.'):e; };
 async function dirAt(p){ let h=rootOf(p); await allow(h); for(const n of p.split('/').slice(1)) h=await h.getDirectoryHandle(n).catch(gone); return h; }
 const fileAt=async p=>{ if(!live){ const f=rootOf(p)[p]; if(!f) throw say('파일을 찾지 못했어요. 폴더를 다시 추가해 주세요.'); return f; } return (await(await dirAt(up(p))).getFileHandle(base(p)).catch(gone)).getFile(); };
+// 이름 그대로 넣는다. 같은 이름이 있으면 덮어쓰지 않고, 온전히 들어갔는지 확인한다. 브라우저는 파일 날짜를 정하지 못해서 넣은 날짜가 된다
+async function add(dir,name,b){ if(!name||/[\\/:*?"<>|\0-\x1f]/.test(name)) throw say('이 폴더에 쓸 수 없는 이름이에요.'); await allow(rootOf(dir),'readwrite'); const d=await dirAt(dir);
+  try{ await d.getFileHandle(name); return {error:'exists'}; }catch(e){ if(e.name==='TypeMismatchError') return {error:'exists'}; if(e.name!=='NotFoundError') throw e; }
+  const h=await d.getFileHandle(name,{create:true}); let w; try{ w=await h.createWritable(); await w.write(b); await w.close(); if((await h.getFile()).size!==(b.size??b.length)) throw new Error('short'); return {ok:name}; }
+  catch(e){ await w?.abort().catch(()=>{}); await d.removeEntry(name).catch(()=>{}); if(e.name==='QuotaExceededError') return {error:'full'}; if(e.name==='NoModificationAllowedError') return {error:'locked'}; throw e; } }
+// 원본을 지운다. 브라우저는 휴지통으로 보내지 못하므로, 새 자리에 온전히 들어간 뒤에만 부른다
+async function away(path){ await allow(rootOf(path),'readwrite'); await(await dirAt(up(path))).removeEntry(base(path)).catch(gone); return {ok:true}; }
+async function move(path,dir){ const from=await dirAt(up(path)); if(await from.isSameEntry(await dirAt(dir))) return {error:'same-dir'}; await allow(rootOf(path),'readwrite'); // 겹친 작업 폴더로 같은 곳을 두 번 열어 두었을 수 있다
+  const r=await add(dir,base(path),await fileAt(path)); if(r.error) return r;
+  try{ return await away(path); }catch(e){ await(await dirAt(dir)).removeEntry(base(path)).catch(()=>{}); throw e; } } // 원본을 지우지 못했으면 새로 넣은 것을 치운다
+// 브라우저는 윈도우 휴지통에 넣지 못해서, 작업 폴더 안의 이 폴더로 옮긴다. #으로 시작하는 폴더는 목록에 나오지 않는다
+const BIN='#포토잼 휴지통';
+async function trash(path){ const root=path.split('/')[0], n=base(path), dot=n.lastIndexOf('.'), cut=dot>0?dot:n.length, f=await fileAt(path); await allow(rootOf(path),'readwrite'); await rootOf(path).getDirectoryHandle(BIN,{create:true});
+  for(let i=1;;i++){ const to=i>1?n.slice(0,cut)+' ('+i+')'+n.slice(cut):n, r=await add(root+'/'+BIN,to,f); if(r.error==='exists') continue; if(r.error) return r;
+    try{ return await away(path); }catch(e){ await(await dirAt(root+'/'+BIN)).removeEntry(to).catch(()=>{}); throw e; } } }
+const https=location.port==='5000'?'https://'+location.hostname+':5001/photojam':'https로 시작하는 주소';
+const stuck=live?'':phone?'휴대폰 브라우저는 고른 사진을 읽기만 할 수 있어요.':self.isSecureContext?'이 브라우저는 PC 폴더를 읽기만 할 수 있어요. PC의 크롬이나 엣지로 열어 주세요.':'http 주소에서는 PC 폴더를 읽기만 할 수 있어요. '+https+'로 열어 주세요.'; // PC 폴더의 사진을 옮길 수 없는 까닭
 const item=(path,f)=>({name:base(path),size:f.size,time:f.lastModified/1000,ref:{path,pc:true}});
 const choose=set=>new Promise(ok=>{ const i=document.createElement('input'); i.type='file'; i.multiple=true; set(i); i.hidden=true; document.body.append(i); const end=l=>{ i.remove(); ok(l); }; i.onchange=()=>end([...i.files]); i.oncancel=()=>end(null); i.click(); });
 const hidden=p=>p.split('/').some(n=>/^[.$@#]/.test(n));
@@ -40,7 +57,7 @@ async function preview(f,big){
   const d=await read(...p); return d.getUint16(0)===0xffd8?{data:new Uint8Array(d.buffer),turn}:null;
 }
 
-return { info, name:phone?'휴대폰':'PC', show:null, readOnly:!live,
+return { info, name:phone?'휴대폰':'PC', show:null, readOnly:!live, stuck, ...(live&&{move,away,trash,binText:'PC의 사진은 작업 폴더 안의 ‘'+BIN+'’ 폴더에서',put:(name,b,dir)=>add(dir,name,b),take:(f,dir)=>add(dir,f.name,f)}), // 옮기기와 끌어다 놓기 (arrange.js)
   async pick(){ await loaded;
     if(live){ let h; try{ h=await showDirectoryPicker({id:'photojam',mode:'read'}); }catch(e){ if(e.name==='AbortError') return null; throw e; }
       let dir=''; for(const [n,o] of roots) if(await h.isSameEntry(o)) dir=n; if(!dir){ const n=(h.name||'').replace(/[\\/]/g,'')||'드라이브'; dir=n; for(let i=2;roots.has(dir);i++) dir=n+' ('+i+')'; await db('readwrite',s=>s.put(h,dir)); }
