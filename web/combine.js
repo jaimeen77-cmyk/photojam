@@ -22,15 +22,22 @@ self.PhotoCombineKinds=(make,{phone=false}={})=>{
     clearTimeout(idle); return Object.assign(now,how); }
   const rest=s=>{ if(now!==s) return; clearTimeout(idle); idle=setTimeout(drop,60e3); }; // 1분 동안 안 쓰면 메모리를 비운다
   const read=(k,o)=>{ try{ return {...o,...JSON.parse(localStorage.getItem(k))}; }catch{ return o; } }, keep=(k,o)=>{ try{ localStorage.setItem(k,JSON.stringify(o)); }catch{} };
-  const add=(id,name,most,hint,o,fields)=>{ const many=l=>l.length>most?'한 번에 '+most+'장까지 합칠 수 있어요. 사진을 빼 주세요.':''; make.add({ id, name, min:2, hint,
+  const add=(id,name,most,hint,sample,o,fields)=>{ const many=l=>l.length>most?'한 번에 '+most+'장까지 합칠 수 있어요. 사진을 빼 주세요.':''; make.add({ id, name, min:2, hint, sample,
     settings(host,changed){ fields(host,k=>v=>{ o[k]=v; keep('photojam-'+id,o); changed(); }); },
-    async preview(list,{canvas,live,say,frame}){ if(many(list)) return say(many(list)); const s=get(id,list,{live,say,frame});
+    async preview(list,{canvas,live,say,show,frame}){ if(many(list)) throw Object.assign(new Error(many(list)),{say:true}); const s=get(id,list,{live,say,frame});
       const r=s.line.then(()=>live()?s.c.preview({...o}):null); s.line=r.catch(()=>{}); // 막대를 끄는 동안 밀린 것은 건너뛴다
-      try{ const d=await r; if(!d||!live()) return; canvas.width=d.view.width; canvas.height=d.view.height; canvas.getContext('2d').putImageData(d.view,0,0); say(d.note); }
-      catch(e){ if(!e.say) throw e; say(e.message); } finally{ rest(s); } },
+      try{ const d=await r; if(!d||!live()) return; canvas.width=d.view.width; canvas.height=d.view.height; canvas.getContext('2d').putImageData(d.view,0,0); show(); say(d.note); } finally{ rest(s); } },
     async make(list,{progress,live,frame}){ if(many(list)) throw Object.assign(new Error(many(list)),{say:true}); const s=get(id,list,{live,say:progress,frame}), poll=setInterval(()=>{ if(!live()&&now===s) drop(); },200); // 멈추면 하던 계산을 바로 끝낸다
       try{ const r=await s.c.make({...o}); return {blob:r.done,name:list[0].name.replace(/\.[^.]+$/,'')+'_'+name.replace(' ','')+'.jpg',note:[r.w+'×'+r.h+' 크기예요.',r.note].filter(Boolean).join(' ')}; } finally{ clearInterval(poll); rest(s); } } }); };
+  // 예시 그림. 같은 풍경(산과 해, 앞의 꽃)을 창마다 다르게 보여 준다
+  // 시놀로지 웹 버전은 <base>가 있어 use의 #주소가 브라우저마다 다르게 풀릴 수 있다. 그래서 그림을 그대로 되풀이해 넣는다
+  const back='<rect width="300" height="100" fill="#8ec5e8"/><circle cx="222" cy="24" r="12" fill="#ffe08a"/><path d="M0 74 48 30 84 62 132 16 190 70 236 40 300 78V100H0Z" fill="#54788f"/><path d="M0 84Q75 66 150 82T300 80V100H0Z" fill="#5f9a5a"/>', far='<g transform="translate(-90)">'+back+'</g>', blur=s=>'<g filter="url(#mkBlur)">'+s+'</g>';
+  const flower='<path d="M50 100V54" stroke="#2f6b34" stroke-width="5"/><g fill="#ff6f91"><circle cx="50" cy="32" r="11"/><circle cx="34" cy="44" r="11"/><circle cx="66" cy="44" r="11"/><circle cx="40" cy="61" r="11"/><circle cx="60" cy="61" r="11"/></g><circle cx="50" cy="48" r="9" fill="#ffd54a"/>';
+  const SVG=(h,body)=>'<svg viewBox="0 0 440 '+h+'" role="img" aria-label="예시 그림"><defs><filter id="mkBlur"><feGaussianBlur stdDeviation="4"/></filter></defs>'+body+'</svg>', arrow=(x,y)=>'<path d="M'+x+' '+y+'h16m-7-7 7 7-7 7" fill="none" stroke="#fff" stroke-width="3"/>';
+  const pane=(x,y,w,h,view,body)=>'<svg x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" viewBox="'+view+'">'+body+'</svg><rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="none" stroke="#fff" stroke-width="2"/>';
+  const PANO={ svg:SVG(84,[0,1,2].map(i=>pane(2+i*47,8+i%2*8,68,60,i*93+' 0 113 100',back)).join('')+arrow(178,42)+pane(212,8,226,68,'0 0 300 90',back)), text:'옆 사진과 조금씩 겹치게 돌아가며 찍은 사진을 넓은 한 장으로 이어요.' };
+  const STACK={ svg:SVG(104,pane(2,2,120,100,'-10 0 120 100',blur(far)+flower)+pane(134,2,120,100,'-10 0 120 100',far+blur(flower))+arrow(270,52)+pane(302,2,120,100,'-10 0 120 100',far+flower)), text:'같은 자리에서 앞에 맞춘 사진과 뒤에 맞춘 사진을 모두 또렷한 한 장으로 합쳐요.' };
   const S=read('photojam-stack',{soft:25}), N=read('photojam-pano',{edge:'cut',shape:'auto'});
-  add('stack','초점 합성',phone?30:100,'같은 자리에서 초점만 옮겨 가며 찍은 사진을 앞에서 뒤까지 또렷한 한 장으로 합쳐요. 삼각대로 찍은 사진이 가장 잘 돼요.',S,(h,set)=>range(h,'경계 부드럽게',{min:0,max:100,value:S.soft,zero:25},set('soft')));
-  add('pano','파노라마',phone?15:40,'옆 사진과 30%쯤 겹치게 돌아가며 찍은 사진을 넓게 이어요. 순서와 방향은 알아서 찾아요.',N,(h,set)=>{ choice(h,'가장자리',[['cut','반듯하게 잘라내기'],['keep','그대로 두기 (빈 곳은 흰색)']],N.edge,set('edge')); choice(h,'모양',[['auto','자동'],['flat','평평하게 (곧은 선이 그대로)'],['round','둥글게 (넓은 풍경)']],N.shape,set('shape')); });
+  add('stack','초점 합성',phone?30:100,'같은 자리에서 초점만 옮겨 가며 찍은 사진을 앞에서 뒤까지 또렷한 한 장으로 합쳐요. 삼각대로 찍은 사진이 가장 잘 돼요.',STACK,S,(h,set)=>range(h,'경계 부드럽게',{min:0,max:100,value:S.soft,zero:25},set('soft')));
+  add('pano','파노라마',phone?15:40,'옆 사진과 30%쯤 겹치게 돌아가며 찍은 사진을 넓게 이어요. 순서와 방향은 알아서 찾아요.',PANO,N,(h,set)=>{ choice(h,'가장자리',[['cut','반듯하게 잘라내기'],['keep','그대로 두기 (빈 곳은 흰색)']],N.edge,set('edge')); choice(h,'모양',[['auto','자동'],['flat','평평하게 (곧은 선이 그대로)'],['round','둥글게 (넓은 풍경)']],N.shape,set('shape')); });
 };

@@ -68,7 +68,7 @@ async function movie(l,{canvas,live,say,frame}){ for(const [k,c] of small) if(!l
       if(!x){ [W,H]=videoSize(c.width/c.height); const f=Math.min(1,640/Math.max(W,H)); w=canvas.width=Math.round(W*f); h=canvas.height=Math.round(H*f); x=canvas.getContext('2d'); PhotoScenes.draw(x,w,h,0,planner(w,h)({a:c.width/c.height,f:{x:.5,y:.5},faces:[]}).clip,[asPhoto(c)],null,null,V.fit==='blur'); say(total()); }
       const o=await about(p,c); if(!live()) return; had.push({p:asPhoto(c),o}); arrange(); if(had.length===1){ t0=performance.now(); tick(); } }
     catch(e){ if(!live()) return; console.warn(p.name,e); bad++; } }
-  if(had.length){ arrange(true); say(total()); } }
+  if(!had.length) throw Object.assign(new Error('사진을 열지 못했어요.'),{say:true}); arrange(true); say(total()); }
 
 // 장면마다 작업자에게 나눠 주고, 돌아온 순서와 상관없이 차례대로 묶는다
 async function film(l,{progress,live,frame}){
