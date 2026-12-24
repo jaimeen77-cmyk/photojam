@@ -6,6 +6,17 @@ const value = (page, k) => page.inputValue('#' + k + 'N'), set = (page, k, v) =>
 const done = (page, t) => page.waitForFunction(t => !document.getElementById('syncDone').hidden && document.getElementById('syncDoneText').textContent.includes(t), t, { timeout: 60000 });
 const picks = (page, n) => page.waitForFunction(n => document.querySelectorAll('#grid .pick').length === n, n);
 
+// 사진 띠가 보정 칸 아래, 화면 안에 온전히 있는지. 안드로이드에서는 자판이 닫히며 화면 크기가 바뀌는 동안 잠깐 어긋날 수 있어 5초까지 기다리고, 어긋났으면 크기를 적어 둔다
+async function atBottom(page) {
+  let last, was;
+  for (let i = 0; i < 25; i++) {
+    const r = await page.evaluate(() => { const q = s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.top, r.bottom].map(v => Math.round(v * 10) / 10); }, [st, sb] = q('#strip'), [, pb] = q('#panel'), a = document.activeElement;
+      return { ok: sb - st > 40 && sb <= innerHeight + 1 && document.getElementById('strip').getBoundingClientRect().right <= innerWidth + 1 && (innerWidth > 699 || st >= pb - 1 && sb >= innerHeight - 1), strip: [st, sb], panel: q('#panel'), stage: q('#stage'), body: q('body'), inner: innerHeight, view: visualViewport.height, scroll: [scrollY, visualViewport.offsetTop], focus: a?.id || a?.tagName }; });
+    last = JSON.stringify(r); if (!r.ok && last !== was) console.log('사진 띠의 자리', i * 200 + 'ms', was = last); if (r.ok) { if (i) console.log('사진 띠가 제자리로', i * 200 + 'ms', last); return; } await page.waitForTimeout(200);
+  }
+  assert.fail('사진 띠가 화면 맨 밑에 있다: ' + last);
+}
+
 // 사진이 names 네 장만 보이는 목록에서 시작한다. 끝나면 보정을 모두 지우고 목록으로 돌아온다
 async function sync(page, names, shot) {
   const small = await page.evaluate(() => matchMedia('(max-width:699px)').matches), [a, b, c, d] = names, cdp = small && await page.context().newCDPSession(page);
@@ -30,7 +41,7 @@ async function sync(page, names, shot) {
   await page.click('#syncHide'); if (small) await page.click('#pickNone'); await open(b); assert.deepEqual([await value(page, 'exp'), await value(page, 'sat')], ['1', '0']); await page.click('#undo'); assert.equal(await value(page, 'exp'), '0'); await page.click('#redo'); await page.waitForTimeout(900);
   await open(c); assert.deepEqual([await value(page, 'exp'), await value(page, 'con'), await value(page, 'sat')], ['1', '0', '0'], '같은 묶음의 대비는 새 값으로 바뀐다');
   // 사진 띠: 복사한 보정을 여러 장에 붙여넣고 되돌린다. 그 뒤에 고친 사진은 그대로 둔다
-  await open(a); assert.ok(await page.evaluate(() => { const f = document.getElementById('strip').getBoundingClientRect(), t = document.getElementById('panel').getBoundingClientRect(); return f.height > 40 && f.bottom <= innerHeight + 1 && f.right <= innerWidth && (innerWidth > 699 || f.top >= t.bottom && f.bottom >= innerHeight - 1); }), '사진 띠가 화면 맨 밑에 있다'); await page.waitForTimeout(300); await shot('83-사진 띠');
+  await open(a); await atBottom(page); await page.waitForTimeout(300); await shot('83-사진 띠');
   if (small) { await page.click('#appliedBtn'); assert.ok(await page.evaluate(() => Math.abs(document.getElementById('applied').getBoundingClientRect().top - document.querySelector('aside').getBoundingClientRect().top) < 3), '적용한 보정이 보정 칸을 다 덮는다'); await page.click('#appliedClose'); }
   await page.evaluate(() => document.getElementById('copyBtn').click()); await page.check('#part_color'); await page.click('#partGo'); await page.click('#stripBtn'); await strip(page, b).click(); await strip(page, d).click(); assert.equal(await page.textContent('#stripInfo'), '2장 선택함'); assert.equal(await page.textContent('#fileName'), a, '고르는 동안에는 넘어가지 않는다'); await page.waitForTimeout(200); await shot('84-사진 띠에서 고르기');
   await page.click('#stripSync'); await page.waitForSelector('#syncBox[open]'); assert.match(await page.locator('#syncFrom option').first().textContent(), /복사한 보정/); await page.click('#syncGo'); await done(page, '2장에 보정을'); await page.click('#stripBtn');
