@@ -247,9 +247,15 @@
 </main>
 <dialog id="saveBox">
   <form method="dialog">
+    <div id="decorView" hidden><div id="decorStage"><canvas id="decorPic" role="img" aria-label="미리보기"></canvas><p id="decorMsg" role="status"></p></div>
+    <div id="decorFoot"><button id="decorPrev" type="button" aria-label="이전 사진">‹</button><span id="decorSize"></span><button id="decorNext" type="button" aria-label="다음 사진">›</button></div><p id="decorNote" class="hint"></p></div>
+    <div id="saveSide"><div id="saveHead">
     <h2>보정한 사진 내보내기</h2>
     <p id="saveWhat"></p>
     <label id="saveAlsoRow" class="check" hidden><input id="saveAlso" type="checkbox" checked><span id="saveAlsoText"></span></label>
+    <div id="decorMode" class="seg" role="group" aria-label="꾸미기"><button type="button" value="none">없음</button><button type="button" value="frame">프레임</button><button type="button" value="cover">잡지 표지</button></div></div>
+    <div id="decorSet" hidden></div>
+    <div id="saveFile">
     <div class="two"><div><label for="fmt">이미지 유형</label>
     <select id="fmt"><option value="jpg">JPG</option><option value="png">PNG</option></select></div>
     <div id="qualityRow"><label for="quality">이미지 품질</label>
@@ -261,10 +267,12 @@
     <input id="saveName" maxlength="80" autocomplete="off" spellcheck="false"><p id="saveSample" class="hint"></p>
     <div id="targetRow" hidden><label for="target">내보낼 곳</label><select id="target"><option id="here" value="pc">이 PC</option><option value="nas">시놀로지</option><option id="srcOpt" value="src">원본 사진이 있는 폴더</option></select></div>
     <div id="dirRow" hidden><p>내보낼 폴더</p><div><span id="dir"></span><button id="dirPick" type="button">변경</button></div></div>
+    </div><div id="saveDo">
     <progress id="saveBar" max="1" value="0" aria-label="내보낸 정도" hidden></progress>
     <p id="saveInfo" role="status"></p>
     <img id="saveImg" alt="내보낼 사진" hidden>
     <div class="row"><button id="reveal" type="button" hidden>폴더 열기</button><button id="saveCancel" value="cancel">닫기</button><button id="saveGo" class="main" type="button">내보내기</button></div>
+    </div></div>
   </form>
 </dialog>
 <dialog id="autoBox" aria-labelledby="autoTitle"><h2 id="autoTitle">자동 보정</h2><p id="autoInfo" role="status"></p><progress id="autoBar" max="1" value="0" aria-label="자동 보정한 정도"></progress><div class="row"><button id="autoStop" type="button">멈춤</button></div></dialog>
@@ -397,6 +405,10 @@
 <script src="compare.js"></script>
 <script src="compose.js"></script>
 <script src="shots.js"></script>
+<script src="lettering.js"></script>
+<script src="frame.js"></script>
+<script src="cover.js"></script>
+<script src="decor.js"></script>
 <script src="export.js"></script>
 <script src="context.js"></script>
 <script src="make.js"></script>

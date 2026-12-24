@@ -1,17 +1,17 @@
 // 내보내기: 고른 사진 여러 장을 저마다의 보정값으로 차례차례 만들어 넣는다. 창은 app.js가 맡는다
-//   const run=PhotojamExport({shots,edit,open,store,phone}); const r=await run(사진들,{fmt,size,names,to,tell,halted}); PhotojamExport.report(r,전체 수,어디에)
-//   shots(): shots.js의 새 도구, edit(사진): 기억해 둔 보정, open(사진): 지금 화면에 연 사진이면 그것을 만드는 함수(크기,글), store({b,n},자리): 파일을 넣고 이름을 돌려준다
+//   const run=PhotojamExport({shots,edit,open,store,phone,decor}); const r=await run(사진들,{fmt,size,names,to,tell,halted}); PhotojamExport.report(r,전체 수,어디에)
+//   shots(): shots.js의 새 도구, decor: 프레임과 잡지 표지(decor.js), edit(사진): 기억해 둔 보정, open(사진): 지금 화면에 연 사진이면 그것을 만드는 함수(크기,글), store({b,n},자리): 파일을 넣고 이름을 돌려준다
 //   fmt: {type:'jpg'나 'png', q: 0~1}, names(사진): 확장자를 뺀 파일 이름, to(사진): 넣을 자리, tell(글,0~1), halted(): 멈춤을 눌렀는지
 {
 const STOP=['auth','signed-out','cert','network','timeout'];
-self.PhotojamExport=({shots,edit,open,store,phone})=>async(list,{fmt,size,names,to,tell,halted})=>{
+self.PhotojamExport=({shots,edit,open,store,phone,decor})=>async(list,{fmt,size,names,to,tell,halted})=>{
   const bad=[], shut=new Set(); let done=0, cut=0, i=0, stop='', tool=null; // bad: {p,why}, shut: 쓰지 못한 폴더, cut: 기기 한계로 줄인 사진 수
   const HALT={};
   try{ for(;i<list.length;i++){ const p=list[i], at=to(p), key=JSON.stringify(at), say=t=>{ if(halted()) throw HALT; tell('('+(i+1)+'/'+list.length+') '+p.name+': '+t,i/list.length); }; let made=false, c=null;
       if(shut.has(key)){ bad.push({p,why:''}); continue; } // 같은 폴더에 쓰지 못했으면 다시 만들어 보지 않는다
-      try{ say('준비하는 중이에요'); const now=open(p); let r;
-        if(now) r=await now(size,say); else { const canvas=await (tool??=shots()).frame(p,size,say,undefined,true); r={canvas,reduced:canvas.reduced}; const e=!size&&await edit(p); if(e&&e.size===p.size&&e.p?.sr){ c=canvas; await self.PhotojamExport.grow(r,phone,say); } }
-        c=r.canvas; const o=await self.PhotojamExport.pack(c,fmt,names(p)); c.width=c.height=0; say(at.nas?'시놀로지에 올리는 중이에요':'파일을 쓰는 중이에요'); made=true; await store(o,at); done++; if(r.reduced||r.small) cut++; }
+      try{ say('준비하는 중이에요'); const now=open(p), px=decor.need(size,p); let r;
+        if(now) r=await now(px,say); else { const canvas=await (tool??=shots()).frame(p,px,say,undefined,true); r={canvas,reduced:canvas.reduced}; const e=!size&&await edit(p); if(e&&e.size===p.size&&e.p?.sr){ c=canvas; await self.PhotojamExport.grow(r,phone,say); } }
+        c=r.canvas; const d=await decor.apply(c,p,size,say); c=d.canvas; const o=await self.PhotojamExport.pack(c,fmt,names(p)); c.width=c.height=0; say(at.nas?'시놀로지에 올리는 중이에요':'파일을 쓰는 중이에요'); made=true; await store(o,at); done++; if(r.reduced||r.small||d.cut) cut++; }
       catch(e){ if(c) c.width=c.height=0; if(e===HALT) break; if(!e.nas&&!e.say) console.error(e);
         if(STOP.includes(e.nas?.code)){ stop=e.message; break; }
         if(made) shut.add(key); bad.push({p,why:e.nas||e.say?e.message:made?'파일을 쓰지 못했어요. 쓰기 권한과 남은 공간을 확인해 주세요.':/memory|alloc|canvas/i.test(e.message)?'메모리가 부족해요. 크기를 줄여서 다시 해 보세요.':'사진을 만들지 못했어요.'}); }

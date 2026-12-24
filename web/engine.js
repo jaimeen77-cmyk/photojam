@@ -749,7 +749,7 @@ self.PhotoEngine = class {
     const [R,G,B]=s.map(q=>q/(w*h)), l=Math.cbrt(.4122214708*R+.5363325363*G+.0514459929*B), m=Math.cbrt(.2119034982*R+.6806995451*G+.1073969566*B), t=Math.cbrt(.0883024619*R+.2817188376*G+.6299787005*B);
     return [.2104542553*l+.793617785*m-.0040720468*t,1.9779984951*l-2.428592205*m+.4505937099*t,.0259040371*l+.7827717662*m-.808675766*t].map(q=>+q.toFixed(4));
   }
-  static pack(px,w,h){ return pack(px,w,h); }
+  static pack(px,w,h){ return pack(px,w,h); } static unpack(d){ return unpack(d); }
   // 이 사진에 쓸 수 있는 프로필들. list: Map(이름 → RAW는 PhotoProfile.develop, 그 밖의 사진은 swap의 결과). 표는 처음 쓸 때 올린다
   setProfiles(list){ const gl=this.gl; for(const p of this.profs?.values()||[]) for(const t of p?.tex||[]) gl.deleteTexture(t); this.profs=list; }
   profile(name){
