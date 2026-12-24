@@ -50,7 +50,7 @@ self.PhotoPerson = ({E,get,zero,place,loaded,shot,say,paint,commit,changed}) => 
   }
   function use(r){ found=r; laid=''; apply(); show(); changed(); }
   // 찾은 자리를 그래픽 카드에 올린다. 손으로 맞춘 자리가 바뀌면 다시 올린다
-  function apply(){ if(!found) return; const f=JSON.stringify(fixes()), more=Object.keys(get().person?.v||{}).some(MORE)||laid.startsWith(f+true), hl=val('hl')>0?get().person.hl||[]:null, s=f+more+JSON.stringify(hl); if(s===laid) return; laid=s; E.skin.set(PhotojamPerson.plane(found,fixes(),more,hl)); }
+  function apply(full){ if(!found) return; const f=JSON.stringify(fixes()), more=full===true||Object.keys(get().person?.v||{}).some(MORE)||laid.startsWith(f+true), hl=val('hl')>0?get().person.hl||[]:null, s=f+more+JSON.stringify(hl); if(s===laid) return; laid=s; E.skin.set(PhotojamPerson.plane(found,fixes(),more,hl)); }
 
   /* 화면 */
   const make=(tag,cls,text)=>{ const e=document.createElement(tag); if(cls) e.className=cls; if(text) e.textContent=text; if(tag==='button') e.type='button'; return e; };
@@ -70,9 +70,9 @@ self.PhotoPerson = ({E,get,zero,place,loaded,shot,say,paint,commit,changed}) => 
   // 눈 모양을 바꿀 눈. 왼쪽, 오른쪽은 화면에서 보이는 쪽이라서 좌우로 뒤집은 사진에서는 바뀐다
   const eyes=[['','두 눈 함께'],['R','왼쪽 눈'],['L','오른쪽 눈']].map(([e,t],i)=>{ const b=make('button','',t); b.id='personEye'+i; b.onclick=()=>{ side=e&&(get().flip?(e==='R'?'L':'R'):e); show(); }; return b; }); { const d=make('div','trio'); d.append(...eyes); part('shape').prepend(d); }
   // 화장: 룩, 색, 끄고 보기
-  const face=(v,c,man)=>{ const k=n=>(v[n]||0)/100, {l='#c0566a',c:b='#f08c8c',s:e='#b98470'}=c||{}; return `<svg viewBox="0 0 60 60" aria-hidden="true"><path fill="#5a4033" d="${man?'M13 30C10 8 50 8 47 30l-3-4H16z':'M9 60C8 6 52 6 51 60z'}"/><path fill="#e9bd9f" d="M24 44h12v16H24z"/><ellipse cx="30" cy="31" rx="14.500" ry="18" fill="#f3cdb2"/><g fill="${b}" opacity="${k('mc')*.8}"><ellipse cx="21" cy="36" rx="4.500" ry="3"/><ellipse cx="39" cy="36" rx="4.500" ry="3"/></g><g fill="${e}" opacity="${k('ms')}"><ellipse cx="23.500" cy="28" rx="4.500" ry="3"/><ellipse cx="36.500" cy="28" rx="4.500" ry="3"/></g><g fill="#2c1f1a"><circle cx="23.500" cy="30" r="1.700"/><circle cx="36.500" cy="30" r="1.700"/></g><g fill="none" stroke="#2c1f1a" stroke-linecap="round"><path stroke-width="${.6+k('mi')*1.4}" d="M19.500 29.500q4-3.500 8 0m5 0q4-3.500 8 0"/><path stroke-width="${1+k('mb')*1.6}" d="M19 24.500q4-2.500 8-.5m6 0q4-2 8 .5"/></g><path fill="${v.ml?l:'#cf8f84'}" opacity="${v.ml?.4+k('ml')*.6:.7}" d="M25 41q3-2 5-.8 2-1.200 5 .8-5 5-10 0z"/></svg>`; };
+  // 룩의 예시는 지금 연 사진의 얼굴에 그 화장을 입힌 그림이다. 얼굴을 찾기 전에는 룩의 색만 보인다
   const sameLook=(v,c)=>MAKEUP.every(k=>raw(k)===v[k])&&(!c||COLORS.every(([k])=>(get().person?.c||{})[k]===c[k]));
-  const looks=LOOKS.map(([t,v,c],i)=>{ const b=make('button'); b.innerHTML=face(v,c,i===LOOKS.length-1); b.append(make('span','',t)); b.onclick=()=>{ set({v:{...get().person?.v,...v},c:{...get().person?.c,...c}}); commit(); }; return {b,v,c}; });
+  const looks=LOOKS.map(([t,v,c])=>{ const b=make('button'); const pic=make('canvas'), dots=make('i'); pic.hidden=true; for(const q of c?[c.l,c.c,c.s]:[]){ const d=make('b'); d.style.background=q; dots.append(d); } b.append(pic,dots,make('span','',t)); b.onclick=()=>{ set({v:{...get().person?.v,...v},c:{...get().person?.c,...c}}); commit(); }; return {b,v,c,pic,dots}; });
   const inks=[...COLORS,...DYES].map(([k,t,l])=>{ const d=make('div','inks'), put=v=>set({c:{...get().person?.c,[k]:v}}), own=make('input'); d.setAttribute('role','group'); d.setAttribute('aria-label',t); own.type='color'; own.title=own.ariaLabel=t+' 직접 고르기';
     const on=()=>{ if(!raw(POWER[k])) to(POWER[k],k==='w'||k==='h'?70:50); }, bs=l.map((v,i)=>{ const b=make('button'); b.style.setProperty('--c',v); b.setAttribute('aria-label',t+' '+(i+1)); b.onclick=()=>{ on(); put(v); commit(); }; d.append(b); return {b,v}; });
     own.oninput=()=>{ on(); put(own.value); apply(); paint(); }; own.onchange=()=>commit(); d.append(own); $('p_'+POWER[k]).closest('.s').after(d); return {k,own,bs,first:l[0]}; });
@@ -82,11 +82,23 @@ self.PhotoPerson = ({E,get,zero,place,loaded,shot,say,paint,commit,changed}) => 
   const noBody=make('p','hint','몸의 위치를 찾지 못한 사진이에요. 어깨가 보이는 사진에서 쓸 수 있어요.'); part('figure').prepend(noBody);
   part('chest').append(make('p','hint','사람과 그 둘레만 바뀌어요. 배경에 곧은 선이 있으면 휘어 보일 수 있으니 결과를 확인해 주세요.'));
   const peek=make('button','wide','화장 끄고 보기'); peek.id='personBare'; peek.onclick=()=>{ bare=E.skin.bare=!bare; show(); paint(); };
-  { const g=make('div'); g.id='personLooks'; g.append(...looks.map(l=>l.b)); part('makeup').prepend(g,peek); }
+  { const g=make('div'); g.id='personLooks'; g.append(...looks.map(l=>l.b)); part('makeup').prepend(g,peek); new IntersectionObserver(l=>{ seen=l.at(-1).isIntersecting; pics(); }).observe(g); }
   const sets=SETS.map(([t,v])=>{ const b=make('button','',t); b.onclick=()=>{ if(v) set({v:{...Object.fromEntries(Object.entries(get().person?.v||{}).filter(([k])=>MORE(k))),...v}}); else get().person=null; commit(); }; $('personSets').append(b); return {b,v}; });
   // 바뀐 항목. 누르면 그 항목만 원래대로 돌린다
   const changedRows=P=>{ const v=P.person?.v||{}, out=[]; for(const [k,t] of LIST){ if(!SHAPE.includes(k)){ if(v[k]) out.push([k,t,v[k]]); continue; } const r=v[k+'R']||0, l=v[k+'L']||0, f=P.flip; if(r===l){ if(r) out.push([k,t,r]); } else { if(r) out.push([k+'R',t+(f?'(오른쪽)':'(왼쪽)'),r]); if(l) out.push([k+'L',t+(f?'(왼쪽)':'(오른쪽)'),l]); } } return out; };
   const chips=make('div'); chips.id='personChanged'; $('personSets').after(chips);
+  // 룩의 예시 그리기. 보일 때만, 화장이 아닌 보정값이 바뀌었을 때만 몇 개씩 나눠 그린다
+  let seen=false, wait, turn=0, drawn='';
+  const picKey=()=>{ const P=get(), p=P.person||{}, v=Object.fromEntries(Object.entries(p.v||{}).filter(([k])=>!MAKEUP.includes(k))); return key+JSON.stringify({...P,erase:P.erase?.length,person:{...p,v,c:[p.c?.w,p.c?.h]}}); };
+  function picBox(P){ // 가장 큰 얼굴과 그 둘레. 보이는 사진(자르기 전)에서의 자리
+    let best=null; found.faces.forEach((f,i)=>{ const q=moved(f,fixes()[i],E.w,E.h), F=PhotojamPerson.width(q,E.w,E.h); if(!best||F>best.F) best={q,F}; });
+    const o=E.outSize(P,true), l=[10,152,234,454].map(i=>E.fromSrc(P,best.q[i*2],best.q[i*2+1],{x:0,y:0,w:1,h:1})), x=l.map(q=>q[0]*o.w), y=l.map(q=>q[1]*o.h); if([...x,...y].some(n=>!isFinite(n))) return null;
+    const [x0,x1,y0,y1]=[Math.min(...x),Math.max(...x),Math.min(...y),Math.max(...y)], s=Math.min(Math.max(x1-x0,y1-y0)*1.08,o.w,o.h), at=(c,n)=>Math.max(0,Math.min(n-s,c-s/2)); return {x:at((x0+x1)/2,o.w)/o.w,y:at((y0+y1)/2,o.h)/o.h,w:s/o.w,h:s/o.h}; }
+  function pics(){ const has=!!found?.faces.length&&loaded(); if(!has||!drawn.startsWith(key)){ turn++; drawn=''; for(const l of looks){ l.pic.hidden=true; l.dots.hidden=false; } }
+    clearTimeout(wait); if(has&&seen&&on) wait=setTimeout(()=>{ if(drag||!found?.faces.length||!loaded()||!seen) return; const k=picKey(); if(k===drawn) return; drawn=k; const me=++turn, l=[...looks];
+      const next=()=>{ if(me!==turn||!found||!loaded()) return; apply(true); const P=get(), crop=picBox(P); if(!crop) return; const was=E.skin.bare; E.skin.bare=false;
+        try{ for(const {v,c,pic,dots} of l.splice(0,2)){ const n=pic.width=pic.height=144; pic.getContext('2d').putImageData(new ImageData(E.read({...P,crop,vig:0,grain:0,person:{...P.person,v:{...P.person?.v,...v},c:{...P.person?.c,...c}}},n,n),n,n),0,0); pic.hidden=false; dots.hidden=true; } } finally{ E.skin.bare=was; }
+        if(l.length) requestAnimationFrame(next); }; next(); },300); }
   function show(){
     const n=found?.faces.length||0, any=!!(n||found?.body), p=get().person, same=v=>BASIC.every(k=>(v[k]||0)===raw(k));
     $('personInfo').textContent=job?'얼굴을 찾고 있어요.':failed?'얼굴을 찾지 못했어요. 얼굴 다시 찾기를 눌러 주세요.':!found?'':n?'얼굴 '+(n>1?n+'개를':'하나를')+' 찾았어요.':found.body?'얼굴은 찾지 못했지만 몸 피부는 찾았어요.':'사람을 찾지 못했어요. 사진이 누워 있으면 자르기에서 똑바로 돌린 뒤 다시 찾아 주세요.';
@@ -99,7 +111,7 @@ self.PhotoPerson = ({E,get,zero,place,loaded,shot,say,paint,commit,changed}) => 
     peek.disabled=!bare&&!MAKEUP.some(raw); peek.classList.toggle('on',bare); peek.setAttribute('aria-pressed',bare); peek.textContent=bare?'화장 다시 켜기':'화장 끄고 보기';
     const list=changedRows(get()); chips.hidden=!list.length; chips.replaceChildren(...list.length?[make('b','','바뀐 항목 '+list.length)]:[],...list.map(([k,t,v])=>{ const b=make('button','',t+' '+v); b.title='누르면 이 항목만 초기화'; b.setAttribute('aria-label',b.textContent+', 초기화'); b.onclick=()=>{ drop(k); commit(); }; return b; }));
     $('personBody').checked=p?.body!==0; $('personBody').disabled=!found?.body||!n; $('personFind').disabled=!!job||!loaded(); if(!n) fitting=false;
-    $('personFit').disabled=!n; $('personFit').classList.toggle('flag',fitting); $('personFit').setAttribute('aria-pressed',fitting); $('personFitHint').hidden=!fitting; $('personFitOff').disabled=!Object.keys(fixes()).length; lay();
+    $('personFit').disabled=!n; $('personFit').classList.toggle('flag',fitting); $('personFit').setAttribute('aria-pressed',fitting); $('personFitHint').hidden=!fitting; $('personFitOff').disabled=!Object.keys(fixes()).length; lay(); pics();
   }
   $('personBody').onchange=e=>{ set({body:e.target.checked?1:0}); commit(); };
   $('personFind').onclick=()=>{ if(p0()) commit(); find(true); }; const p0=()=>{ if(!get().person?.fix) return false; set({fix:null}); return true; };
@@ -139,7 +151,7 @@ self.PhotoPerson = ({E,get,zero,place,loaded,shot,say,paint,commit,changed}) => 
     drop,
     // 사진을 연 뒤에 한 번. k: 사진마다 다른 이름
     open(k){ key=k+'|'+E.w+'x'+E.h; found=job=null; failed=fitting=false; bare=E.skin.bare=lining=false; laid=''; drag=null; const r=kept.get(key); if(r){ kept.delete(key); kept.set(key,r); use(r); } show(); },
-    show(v){ on=v; if(v&&loaded()&&!found&&!failed) find(); lay(); },
+    show(v){ on=v; if(v&&loaded()&&!found&&!failed) find(); lay(); pics(); },
     // 보정값이 바뀔 때마다. 저장해 둔 보정값이 있는 사진은 탭을 열지 않아도 얼굴을 찾는다
     sync(){ if(get().person&&!found&&!failed) find(); apply(); show(); },
     // 저장하기 전에 찾기가 끝나기를 기다린다
