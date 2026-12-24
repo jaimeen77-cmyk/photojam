@@ -11,8 +11,8 @@ const edited=new Set(), open=new Set(), onBook=[], onDrop=[];
 body.classList.add('lib'); $('libBtn').hidden=false;
 
 /* 켜고 끈 폴더. 폴더마다 켜짐과 꺼짐을 적어 두고, 적지 않은 폴더는 가장 가까운 위 폴더를 따른다 */
-const marks=new Map(); try{ for(const [k,v] of JSON.parse(localStorage.getItem('photojam-shown'))||[]) marks.set(k,v); }catch{}
-const keep=()=>{ try{ localStorage.setItem('photojam-shown',JSON.stringify([...marks])); }catch{} };
+const marks=new Map(); try{ for(const [k,v] of JSON.parse(localStorage.getItem('photojam-shown'+photojamNS))||[]) marks.set(k,v); }catch{}
+const keep=()=>{ try{ localStorage.setItem('photojam-shown'+photojamNS,JSON.stringify([...marks])); }catch{} };
 const keyOf=(onPc,d)=>(onPc?'pc:':'')+d;
 function shown(onPc,dir){ for(let d=dir;d;d=up(d)){ const v=marks.get(keyOf(onPc,d)); if(v!==undefined) return v; } return false; }
 const under=(k,top)=>k===top||k.startsWith(top+'/'), partly=(onPc,dir)=>{ const top=keyOf(onPc,dir), v=shown(onPc,dir); for(const [k,w] of marks) if(w!==v&&under(k,top)) return true; return false; };
@@ -73,8 +73,8 @@ const arrange=PhotojamArrange({ns,pc,gone,came,moved,done,at:p=>where(p.key),tar
   here:()=>root?{onPc:pcOn,dir:here,name:book(pcOn,root)?.x?.dirs.get(here)?.name||nameOf(pcOn,here)}:null,
   // 하던 자리의 다음 사진을 고른다. 못 옮긴 사진이 있으면 고른 채로 둔다
   next(i){ refresh(); if(picks.size){ if(!picks.has(sel)) focusOn(picked()[0]); return; } many=false; const p=list[Math.min(Math.max(i,0),list.length-1)]; if(p&&!touch.matches) select(p); else { sel=null; unselect(); panel.show(null); count(); } }});
-function fail(b){ const e=b?.err, login=LOST.includes(e?.nas?.code); $('gridMsg').replaceChildren(!e?'':(used().length>1?nameOf(b.onPc,b.root)+': ':'')+(e.nas?e.message:'작업 폴더를 읽지 못했어요. 폴더가 있는지, 드라이브가 연결되어 있는지 확인해 주세요.'));
-  if(e){ const t=document.createElement('button'); t.type='button'; t.textContent=login?'다시 연결':'다시 시도'; t.onclick=()=>login?ns.open(b.root).catch(e=>{ $('gridMsg').textContent=e.message; }):read(b.onPc,b.root,true); $('gridMsg').append(t); } }
+function fail(b){ const e=b?.err, login=LOST.includes(e?.nas?.code); $('gridMsg').replaceChildren(!e?'':(used().length>1?nameOf(b.onPc,b.root)+': ':'')+(e.nas||e.say?e.message:'작업 폴더를 읽지 못했어요. 폴더가 있는지, 드라이브가 연결되어 있는지 확인해 주세요.'));
+  if(e){ const t=document.createElement('button'); t.type='button'; t.textContent=login?'다시 연결':e.again||'다시 시도'; t.onclick=()=>login?ns.open(b.root).catch(e=>{ $('gridMsg').textContent=e.message; }):read(b.onPc,b.root,true); $('gridMsg').append(t); } }
 let laterT=0; const later=(ms=300)=>{ laterT||=setTimeout(refresh,ms); };
 const byName=(a,b)=>a.name.localeCompare(b.name,'ko',{numeric:true});
 const day=(a,b)=>{ const x=info.day(a), y=info.day(b); return x<y?-1:x>y?1:0; };
@@ -218,7 +218,7 @@ const oops=e=>{ if(!e.nas&&!e.say) console.error(e); setup(e.nas||e.say?e.messag
 // 첫 작업 폴더를 고를 때, 저장할 곳을 정한 적이 없으면 원본이 있는 폴더에 저장한다
 const firstPick=async(i,saveDir)=>{ if(!roots.nas.length&&!roots.pc.length&&!i.dir&&i.target==='pc'&&!saveDir) i=await ns.target('src'); target?.(i); };
 async function addRoot(onPc){ $('libAsk').hidden=true; try{
-    if(onPc){ const l=await pc.pick(); if(!l) return; await firstPick(await ns.info(),l.saveDir); roots.pc=l.dirs; only(true,l.dir,l.at); }
+    if(onPc){ const l=await pc.pick(); if(!l) return; await firstPick(await ns.info(),l.saveDir); roots.pc=l.dirs; const old=book(true,l.dir)?.x; only(true,l.dir,l.at); if(old) read(true,l.dir,true); }
     else { const d=await ns.pick({title:'추가할 시놀로지 폴더',go:'이 폴더 추가',empty:'이 폴더를 작업 폴더로 쓸 수 있어요.',dir:!pcOn&&root||'/'}); if(!d) return;
       const i=await ns.work(d,roots.nas.find(w=>w.dir===d)?.at||d), l=await pc?.info(); await pc?.on(false); await firstPick(i,l?.saveDir); roots.nas=i.works; only(false,d,i.work.at); }
     closeTree(); setup(); }catch(e){ oops(e); } }

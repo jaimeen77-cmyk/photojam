@@ -28,6 +28,7 @@ $('nasLogin').onsubmit=async e=>{
   e.preventDefault(); if($('nasGo').disabled) return; const me=turn; lock(true); $('nasLoginMsg').textContent='';
   try{
     info=await ask(nas.login({address:$('nasAddr').value,account:$('nasId').value.trim(),password:$('nasPw').value,otp:$('nasOtp').value.replace(/\s/g,''),keep:$('nasKeep').checked&&info.canKeep,trust}));
+    if(nas.web&&(locked||'@'+info.account.toLowerCase()!==photojamNS)) return location.reload(); // 그 계정의 작업으로 다시 연다
     at=null; dest=''; moved.clear(); $('nasPw').value=$('nasOtp').value=''; onInfo?.(info); if(me===turn&&box.open) await start();
   }catch(x){ if(me!==turn) return; const c=x.nas||{}; if(!x.nas) console.error(x);
     if(c.code==='cert'){ trust=c.fingerprint; $('nasCert').hidden=false; $('nasFp').textContent=c.fingerprint;
@@ -37,12 +38,13 @@ $('nasLogin').onsubmit=async e=>{
   lock(false);
 };
 // 끊는 동안 돌던 목록 요청이 실패해도 로그인 화면을 먼저 띄우지 않게 한다
-$('nasOut').onclick=async()=>{ turn++; clear(); spaces=null; at=null; dest=''; moved.clear(); try{ info=await ask(nas.logout()); }catch(e){ console.error(e); } onInfo?.(info); showLogin(); };
+$('nasOut').onclick=async()=>{ turn++; clear(); spaces=null; at=null; dest=''; moved.clear(); try{ info=await ask(nas.logout()); }catch(e){ console.error(e); } if(nas.web) return location.reload(); onInfo?.(info); showLogin(); };
 document.querySelectorAll('.nasClose').forEach(b=>b.onclick=()=>box.close());
-box.onclose=()=>{ turn++; job++; busy=false; hold(); select(false); drop(); clear(); const d=done; done=null; d?.(null); };
+box.onclose=()=>{ if(locked) return box.showModal(); turn++; job++; busy=false; hold(); select(false); drop(); clear(); const d=done; done=null; d?.(null); };
 
 // 웹 버전은 자기가 깔린 시놀로지에만 연결한다. 비밀번호는 브라우저의 비밀번호 저장에 맡길 수 있게 한다
-if(nas.web){ $('nasAddrRow').hidden=true; $('nasAddr').required=false; $('nasHere').hidden=false; $('nasHere').textContent='DSM에 로그인할 때 쓰는 계정을 넣어 주세요. ('+location.host+')'; $('nasId').autocomplete='username'; $('nasPw').autocomplete='current-password'; $('nasOtp').autocomplete='one-time-code'; }
+if(nas.web){ $('nasAddrRow').hidden=true; $('nasAddr').required=false; $('nasHere').hidden=false; $('nasHere').textContent='DSM에 로그인할 때 쓰는 계정을 넣어 주세요. ('+location.host+')'; $('nasId').autocomplete='username'; $('nasPw').autocomplete='current-password'; $('nasOtp').autocomplete='one-time-code'; $('nasKeepText').textContent='이 브라우저에서 로그인 유지 (여럿이 쓰는 기기에서는 켜지 마세요)'; }
+let locked=false; // 웹 버전의 첫 로그인 화면. 닫을 수 없다
 
 /* 둘러보기 */
 const clear=()=>{ seen.disconnect(); more.disconnect(); $('nasGrid').replaceChildren(); urls.forEach(u=>URL.revokeObjectURL(u)); urls=[]; };
@@ -154,7 +156,7 @@ function unstash(){ const s=stash, g=$('nasGrid'); clear(); turn++; loading=null
   picking=true; box.toggleAttribute('data-sel',true); $('nasSel').textContent='선택 취소'; for(const b of moving) b.setAttribute('aria-pressed',true); tools();
   g.scrollTop=s.top; for(const b of tiles()) if(b.ref.sm&&!b.querySelector('img')) seen.observe(b); watch(); }
 $('nasStay').onclick=unstash;
-box.oncancel=e=>{ if(busy||!picking&&mode!=='move') return; e.preventDefault(); picking?select(false):unstash(); }; // Esc는 선택이나 이동부터 취소한다
+box.oncancel=e=>{ if(locked) return e.preventDefault(); if(busy||!picking&&mode!=='move') return; e.preventDefault(); picking?select(false):unstash(); }; // Esc는 선택이나 이동부터 취소한다
 function moveTo(dir){ const l=moving; dest=dir; unstash(); each(l,'옮기는 중',dir+' 폴더로 옮겼어요',p=>nas.move(p,dir)); }
 
 /* 공유 링크 */
@@ -188,6 +190,9 @@ $('linkClose').onclick=()=>link.close(); link.onclose=()=>{ linking++; };
 let onInfo=null, onTidy=null;
 async function show(m){ if(box.open) return; info=await ask(nas.info()); title(m); note(); box.showModal(); info.ready?await start():showLogin(); }
 return {
+  // 웹 버전: 로그인이 살아 있으면 true. 아니면 로그인 화면으로 막고 false
+  async enter(){ info=await ask(nas.info()); let text=''; if(info.ready) try{ spaces=await ask(nas.spaces()); document.documentElement.classList.add('in'); return true; }catch(e){ if(!e.nas) console.error(e); spaces=null; text=e.nas?.code==='signed-out'?'로그인이 끝났어요. 다시 로그인해 주세요.':e.message; }
+    title('open'); locked=true; box.showModal(); showLogin(text); return false; },
   open:dir=>{ if(dir) at={space:'files',trail:steps(dir)}; return show('open'); },
   pick:(o={})=>new Promise((ok,no)=>{ want=o; done=ok; show('pick').catch(e=>{ done=null; no(e); }); }),
   info:()=>ask(nas.info()), target:(t,d)=>ask(nas.target(t,d)), read:p=>ask(nas.open(p.ref,p.name)), save:(n,d,to)=>ask(nas.save(n,d,to)),

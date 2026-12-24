@@ -21,5 +21,7 @@ for p in /photojam /photojam/; do
   [ "$L" = /webman/3rdparty/photojam/index.html ] || { echo "$p -> $L" >&2; exit 1; }
   curl -sfL --noproxy '*' "http://127.0.0.1:18500$p" | grep -q '<title>포토잼</title>'
 done
+# 패키지 소스: 패키지 센터처럼 POST로 물어도 넘겨준다
+[ "$(curl -s --noproxy '*' -d arch=apollolake -o /dev/null -w '%{http_code} %{redirect_url}' http://127.0.0.1:18500/photojam/update)" = '303 https://raw.githubusercontent.com/jaimeen77-cmyk/photojam-release/main/synology.json' ]
 [ "$(curl -s --noproxy '*' -o /dev/null -w '%{http_code}' http://127.0.0.1:18500/photojam2)" = 404 ]
 echo '짧은 주소 확인 완료'

@@ -104,7 +104,7 @@ if(typeof module==='object'&&module.exports){ module.exports={readInfo,facts,kin
 /* 읽어 둔 정보와 별점. read(사진, 자리, 양): 파일의 일부, hold(): 참이면 잠시 쉰다, step(남은 수): 읽는 동안 가끔, done(): 다 읽었을 때 */
 root.PhotojamInfo=({read,hold,step,done})=>{
 const VERSION=1, LOST=['auth','signed-out','cert','network','timeout'], info=new Map(), stars=new Map(), bad=new Set(), doing=new Map();
-const db=new Promise(ok=>{ try{ const q=indexedDB.open('photojam-info',1); q.onupgradeneeded=()=>{ q.result.createObjectStore('info'); q.result.createObjectStore('stars'); }; q.onsuccess=()=>ok(q.result); q.onerror=()=>ok(null); }catch{ ok(null); } });
+const db=new Promise(ok=>{ try{ const q=indexedDB.open('photojam-info'+(self.photojamNS||''),1); q.onupgradeneeded=()=>{ q.result.createObjectStore('info'); q.result.createObjectStore('stars'); }; q.onsuccess=()=>ok(q.result); q.onerror=()=>ok(null); }catch{ ok(null); } });
 const ready=db.then(d=>d&&new Promise(ok=>{ const t=d.transaction(['info','stars']), load=(s,m)=>{ const o=t.objectStore(s), k=o.getAllKeys(), v=o.getAll(); v.onsuccess=()=>k.result.forEach((x,i)=>{ if(!m.has(x)) m.set(x,v.result[i]); }); }; load('info',info); load('stars',stars); t.oncomplete=()=>ok(); t.onabort=t.onerror=()=>ok(); }));
 let fresh=[], saveT=0; const save=()=>{ saveT=0; const l=fresh; fresh=[]; db.then(d=>{ if(!d) return; const o=d.transaction('info','readwrite').objectStore('info'); for(const k of l) if(info.has(k)) o.put(info.get(k),k); }).catch(console.error); };
 const rec=p=>{ const r=info.get(p.key); return r&&r.v===VERSION&&r.s===p.size&&r.t===p.time?r:null; }; // 파일이 바뀌었으면 다시 읽는다

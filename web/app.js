@@ -38,7 +38,7 @@ const clone=p=>({...p,crop:{...p.crop},masks:PhotojamMasks.copy(p.masks)}), same
 const say=(t,ms)=>{ $('msg').textContent=t; clearTimeout(say.t); if(ms) say.t=setTimeout(()=>$('msg').textContent='',ms); };
 
 // 이 브라우저에만 마지막 작업을 기억한다
-const db=new Promise(r=>{ try{ const q=indexedDB.open('photojam',1); q.onupgradeneeded=()=>q.result.createObjectStore('s'); q.onsuccess=()=>r(q.result); q.onerror=()=>r(null); }catch{ r(null); } });
+const db=new Promise(r=>{ try{ const q=indexedDB.open('photojam'+photojamNS,1); q.onupgradeneeded=()=>q.result.createObjectStore('s'); q.onsuccess=()=>r(q.result); q.onerror=()=>r(null); }catch{ r(null); } });
 const put=async(k,v)=>{ try{ (await db)?.transaction('s','readwrite').objectStore('s').put(v,k); }catch{} };
 const del=async k=>{ try{ (await db)?.transaction('s','readwrite').objectStore('s').delete(k); }catch{} };
 const keys=async()=>{ const d=await db; if(!d) return []; return new Promise(r=>{ try{ const q=d.transaction('s').objectStore('s').getAllKeys(); q.onsuccess=()=>r(q.result); q.onerror=()=>r([]); }catch{ r([]); } }); };
@@ -371,7 +371,7 @@ async function saveToGallery(b,n){
 // RAW 세부 정보: 색을 채우는 방법(디모자이크)을 더 세밀한 것으로 바꿔 다시 현상한다. 보정과 실행 취소 기록은 그대로 둔다
 let fineNow=0; function redo(){ if(!loaded||!E.isRaw||phone||(P.rd||0)===fineNow||redo.on) return; redo.on=true; const keep={hist,at,view,p:P}; openFile(file,false,P,src,keep).finally(()=>{ redo.on=false; if(loaded&&E.isRaw&&(P.rd||0)!==fineNow&&keep.bad!==true) redo(); }); }
 async function openFile(f,keep,params,from=null,again=null){
-  ahead.stop(); lib?.show(false); if(!from) waiting(null); const me=++seq, raw=await isRaw(f).catch(()=>false); if(me!==seq) return; stamp(); say('사진을 여는 중이에요'); note=''; const fine=+!!(params?.rd&&!phone);
+  if(nasWeb&&!document.documentElement.classList.contains('in')) return; ahead.stop(); lib?.show(false); if(!from) waiting(null); const me=++seq, raw=await isRaw(f).catch(()=>false); if(me!==seq) return; stamp(); say('사진을 여는 중이에요'); note=''; const fine=+!!(params?.rd&&!phone);
   try{
     if(raw){ const id=await raws.id(f)+(fine?'|fine':''), old=raws.get(id); if(me!==seq) return; if(old) old.file=f; else say('RAW 파일을 현상하고 있어요'); let half=phone, d=old?old.d:await develop(id,f,half,fine); if(me!==seq) return; if(from?.at) raws.link(id,from.at);
       try{ E.setRaw16(d.px,d.w,d.h,d.lens,d.cam); if(E.gl.getError()===E.gl.OUT_OF_MEMORY) throw 0; }
@@ -395,7 +395,7 @@ pc?.onFile(openPC);
 let fetching=0;
 const nasWeb=!pc&&!cap&&document.documentElement.dataset.nas==='web'; // 시놀로지에 깔아 브라우저로 여는 웹 버전 (scripts/build.sh nas)
 const nasApi=pc?pc.nas:cap?PhotojamNasAndroid(cap):nasWeb?PhotojamNasWeb():null;
-const folders=pc?{...pc.local,name:'PC'}:cap?PhotojamFoldersAndroid(cap,nasApi.stage):null; // 이 기기의 작업 폴더
+const folders=pc?{...pc.local,name:'PC'}:cap?PhotojamFoldersAndroid(cap,nasApi.stage):nasWeb?PhotojamFoldersWeb(phone):null; // 이 기기의 작업 폴더
 const readPhoto=async p=>{ const f=await(p.ref.pc?folders.open(p.ref.path):ns.read(p)); return new File([f.data],f.name); };
 let getting=0; // 고른 사진의 크기. 미리 받는 사진의 진행률과 섞이지 않게 한다
 async function openNas(p,img=''){
@@ -405,7 +405,7 @@ async function openNas(p,img=''){
   if(cropping) go('edit'); lib.show(false); lib.opened(key); waiting(img); say(kept?'':local?p.name+' 여는 중이에요':'시놀로지에서 '+p.name+' 받는 중이에요');
   try{ const [f,e]=await Promise.all([kept||(soon?soon.catch(load):load()),get('edit:'+key)]); if(!mine()) return; const old=e?.size===p.size?e:null;
     await openFile(f,true,old?.p,{key,at,path:p.ref.path||'',pc:local,size:p.size,img:old?.img||null}); if(me===fetching){ waiting(null); lib.opened(src?.key); } }
-  catch(e){ if(!e.nas) console.error(e); if(mine()){ waiting(null); lib.opened(src?.key); say(local?'파일을 읽지 못했어요. 옮겼거나 지워졌으면 새로고침을 눌러 주세요.':'시놀로지에서 사진을 받지 못했어요. '+(e.nas?e.message:''),8000); } } }
+  catch(e){ if(!e.nas) console.error(e); if(mine()){ waiting(null); lib.opened(src?.key); say(e.say?e.message:local?'파일을 읽지 못했어요. 옮겼거나 지워졌으면 새로고침을 눌러 주세요.':'시놀로지에서 사진을 받지 못했어요. '+(e.nas?e.message:''),8000); } } }
 const ns=nasApi?PhotojamNas(nasApi,p=>{ lib.closeTree(); openNas(p); }):null; // 휴대폰에서 폴더창이 연 사진을 가리지 않게 접는다
 const lib=ns?PhotojamLibrary(ns,folders,{open:openNas,work:on=>applied?.open(on),ready:p=>ahead.ready(p),picture:async k=>(await get('edit:'+k))?.img,
   // 옮긴 사진의 보정값과 지우개로 채운 그림을 새 자리로 옮긴다
@@ -433,7 +433,7 @@ let dl=null, out=null, url=null;
 self.claude?.use?.('downloads').then(d=>dl=d,()=>{});
 const clear=()=>{ out=null; if(url) URL.revokeObjectURL(url); url=null; $('saveImg').hidden=true; $('saveImg').removeAttribute('src'); $('saveInfo').textContent=''; $('saveGo').disabled=false; $('saveGo').textContent='저장'; $('reveal').hidden=true; };
 let goal='pc', toNas=false, showTarget=()=>{}; // goal: 고른 저장 위치. src는 원본이 있는 시놀로지나 이 기기의 폴더
-const srcDir=()=>src?.path?src.path.slice(0,src.path.lastIndexOf('/')):'';
+const srcDir=()=>src?.path&&!(src.pc&&folders?.readOnly)?src.path.slice(0,src.path.lastIndexOf('/')):'';
 if(pc||ns){ let pcDir='', nasDir='', ready=false;
   const show=showTarget=()=>{ const t=goal==='src'&&!srcDir()?nasDir?'nas':'pc':goal, d=t==='src'?srcDir():t==='nas'?nasDir||'폴더를 골라 주세요':pcDir; toNas=t==='nas'||t==='src'&&!src.pc; $('srcOpt').hidden=$('srcOpt').disabled=!srcDir(); $('dir').textContent=t==='src'&&!toNas&&folders.label?folders.label(d):d; $('dir').title=d; $('dirRow').hidden=!pc&&t==='pc'; $('dirPick').hidden=!pc&&!toNas; $('target').value=t; };
   const took=i=>{ nasDir=i.dir; ready=i.ready; goal=i.target==='nas'&&!i.dir?'pc':i.target; show(); }, oops=e=>{ console.error(e); $('saveInfo').textContent=e.nas?e.message:'저장할 곳을 바꾸지 못했어요.'; show(); };
@@ -448,6 +448,7 @@ $('fmt').onchange=$('size').onchange=clear;
 $('saveGo').onclick=async()=>{
   const info=$('saveInfo'), go=$('saveGo'), near=$('target').value==='src'&&!toNas; go.disabled=true; // near: 이 기기에서 원본이 있는 폴더
   try{
+    if(near) await folders.ready?.(srcDir());
     if(!out){ await retouch.settle((t,p)=>info.textContent=t+(p==null?'':Math.round(p*100)+'%')); await person.settle(t=>info.textContent=t); await sharp.settle((t,p)=>info.textContent=t+Math.round(p*100)+'%'); const f=$('fmt').value, png=f==='png';
       const r=await E.render(clone(P),+$('size').value,p=>info.textContent='만드는 중 '+Math.round(p*100)+'%');
       if(P.sr&&!+$('size').value){ let c=null; try{ c=await PhotoSharpen.double(r.canvas,{tile:phone?224:480,progress:p=>info.textContent='슈퍼 해상도로 키우는 중 '+Math.round(p*100)+'%'}); }catch(e){ console.error(e); } if(c){ r.canvas.width=r.canvas.height=0; r.canvas=c; } else r.small=true; }
@@ -462,7 +463,7 @@ $('saveGo').onclick=async()=>{
     else if(self.claude){ url??=URL.createObjectURL(out.b); $('saveImg').src=url; $('saveImg').hidden=false; info.textContent=out.t+' 바로 저장할 수 없는 화면이에요. 사진을 길게 누르거나 오른쪽 클릭해서 저장해 주세요.'; }
     else { url??=URL.createObjectURL(out.b); const a=document.createElement('a'); a.href=url; a.download=out.n; a.click(); info.textContent=out.t+' 파일을 내보냈어요.'; }
   }catch(e){ console.error(e); const c=e?.code;
-    info.textContent=toNas&&out?'시놀로지에 저장하지 못했어요. '+(['auth','signed-out','cert'].includes(e.nas?.code)?'변경을 눌러 다시 연결해 주세요.':e.nas?e.message:''):(pc||near)&&out?'저장 폴더에 쓰지 못했어요. 폴더에 연결되어 있는지, 쓰기 권한과 남은 공간이 있는지 확인해 주세요.':cap?'갤러리에 저장하지 못했어요. 저장 공간을 확인하고 다시 눌러 주세요.':c==='declined'?'저장을 취소했어요.':c==='rate_limited'?'잠시 뒤에 다시 눌러 주세요.':c?'이 화면에서는 저장할 수 없어요. 사진을 길게 누르거나 오른쪽 클릭해서 저장해 주세요.':'사진을 만들지 못했어요. 크기를 줄여서 다시 해 보세요.';
+    info.textContent=e.say?e.message:toNas&&out?'시놀로지에 저장하지 못했어요. '+(['auth','signed-out','cert'].includes(e.nas?.code)?'변경을 눌러 다시 연결해 주세요.':e.nas?e.message:''):(pc||near)&&out?'저장 폴더에 쓰지 못했어요. 폴더에 연결되어 있는지, 쓰기 권한과 남은 공간이 있는지 확인해 주세요.':cap?'갤러리에 저장하지 못했어요. 저장 공간을 확인하고 다시 눌러 주세요.':c==='declined'?'저장을 취소했어요.':c==='rate_limited'?'잠시 뒤에 다시 눌러 주세요.':c?'이 화면에서는 저장할 수 없어요. 사진을 길게 누르거나 오른쪽 클릭해서 저장해 주세요.':'사진을 만들지 못했어요. 크기를 줄여서 다시 해 보세요.';
     if(!cap&&!pc&&c&&out&&c!=='declined'&&c!=='rate_limited'){ url??=URL.createObjectURL(out.b); $('saveImg').src=url; $('saveImg').hidden=false; } }
   go.disabled=false; if(out) go.textContent='다시 저장';
 };
@@ -488,6 +489,7 @@ addEventListener('keydown',e=>{ if(document.querySelector('dialog[open]')) retur
 addEventListener('keyup',e=>{ if(e.key==='\\'||e.key==='₩') hold(false); });
 
 (async()=>{
+  if(nasWeb&&!await ns.enter()) return; // 시놀로지에 로그인해야 열린다
   try{ E=new PhotoEngine($('view')); }catch(e){ console.error(e); say('이 브라우저는 사진 보정에 필요한 그래픽 기능(WebGL 2)을 지원하지 않아요.'); return; }
   $('view').addEventListener('webglcontextlost',e=>{ e.preventDefault(); say('그래픽 메모리가 부족해 화면이 멈췄어요. 새로고침하면 이어서 할 수 있어요.'); });
   new ResizeObserver(paint).observe(st); startRetouch(); hist=[clone(P)]; tab(); sync();
