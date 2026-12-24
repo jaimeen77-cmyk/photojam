@@ -14,8 +14,13 @@ for f in ort.webgpu.min.mjs ort-wasm-simd-threaded.asyncify.mjs ort-wasm-simd-th
 cp models/*.onnx "$OUT/vendor/models/"
 npx esbuild src/raw-worker.js --bundle --format=iife --external:module \
   --define:import.meta.url=self.location.href --outfile="$OUT/raw-worker.js" --log-level=warning
+# 제목 옆에 작게 보이는 버전. 설치 파일과 같은 desktop/package.json에서 읽는다
+V=$(node -p 'require("./desktop/package.json").version')
+sed -i.bak "s#<h1>포토잼<small></small></h1>#<h1>포토잼<small>$V</small></h1>#" "$OUT/index.html"
+rm "$OUT/index.html.bak"
+grep -q "<small>$V</small></h1>" "$OUT/index.html" || { echo "제목 옆에 버전을 넣지 못했어요" >&2; exit 1; }
 if [ "$OUT" != dist-web ]; then
   cp assets/jua-logo.woff2 "$OUT/"
-  sed '/fonts.googleapis.com/d' web/index.html > "$OUT/index.html"
+  sed -i.bak '/fonts.googleapis.com/d' "$OUT/index.html"; rm "$OUT/index.html.bak"
   { echo '@font-face{font-family:Jua;src:url(jua-logo.woff2) format("woff2")}'; cat web/style.css; } > "$OUT/style.css"
 fi

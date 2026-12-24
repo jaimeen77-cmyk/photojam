@@ -9,7 +9,7 @@ button:hover{background:#48484b}button:disabled{opacity:.35;cursor:default}
 button.main{background:var(--jam);color:#fff;font-weight:600}button.main:hover{background:#f24b6e}
 :focus-visible{outline:2px solid #fff;outline-offset:2px}
 header{display:flex;align-items:center;gap:8px;padding:8px 16px;flex:none}
-h1{font:400 25px/1 Jua,"IBM Plex Sans KR",sans-serif;margin:0;flex:none}
+h1{font:400 25px/1 Jua,"IBM Plex Sans KR",sans-serif;margin:0;flex:none}h1 small{margin-left:6px;color:var(--dim);font:400 11px/1 "IBM Plex Sans KR",sans-serif}h1 small:empty{display:none}
 #fileName{margin:0 auto 0 8px;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .icon{width:44px;padding:0;background:none;flex:none}
 .icon svg{width:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;display:block;margin:auto}
