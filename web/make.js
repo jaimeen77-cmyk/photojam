@@ -1,14 +1,15 @@
 // 만들기: 고른 사진 여러 장으로 새 파일(GIF, 영상…)을 만드는 창. 고르기, 순서, 미리보기, 진행률, 멈춤, 저장을 맡고, 만드는 일은 종류마다 따로 등록한다
 //   make.add({ id, name, min, hint,          // min: 필요한 사진 수, hint: 종류 단추 아래의 한 줄 설명
 //     settings(host, changed),               // 설정 줄을 host에 한 번 그린다. 바뀌면 changed()를 부른다. 줄은 PhotojamMake.choice와 range로 만들 수 있다
-//     preview(list, {canvas,live,say,frame}),// 미리보기를 canvas에 그린다. live()가 거짓이면 그만둔다. say(글): 미리보기 아래의 한 줄
+//     preview(list, {canvas,live,say,frame}),// 미리보기를 canvas에 그린다. live()가 거짓이면 그만둔다. say(글): 미리보기 아래의 한 줄. 까닭을 아는 오류는 say:true를 붙여 던진다
+//     sample:{svg,text},                     // 없어도 된다. 미리보기가 나오기 전과 만들 수 없을 때 보일 예시 그림과 설명
 //     make(list, {progress(글,0~1),live,frame}) → {blob,name,note,poster} }) // name: 확장자까지, note: 끝난 뒤 덧붙일 말, poster: 목록에 보일 그림(영상만)
 //   frame(사진, 긴 변 픽셀 또는 0=원본): 보정한 모습의 캔버스(shots.js). 다 쓰면 width=height=0으로 비운다
 //   멈춤을 누르면 live()가 거짓이 되고, 그 뒤에 던진 오류나 돌려준 값은 버린다
 {
 const $=id=>document.getElementById(id), el=(tag,cls,text)=>{ const e=document.createElement(tag); if(cls) e.className=cls; if(text) e.textContent=text; if(tag==='button') e.type='button'; return e; };
 self.PhotojamMake=({shots,thumb,save,elsewhere,play,folder})=>{ // save(결과,첫 사진): 원본과 같은 폴더에 넣고 새 이름을 돌려준다, elsewhere: 그러지 못할 때 {name,save(결과)}, folder(사진): 폴더 이름
-const kinds=new Map(), box=$('makeBox'); let list=[], day=null, now=null, turn=0, work=0, tool=null, cur=null, kept=null, drag=null, wake=null, doneT=0; const urls=new Map();
+const kinds=new Map(), box=$('makeBox'); let list=[], day=null, now=null, turn=0, work=0, shown=false, tool=null, cur=null, kept=null, drag=null, wake=null, doneT=0; const urls=new Map();
 const busy=()=>work>0;
 const base=p=>p.name.replace(/\.[^.]+$/,'');
 const byName=(a,b)=>a.name.localeCompare(b.name,'ko',{numeric:true}), ORDER={old:(a,b)=>{ const x=day(a), y=day(b); return x<y?-1:x>y?1:byName(a,b); },new:(a,b)=>ORDER.old(b,a),name:byName};
@@ -28,10 +29,13 @@ const shift=d=>{ const i=list.indexOf(cur); if(i<0||!list[i+d]) return; list.spl
 $('makePrev').onclick=()=>shift(-1); $('makeNext').onclick=()=>shift(1); $('makeDrop').onclick=()=>{ const i=list.indexOf(cur), was=$('makeSort').value; list.splice(i,1); cur=list[Math.min(i,list.length-1)]; reordered(); $('makeSort').value=was; };
 $('makeSort').onchange=()=>{ const f=ORDER[$('makeSort').value]; if(f){ list.sort(f); strip(); look(); } };
 
+// 그림이 없는 동안에는 까만 화면 대신 안내를 보인다. 예시가 없는 종류(GIF, 영상)는 바로 그려지므로 실패했을 때만 보인다
+function card(title,why='',bad=false){ $('makeCard').hidden=!title; if(!title) return; const s=now.sample; $('makeCardTitle').textContent=title; $('makeWhy').textContent=why; $('makeCard').classList.toggle('bad',bad); $('makeSample').innerHTML=s?.svg||''; $('makeSampleSay').textContent=s?(bad?'이런 사진이 필요해요: ':'예시: ')+s.text:''; }
+const failed=why=>{ shown=false; $('makeSay').textContent=''; card('이 사진들로는 미리보기를 만들 수 없어요',why,true); };
 let lookT=0; // 막대를 끄는 동안 미리보기를 너무 자주 다시 만들지 않는다
-function look(wait=0){ clearTimeout(lookT); const me=++turn, live=()=>me===turn&&box.open&&!busy(); $('makeSay').textContent=''; if(list.length<now.min) return;
-  lookT=setTimeout(()=>Promise.resolve(now.preview([...list],{canvas:$('makeView'),live,say:t=>{ if(live()) $('makeSay').textContent=t; },frame:(p,n,like)=>shots().frame(p,n,undefined,like)})).catch(e=>{ if(!live()) return; console.error(e); $('makeSay').textContent='미리보기를 만들지 못했어요.'; }),wait); }
-function choose(k){ now=k; kept=null; $('makeMsg').textContent=''; try{ localStorage.setItem('photojam-make',k.id); }catch{} const c=$('makeView'); c.width=300; c.height=200; for(const h of $('makeSet').children) h.hidden=h.dataset.k!==k.id; draw(); look(); }
+function look(wait=0){ clearTimeout(lookT); const me=++turn, live=()=>me===turn&&box.open&&!busy(); $('makeSay').textContent=''; if(list.length<now.min) return card(''); card(!shown&&now.sample?'미리보기를 준비하고 있어요':'');
+  lookT=setTimeout(()=>Promise.resolve(now.preview([...list],{canvas:$('makeView'),live,say:t=>{ if(live()) $($('makeCard').hidden?'makeSay':'makeWhy').textContent=t; },show:()=>{ shown=true; card(''); },frame:(p,n,like)=>shots().frame(p,n,undefined,like)})).catch(e=>{ if(!live()) return; if(!e.say&&!e.nas) console.error(e); failed(e.say||e.nas?e.message:why(e)||'미리보기를 만들지 못했어요. 창을 닫고 다시 해 보세요.'); }),wait); }
+function choose(k){ now=k; kept=null; shown=false; $('makeMsg').textContent=''; try{ localStorage.setItem('photojam-make',k.id); }catch{} const c=$('makeView'); c.width=300; c.height=200; for(const h of $('makeSet').children) h.hidden=h.dataset.k!==k.id; draw(); look(); }
 
 async function open(l,when){ if(box.open||!l.length||!kinds.size) return; day=when; list=[...l].sort(ORDER.old); cur=null; kept=null; $('makeSort').value='old'; $('makeDir').textContent=folder(l[0]); let id=''; try{ id=localStorage.getItem('photojam-make'); }catch{}
   note(''); box.showModal(); strip(); choose(kinds.get(id)||[...kinds.values()][0]);
