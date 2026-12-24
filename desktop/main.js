@@ -6,7 +6,7 @@ const { saveNew } = require('./files.js'), local = require('./local.js'), profil
 const WWW = path.join(__dirname, 'www'), ORIGIN = 'app://photojam';
 const RAW = ['arw', 'rw2', 'dng', 'cr2', 'cr3', 'crw', 'nef', 'nrw', 'sr2', 'srf', 'raf', 'orf', 'pef', 'srw', 'x3f', '3fr', 'iiq', 'rwl', 'erf', 'mrw'];
 const PHOTO = ['jpg', 'jpeg', 'png', 'webp', 'avif', 'bmp', 'gif'];
-const CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'";
+const CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; object-src 'none'; base-uri 'none'";
 let win, saved;
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
@@ -73,8 +73,7 @@ handle('local-move', tried((p, dir) => local.move(mine(p), dest && dir === dest 
 handle('local-trash', tried(p => local.trash(mine(p), shell)));
 // 탐색기에서 끌어다 놓은 사진. 경로는 화면이 아니라 preload.js가 놓은 파일에서 알아낸다
 const dropped = p => { if (typeof p !== 'string' || !path.isAbsolute(p) || !local.isPhoto(p)) throw new Error('denied'); return path.resolve(p); };
-handle('local-take', tried((p, dir) => local.move(dropped(p), mine(dir))));
-handle('local-toss', tried(p => local.trash(dropped(p), shell)));
+handle('local-take', tried((p, dir) => local.copy(dropped(p), mine(dir))));
 handle('local-show', dir => shell.openPath(mine(dir)));
 
 // 사용자가 지도 단추를 눌렀을 때만 연다. 좌표는 그 지도 회사로 넘어간다

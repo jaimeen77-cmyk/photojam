@@ -6,7 +6,7 @@ for(let i=1;i<=5;i++){ const b=document.createElement('button'); b.type='button'
 function draw(){
   const p=photo, m=p&&info.get(p); $('infoBody').hidden=!p; $('infoNone').hidden=!!p;
   if(p){ const n=info.stars(p), u=picture(p); for(const b of $('infoStars').children){ b.classList.toggle('on',b.dataset.v<=n); b.setAttribute('aria-pressed',+b.dataset.v===n); }
-    $('infoName').textContent=p.name; $('infoImg').hidden=!u; if(u&&$('infoImg').getAttribute('src')!==u) $('infoImg').src=u;
+    $('infoOpen').textContent=PhotojamSynology.plays(p.name)?'재생':'보정하기'; $('infoName').textContent=p.name; $('infoImg').hidden=!u; if(u&&$('infoImg').getAttribute('src')!==u) $('infoImg').src=u;
     $('infoNote').textContent=m===undefined?'촬영 정보를 읽는 중이에요':m===null?'촬영 정보를 읽지 못했어요.':!m.cam&&!m.day?'이 파일에는 카메라가 적은 촬영 정보가 없어요.':'';
     list($('infoFacts'),PhotojamInfo.facts(p,m||{}).map(([k,v])=>[k,v||(m===undefined?'…':'')])); $('infoPath').textContent=p.ref.path; }
   const here=m&&m.lat!==undefined; $('placeName').textContent=p?p.name:''; $('placeGo').hidden=!here;

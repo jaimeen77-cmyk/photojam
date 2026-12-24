@@ -41,10 +41,13 @@ public class PhotoSaverPlugin extends Plugin {
         try {
             ContentValues v = new ContentValues();
             v.put(MediaStore.MediaColumns.DISPLAY_NAME, call.getString("name", "포토잼.jpg"));
-            v.put(MediaStore.MediaColumns.MIME_TYPE, call.getString("mime", "image/jpeg"));
-            v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/포토잼");
+            String mime = call.getString("mime", "image/jpeg");
+            boolean video = mime.startsWith("video/"); // 영상은 사진 자리에 넣을 수 없다. 갤러리에서는 Movies/포토잼 앨범으로 보인다
+            v.put(MediaStore.MediaColumns.MIME_TYPE, mime);
+            v.put(MediaStore.MediaColumns.RELATIVE_PATH, (video ? Environment.DIRECTORY_MOVIES : Environment.DIRECTORY_PICTURES) + "/포토잼");
             v.put(MediaStore.MediaColumns.IS_PENDING, 1);
-            job.uri = resolver().insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), v);
+            job.uri = resolver().insert(video ? MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                : MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), v);
             if (job.uri == null) throw new IOException("insert");
             job.out = resolver().openOutputStream(job.uri);
             if (job.out == null) throw new IOException("open");

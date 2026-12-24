@@ -58,9 +58,10 @@
     <p id="gridMsg" role="status"></p>
     <div id="gridDo" hidden><span id="gridDoText" role="status"></span><button id="gridDoBack" type="button" hidden>되돌리기</button><button id="gridDoStop" type="button" hidden>멈춤</button></div>
     <div id="grid" class="photos"></div>
-    <div id="gridPick" hidden><button id="pickSync" type="button" class="main" title="한 사진의 보정을 고른 사진 모두에 붙여넣기 (Ctrl+Shift+V)">보정 동기화</button><span id="pickInfo" role="status"></span><div id="pickStars" class="stars" role="group" aria-label="고른 사진의 별점"></div><button data-do="move" type="button">이동</button><button data-do="trash" type="button" class="danger">삭제</button><button id="pickAll" type="button">모두 선택</button><button id="pickNone" type="button">선택 해제</button></div>
+    <div id="gridPick" hidden><button id="pickSync" type="button" class="main" title="한 사진의 보정을 고른 사진 모두에 붙여넣기 (Ctrl+Shift+V)">보정 동기화</button><button id="pickMake" type="button" title="고른 사진으로 GIF, 영상 만들기">만들기</button><span id="pickInfo" role="status"></span><div id="pickStars" class="stars" role="group" aria-label="고른 사진의 별점"></div><button data-do="move" type="button">이동</button><button data-do="trash" type="button" class="danger">삭제</button><button id="pickAll" type="button">모두 선택</button><button id="pickNone" type="button">선택 해제</button></div>
   </section>
   <p id="gridDrop" hidden></p>
+  <p id="dragTip" hidden></p>
   <section id="info" aria-label="상세 정보" hidden>
     <h2>상세 정보 <button id="infoClose" type="button" aria-label="상세 정보 닫기">×</button></h2>
     <p id="infoNone" class="hint">사진을 누르면 촬영 정보가 나와요.</p>
@@ -269,6 +270,19 @@
     <div class="row"><button id="syncNo" type="button">취소</button><button id="syncGo" class="main"></button></div></form>
 </dialog>
 <div id="syncDone" role="status" hidden><span id="syncDoneText"></span><button id="syncBack" type="button" hidden>되돌리기</button><button id="syncHide" type="button" aria-label="알림 닫기">×</button></div>
+<dialog id="makeBox" aria-labelledby="makeTitle">
+  <form id="makeForm"><h2 id="makeTitle">만들기 <span id="makeCount"></span></h2>
+    <div id="makeKinds" role="group" aria-label="만들 종류"></div><p id="makeHint" class="hint"></p>
+    <div id="makeMain"><div id="makeLeft"><div id="makeStage"><canvas id="makeView" aria-label="미리보기"></canvas></div><p id="makeSay" class="hint" role="status"></p>
+      <div id="makeOrder"><div id="makeOrderBar"><label for="makeSort">순서</label><select id="makeSort"><option value="old">찍은 순서</option><option value="new">나중에 찍은 것부터</option><option value="name">이름순</option><option value="" hidden>직접 정함</option></select>
+        <button id="makePrev" type="button" aria-label="고른 사진을 앞으로" title="앞으로">◀</button><button id="makeNext" type="button" aria-label="고른 사진을 뒤로" title="뒤로">▶</button><button id="makeDrop" type="button" title="고른 사진을 여기서 빼기">빼기</button></div><div id="makeList" aria-label="사진 순서"></div></div></div>
+      <div id="makeSide"><div id="makeSet"></div></div></div>
+    <div id="makeRun" hidden><p id="makeDo" role="status"></p><progress id="makeBar" max="1" value="0"></progress></div>
+    <p id="makeMsg" role="alert"></p><p id="makeWhere" class="hint">원본 사진이 있는 ‘<span id="makeDir"></span>’ 폴더에 새 파일로 저장해요.</p>
+    <div class="row"><button id="makeNo" type="button">닫기</button><button id="makeElse" type="button" hidden></button><button id="makeGo" class="main">만들기</button></div></form>
+</dialog>
+<div id="makeDone" role="status" hidden><span id="makeDoneText"></span><button id="makeSee" type="button">보기</button><button id="makeHide" type="button" aria-label="알림 닫기">×</button></div>
+<dialog id="playBox" aria-labelledby="playName"><h2><span id="playName"></span><button id="playNo" type="button">닫기</button></h2><p id="playMsg" role="status"></p><video id="playVideo" controls loop playsinline hidden></video><img id="playImg" alt="" hidden></dialog>
 <dialog id="licBox" aria-labelledby="licTitle">
   <form method="dialog"><h2 id="licTitle">오픈소스 라이선스</h2><pre id="licText" tabindex="0"></pre><div class="row"><button class="main">닫기</button></div></form>
 </dialog>
@@ -367,6 +381,11 @@
 <script src="sync.js"></script>
 <script src="applied.js"></script>
 <script src="compare.js"></script>
+<script src="shots.js"></script>
+<script src="make.js"></script>
+<script src="make-movie.js"></script>
+<script src="combine.js"></script>
+<script src="player.js"></script>
 <script src="app.js"></script>
 <script src="update.js"></script>
 </body>

@@ -3,7 +3,7 @@
 //   그 밖의 PC: 폴더를 고르면 그 안의 파일을 받아 읽기만 한다. 브라우저가 폴더를 기억하지 못해서 새로고침하면 다시 골라야 한다
 //   휴대폰: 사진 앱에서 고른 사진을 한곳에 모아 읽기만 한다. 역시 새로고침하면 다시 고른다
 self.PhotojamFoldersWeb=(phone,live=!phone&&!!self.isSecureContext&&'showDirectoryPicker' in self)=>{
-const PHOTO=/\.(jpe?g|png|webp|avif|bmp|gif|arw|rw2|dng|cr2|cr3|crw|nef|nrw|sr2|srf|raf|orf|pef|srw|x3f|3fr|iiq|rwl|erf|mrw)$/i, PLAIN=/\.(jpe?g|png|webp|avif|bmp|gif|heic|heif)$/i, KEY='photojam-webfolder'+photojamNS, PICKED='고른 사진';
+const PHOTO=/\.(jpe?g|png|webp|avif|bmp|gif|arw|rw2|dng|cr2|cr3|crw|nef|nrw|sr2|srf|raf|orf|pef|srw|x3f|3fr|iiq|rwl|erf|mrw)$/i, PLAIN=/\.(jpe?g|png|webp|avif|bmp|gif|heic|heif)$/i, shows=n=>PHOTO.test(n)||PhotojamSynology.movie(n), KEY='photojam-webfolder'+photojamNS, PICKED='고른 사진';
 const say=(t,o)=>Object.assign(new Error(t),{say:true,...o}), base=p=>p.slice(p.lastIndexOf('/')+1), up=p=>p.slice(0,Math.max(0,p.lastIndexOf('/')));
 let state={dirs:[],dir:'',on:false}; const roots=new Map(); // roots: 작업 폴더의 이름 → live면 폴더 핸들, 아니면 {경로: File}
 const db=(mode,fn)=>new Promise((ok,no)=>{ const o=indexedDB.open('photojam-dirs'+photojamNS,1); o.onupgradeneeded=()=>o.result.createObjectStore('d'); o.onerror=()=>no(o.error);
@@ -50,15 +50,15 @@ return { info, name:phone?'휴대폰':'PC', show:null, readOnly:!live,
       for(const f of l){ const dot=f.name.lastIndexOf('.'), a=dot>0?f.name.slice(0,dot):f.name, b=dot>0?f.name.slice(dot):''; for(let i=1;;i++){ const p=PICKED+'/'+a+(i>1?' ('+i+')':'')+b, o=all[p]; if(o&&(o.size!==f.size||o.lastModified!==f.lastModified)) continue; all[p]=f; break; } }
       roots.set(PICKED,all); put(PICKED); return info(); }
     const l=await choose(i=>{ i.webkitdirectory=true; }); if(!l) return null; if(!l.length) throw say('고른 폴더가 비어 있어요.');
-    const dir=l[0].webkitRelativePath.split('/')[0], all={}; for(const f of l) if(PHOTO.test(f.name)&&!hidden(f.webkitRelativePath.slice(dir.length+1))) all[f.webkitRelativePath]=f; if(!Object.keys(all).length) throw say('이 폴더에는 열 수 있는 사진이 없어요.');
+    const dir=l[0].webkitRelativePath.split('/')[0], all={}; for(const f of l) if(shows(f.name)&&!hidden(f.webkitRelativePath.slice(dir.length+1))) all[f.webkitRelativePath]=f; if(!Object.keys(all).length) throw say('이 폴더에는 열 수 있는 사진이 없어요.');
     roots.set(dir,all); put(dir,dir); return info(); },
   at:async(dir,at)=>put(dir,at), on:async on=>{ state.on=on; keep(); },
   async drop(dir){ roots.delete(dir); state.dirs=state.dirs.filter(d=>d.dir!==dir); if(state.dir===dir){ state.dir=''; state.on=false; } keep(); if(live) await db('readwrite',s=>s.delete(dir)); },
   async scan(path){
     if(!live){ const folders=new Map(), items=[], all=rootOf(path); for(const p in all) if(p.startsWith(path+'/')){ const rest=p.slice(path.length+1), i=rest.indexOf('/'); if(i<0) items.push(item(p,all[p])); else folders.set(rest.slice(0,i),{id:path+'/'+rest.slice(0,i),name:rest.slice(0,i)}); } return {folders:[...folders.values()],items}; }
-    const h=await dirAt(path), folders=[], files=[], items=[]; for await(const [n,e] of h.entries()){ if(hidden(n)) continue; if(e.kind==='directory'){ if(n!=='System Volume Information') folders.push({id:path+'/'+n,name:n}); } else if(PHOTO.test(n)) files.push(e); }
+    const h=await dirAt(path), folders=[], files=[], items=[]; for await(const [n,e] of h.entries()){ if(hidden(n)) continue; if(e.kind==='directory'){ if(n!=='System Volume Information') folders.push({id:path+'/'+n,name:n}); } else if(shows(n)) files.push(e); }
     for(let i=0;i<files.length;i+=32) items.push(...(await Promise.all(files.slice(i,i+32).map(e=>e.getFile().then(f=>item(path+'/'+e.name,f),()=>null)))).filter(Boolean)); return {folders,items}; },
-  async thumb(path,big){ const f=await fileAt(path); if(!PLAIN.test(path)){ const p=await preview(f,big).catch(()=>null); if(p) return p; if(PHOTO.test(path)) return null; } return {data:f,turn:0}; },
+  async thumb(path,big){ const f=await fileAt(path); if(!PLAIN.test(path)){ const p=await preview(f,big).catch(()=>null); if(p) return p; if(shows(path)) return null; } return {data:f,turn:0}; },
   part:async(path,at,n)=>new Uint8Array(await(await fileAt(path)).slice(at,at+n).arrayBuffer()),
   open:async path=>({name:base(path),data:await fileAt(path)}),
   // 저장할 허락은 단추를 누른 바로 뒤에 받아 둔다. 사진을 다 만든 뒤에는 브라우저가 묻지 못한다

@@ -78,7 +78,7 @@ jobs:
   windows:
     needs: version
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     defaults:
       run:
         shell: bash
@@ -109,11 +109,11 @@ jobs:
             $name = $e.VersionInfo.FileDescription.Trim(); "$($e.Name): $name"
             if ($name -cne 'photojam') { throw "$($e.Name)의 이름이 photojam이 아니에요: $name" }
           }
-      # 그래픽 카드가 없는 기계라 느리다. 2분에 끝나기도 하고 5분을 넘기도 한다
+      # 그래픽 카드가 없는 기계라 느리다. 기계에 따라 7분에 끝나기도 하고 16분을 넘기도 한다
       - name: 열기와 저장 확인
         run: npm test
         working-directory: desktop
-        timeout-minutes: 16
+        timeout-minutes: 25
       - name: 업데이트 확인
         run: |
           npx electron-builder --win --x64 --publish never -c.extraMetadata.version=99.0.0 -c.directories.output=dist-next -c.compression=store

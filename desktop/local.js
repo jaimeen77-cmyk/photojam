@@ -1,5 +1,5 @@
 // PC에 있는 작업 폴더: 폴더 읽기, 작은 그림, 사진 읽기. 화면에는 어디서나 /로 나눈 경로를 넘기고, 고른 작업 폴더 밖은 읽지 않는다
-const fs = require('node:fs'), path = require('node:path');
+const fs = require('node:fs'), path = require('node:path'), { movie } = require('./www/synology-core.js');
 const PHOTO = /\.(jpe?g|png|webp|avif|bmp|gif|arw|rw2|dng|cr2|cr3|crw|nef|nrw|sr2|srf|raf|orf|pef|srw|x3f|3fr|iiq|rwl|erf|mrw)$/i;
 const PLAIN = /\.(jpe?g|png|webp|avif|bmp|gif)$/i;
 const show = p => p.split(path.sep).join('/').replace(/\/+$/, ''); // D:\ 는 D: 로
@@ -16,7 +16,7 @@ function any(roots, p) { for (const r of roots) try { return within(r, p); } cat
 async function scan(dir) {
   const l = await fs.promises.readdir(dir, { withFileTypes: true }), at = show(dir), folders = [], items = [];
   for (const e of l) if (e.isDirectory() && !/^[.$@#]|^System Volume Information$/.test(e.name)) folders.push({ id: at + '/' + e.name, name: e.name });
-  const files = l.filter(e => e.isFile() && PHOTO.test(e.name) && !e.name.startsWith('.'));
+  const files = l.filter(e => e.isFile() && (PHOTO.test(e.name) || movie(e.name)) && !e.name.startsWith('.'));
   for (let i = 0; i < files.length; i += 64) items.push(...(await Promise.all(files.slice(i, i + 64).map(async e => {
     try { const s = await fs.promises.stat(path.join(dir, e.name)); return { name: e.name, size: s.size, time: s.mtimeMs / 1000, ref: { path: at + '/' + e.name, pc: true } }; } catch { return null; } }))).filter(Boolean));
   return { folders, items };
@@ -71,6 +71,14 @@ async function move(file, dir) {
     await fs.promises.unlink(file); return path.basename(to);
   } catch (e) { return undo(e); }
 }
+// 사진을 dir에 복사한다. 원본은 건드리지 않는다. 같은 이름이 있으면 복사하지 않고, 덜 복사된 파일은 남기지 않는다
+async function copy(file, dir) {
+  const to = path.join(dir, path.basename(file)), was = await fs.promises.stat(file); if (!was.isFile()) throw fail('ENOENT');
+  if (path.resolve(path.dirname(file)) === path.resolve(dir)) throw fail('same-dir');
+  await (await fs.promises.open(to, 'wx')).close();
+  try { await fs.promises.copyFile(file, to); await fs.promises.utimes(to, was.atime, was.mtime); if ((await fs.promises.stat(to)).size !== was.size) throw fail('short'); return path.basename(to); }
+  catch (e) { await fs.promises.unlink(to).catch(() => {}); throw e; }
+}
 // 휴지통으로 보낸다. 휴지통이 없는 드라이브면 지우지 않고 실패한다(윈도우의 일렉트론이 그렇게 한다)
 async function trash(file, shell) {
   if (!(await fs.promises.stat(file)).isFile()) throw fail('ENOENT');
@@ -81,4 +89,4 @@ async function trash(file, shell) {
 // 실패한 까닭을 화면에 넘길 말로
 const why = e => ({ ENOENT: 'gone', EEXIST: 'exists', EPERM: 'locked', EACCES: 'locked', EBUSY: 'locked', EROFS: 'locked', ENOSPC: 'full', trash: 'trash', 'same-dir': 'same-dir' })[e.code] || 'failed';
 const isPhoto = p => PHOTO.test(p);
-module.exports = { move, trash, why, isPhoto, scan, thumb, part, preview, within, any, show, real };
+module.exports = { move, copy, trash, why, isPhoto, scan, thumb, part, preview, within, any, show, real };
