@@ -1,15 +1,38 @@
 // 인물수정 탭. 얼굴과 피부는 person-find.js가 찾고, 피부를 보정하는 일은 engine.js의 SkinEngine과 셰이더가 한다.
-// P.person: null이거나 {v:{항목:값}, body:0이면 몸 피부는 빼기, fix:{얼굴 번호:[옮긴 거리 x, y, 배율, 각도]}}. 찾은 얼굴은 사진마다 다시 계산하므로 저장하지 않는다
+// P.person: null이거나 {v:{항목:값}, c:{l,c,s: 입술, 볼, 섀도의 색}, body:0이면 몸 피부는 빼기, fix:{얼굴 번호:[옮긴 거리 x, y, 배율, 각도]}}. 찾은 얼굴은 사진마다 다시 계산하므로 저장하지 않는다
 self.PhotoPerson = ({E,get,zero,place,loaded,shot,say,paint,commit,changed}) => {
   const $=id=>document.getElementById(id), stage=$('stage'), svg=$('faceLayer'), {EYES,LIPS,moved,sum}=PhotojamPerson;
-  const LIST=[['sm','부드럽게'],['tx','질감',-100],['po','모공 줄이기'],['bl','잡티 제거'],['fr','주근깨·기미'],['ev','톤 고르게'],['sh','번들거림 줄이기'],['br','피부 밝기',-100],['gl','미간 주름'],['dk','다크서클']];
-  const FACE=['gl','dk']; // 얼굴을 찾아야 쓸 수 있는 항목
+  // [제목, [[항목, 이름, 가장 작은 값(없으면 0)], …]]. 눈 모양은 뒤에 R, L을 붙여 눈마다 담는다(R: 사진 속 사람의 오른쪽 눈)
+  const GROUPS=[
+    ['texture','피부 결',[['sm','부드럽게'],['tx','질감',-100],['po','모공 줄이기'],['sl','매끄럽게'],['go','광택']]],
+    ['tone','잡티와 톤',[['bl','잡티 제거'],['mo','점 제거'],['fr','주근깨·기미'],['ev','톤 고르게'],['bd','수염 자국'],['sh','번들거림 줄이기'],['br','피부 밝기',-100],['mt','몸을 얼굴 톤에 맞추기']]],
+    ['wrinkle','주름',[['fo','이마 주름'],['gl','미간 주름']]],
+    ['eye','눈',[['wh','흰자 맑게'],['ir','눈동자 선명하게'],['dk','다크서클'],['bg','눈밑 지방'],['bw','눈썹 또렷하게']]],
+    ['shape','눈 모양',[['ez','눈 크기',-100],['ex','좌우로 벌리기',-100],['ey','위아래로 벌리기',-100],['el','눈 가로 길이',-100],['ea','눈꼬리 각도',-100],['eg','눈 간격',-100]]],
+    ['mouth','입',[['te','치아 미백']]],
+    ['hair','흰머리',[['gr','흰머리 줄이기'],['gc','흰머리 덮기'],['gn','흰머리 범위',-100]]],
+    ['body','몸 피부',[['bb','몸 피부 밝기',-100],['bs','몸 피부 부드럽게'],['bm','몸 점 제거']]],
+    ['makeup','화장',[['ml','입술'],['mg','입술 광택'],['mc','볼'],['ms','아이섀도'],['mi','아이라인'],['mb','눈썹 화장'],['mk','윤곽 음영'],['mh','하이라이트']]]];
+  const LIST=GROUPS.flatMap(g=>g[2]), SHAPE=GROUPS[4][2].map(l=>l[0]), MAKEUP=GROUPS[8][2].map(l=>l[0]), BASIC=['sm','tx','po','bl','fr','ev','sh','br','gl','dk']; // BASIC: 빠른 설정이 바꾸는 항목
+  const FACE=['gl','fo','bd','mt',...GROUPS[3][2].map(l=>l[0]),...SHAPE,'te',...MAKEUP]; // 얼굴을 찾아야 쓸 수 있는 항목
+  const MORE=k=>!BASIC.includes(k); // 자리 그림이 더 필요한 항목
+  const COLORS=[['l','입술 색',['#c0566a','#d98a7e','#e8707a','#e8604c','#c8324a','#b0122c','#8a1f3a']],['c','볼 색',['#f08c8c','#f5a080','#f29ab0','#e88a78','#c89ac0','#d09070']],['s','섀도 색',['#b98470','#d8a48c','#d09aa0','#c89058','#8a5c48','#7a5a70','#4a4248']]];
+  // 화장 룩: [이름, 값, 색]
+  const L=(ml,mg,mc,ms,mi,mb,mk,mh)=>({ml,mg,mc,ms,mi,mb,mk,mh}), C=(l,c,s)=>({l,c,s});
+  const LOOKS=[['없음',L(0,0,0,0,0,0,0,0),null],['데일리 MLBB',L(50,10,25,30,25,20,10,15),C('#c0707a','#e89a90','#b98470')],['청순 틴트',L(45,35,35,15,10,10,0,20),C('#e8707a','#f29ab0','#d8a48c')],
+    ['물광 누드',L(40,70,20,20,10,10,10,55),C('#d98a7e','#f0a898','#d8a48c')],['피치 프레시',L(50,30,45,35,10,10,0,20),C('#f0836a','#f5a080','#e8a888')],['코랄 생기',L(60,20,45,25,20,15,0,15),C('#e8604c','#f08a70','#d89878')],
+    ['로즈 글로우',L(55,45,45,35,20,15,10,45),C('#cc5068','#ee8a98','#c88a90')],['핑크 데이트',L(55,35,50,35,25,10,0,25),C('#e0508a','#f58ab0','#e0a0b8')],['쿨톤 모브',L(55,10,30,45,30,20,15,15),C('#a85a80','#c89ac0','#9a7898')],
+    ['웨딩 로즈',L(55,25,40,40,40,25,20,45),C('#c85a70','#f09aa0','#caa090')],['레드 포인트',L(80,20,15,20,45,25,15,20),C('#c0142c','#e89088','#c8a08c')],['골드 파티',L(60,40,30,60,55,30,25,60),C('#b84a48','#e89a80','#c89048')],
+    ['가을 브라운',L(65,5,30,60,40,30,30,10),C('#9a4a38','#d09070','#8a5c40')],['버건디 무드',L(80,10,25,50,45,30,30,15),C('#6e1430','#c07880','#7a4048')],['스모키',L(35,0,10,85,75,35,40,15),C('#b07870','#d8a090','#4a4248')],
+    ['그루밍',L(12,0,0,0,0,50,30,5),C('#b87870','#e0a090','#b98470')]];
   const SETS=[['자연스럽게',{sm:25,po:20,bl:45,ev:20,sh:20,dk:25}],['화사하게',{sm:35,po:30,bl:55,fr:20,ev:35,sh:20,br:25,dk:40}],['프로필 사진',{sm:45,po:40,bl:80,fr:40,ev:40,sh:45,br:10,gl:40,dk:50}],['초기화',null]];
   const kept=new Map(); // 최근 사진들에서 찾은 결과
-  let on=false, key='', found=null, job=null, failed=false, fitting=false, laid='', drag=null;
-  const val=k=>get().person?.v?.[k]||0, fixes=()=>get().person?.fix||{};
+  let on=false, key='', found=null, job=null, failed=false, fitting=false, laid='', drag=null, side='', bare=false; // side: 눈 모양을 바꿀 눈('', R, L), bare: 화장을 끄고 보는 중
+  const raw=k=>get().person?.v?.[k]||0, both=k=>side?[k+side]:[k+'R',k+'L'], keys=k=>SHAPE.includes(k)?both(k):[k];
+  const val=k=>{ const l=keys(k).map(raw); return l.every(v=>v===l[0])?l[0]:Math.round((l[0]+l[1])/2); }, to=(k,v)=>set({v:{...get().person?.v,...Object.fromEntries(keys(k).map(q=>[q,v]))}});
+  const fixes=()=>get().person?.fix||{};
   // 아무것도 하지 않은 값은 null로 둔다. 그래야 보정하지 않은 사진으로 친다
-  function set(o){ const p={v:{},...get().person,...o}, v=Object.fromEntries(Object.entries(p.v).filter(e=>e[1])), n={v}; if(p.body===0) n.body=0; if(p.fix&&Object.keys(p.fix).length) n.fix=p.fix; get().person=Object.keys(v).length||n.body===0||n.fix?n:null; }
+  function set(o){ const p={v:{},...get().person,...o}, v=Object.fromEntries(Object.entries(p.v).filter(e=>e[1])), n={v}; if(p.c&&MAKEUP.some(k=>v[k])) n.c=p.c; if(p.body===0) n.body=0; if(p.fix&&Object.keys(p.fix).length) n.fix=p.fix; get().person=Object.keys(v).length||n.body===0||n.fix?n:null; }
 
   /* 찾기 */
   function find(again){
@@ -22,21 +45,49 @@ self.PhotoPerson = ({E,get,zero,place,loaded,shot,say,paint,commit,changed}) => 
   }
   function use(r){ found=r; laid=''; apply(); show(); changed(); }
   // 찾은 자리를 그래픽 카드에 올린다. 손으로 맞춘 자리가 바뀌면 다시 올린다
-  function apply(){ if(!found) return; const s=JSON.stringify(fixes()); if(s===laid) return; laid=s; E.skin.set(PhotojamPerson.plane(found,fixes())); }
+  function apply(){ if(!found) return; const f=JSON.stringify(fixes()), more=Object.keys(get().person?.v||{}).some(MORE)||laid===f+true, s=f+more; if(s===laid) return; laid=s; E.skin.set(PhotojamPerson.plane(found,fixes(),more)); }
 
   /* 화면 */
-  const rows=LIST.map(([k,label,min=0])=>{ const d=document.createElement('div'), id='p_'+k; d.className='s';
-    d.innerHTML=`<label for="${id}">${label}</label><input id="${id}N" type="number" aria-label="${label} 값" min="${min}" max="100" step="1" inputmode="${min<0&&matchMedia('(pointer:coarse)').matches?'text':'decimal'}"><input id="${id}" type="range" min="${min}" max="100" step="1">`; $('personSliders').append(d);
-    const r=$(id), n=$(id+'N'), put=v=>set({v:{...get().person?.v,[k]:v}});
-    r.oninput=()=>{ let v=+r.value; if(min<0&&Math.abs(v)<2) v=0; put(v); n.value=v; paint(); }; r.onchange=()=>commit();
-    n.onchange=()=>{ put(Math.max(min,Math.min(100,Math.round(parseFloat(n.value)||0)))); commit(); }; n.onfocus=()=>n.select();
-    PhotoSlider(d,r,()=>{ if(r.disabled) return; put(0); commit(); }); return {k,r,n}; });
-  const sets=SETS.map(([t,v])=>{ const b=document.createElement('button'); b.type='button'; b.textContent=t; b.onclick=()=>{ if(v) set({v:{...v}}); else get().person=null; commit(); }; $('personSets').append(b); return {b,v}; });
+  const make=(tag,cls,text)=>{ const e=document.createElement(tag); if(cls) e.className=cls; if(text) e.textContent=text; if(tag==='button') e.type='button'; return e; };
+  const rows=[], heads=GROUPS.map(([id,title,list],i)=>{ const s=make('section','acc'), h=make('h2'), fold=make('button','fold'), reset=make('button','reset','초기화'), body=make('div','body'); s.dataset.s='p-'+id; body.id='pbody_'+id;
+    fold.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>'; fold.append(title); fold.setAttribute('aria-controls',body.id); const open=v=>{ body.hidden=!v; fold.setAttribute('aria-expanded',v); }; open(!i); fold.onclick=()=>open(body.hidden);
+    reset.setAttribute('aria-label',title+' 초기화'); reset.onclick=()=>{ clear(list.map(l=>l[0])); commit(); }; h.append(fold,reset); s.append(h,body); $('personSliders').append(s);
+    for(const [k,label,min=0] of list){ const d=make('div','s'), id='p_'+k;
+      d.innerHTML=`<label for="${id}">${label}</label><input id="${id}N" type="number" aria-label="${label} 값" min="${min}" max="100" step="1" inputmode="${min<0&&matchMedia('(pointer:coarse)').matches?'text':'decimal'}"><input id="${id}" type="range" min="${min}" max="100" step="1">`; body.append(d);
+      const r=$(id), n=$(id+'N'), live=()=>{ apply(); paint(); };
+      r.oninput=()=>{ let v=+r.value; if(min<0&&Math.abs(v)<2) v=0; to(k,v); n.value=v; live(); }; r.onchange=()=>commit();
+      n.onchange=()=>{ to(k,Math.max(min,Math.min(100,Math.round(parseFloat(n.value)||0)))); commit(); }; n.onfocus=()=>n.select();
+      PhotoSlider(d,r,()=>{ if(r.disabled) return; to(k,0); commit(); }); rows.push({k,r,n}); }
+    return {s,body,open,list:list.map(l=>l[0])}; });
+  const part=id=>heads[GROUPS.findIndex(g=>g[0]===id)].body, all=k=>SHAPE.includes(k)?[k+'R',k+'L']:[k];
+  function clear(l){ const v={...get().person?.v}; for(const k of l) for(const q of all(k)) delete v[q]; set({v}); }
+  part('body').prepend($('personBody').closest('label'));
+  // 눈 모양을 바꿀 눈. 왼쪽, 오른쪽은 화면에서 보이는 쪽이라서 좌우로 뒤집은 사진에서는 바뀐다
+  const eyes=[['','두 눈 함께'],['R','왼쪽 눈'],['L','오른쪽 눈']].map(([e,t],i)=>{ const b=make('button','',t); b.id='personEye'+i; b.onclick=()=>{ side=e&&(get().flip?(e==='R'?'L':'R'):e); show(); }; return b; }); { const d=make('div','trio'); d.append(...eyes); part('shape').prepend(d); }
+  // 화장: 룩, 색, 끄고 보기
+  const face=(v,c,man)=>{ const k=n=>(v[n]||0)/100, {l='#c0566a',c:b='#f08c8c',s:e='#b98470'}=c||{}; return `<svg viewBox="0 0 60 60" aria-hidden="true"><path fill="#5a4033" d="${man?'M13 30C10 8 50 8 47 30l-3-4H16z':'M9 60C8 6 52 6 51 60z'}"/><path fill="#e9bd9f" d="M24 44h12v16H24z"/><ellipse cx="30" cy="31" rx="14.500" ry="18" fill="#f3cdb2"/><g fill="${b}" opacity="${k('mc')*.8}"><ellipse cx="21" cy="36" rx="4.500" ry="3"/><ellipse cx="39" cy="36" rx="4.500" ry="3"/></g><g fill="${e}" opacity="${k('ms')}"><ellipse cx="23.500" cy="28" rx="4.500" ry="3"/><ellipse cx="36.500" cy="28" rx="4.500" ry="3"/></g><g fill="#2c1f1a"><circle cx="23.500" cy="30" r="1.700"/><circle cx="36.500" cy="30" r="1.700"/></g><g fill="none" stroke="#2c1f1a" stroke-linecap="round"><path stroke-width="${.6+k('mi')*1.4}" d="M19.500 29.500q4-3.500 8 0m5 0q4-3.500 8 0"/><path stroke-width="${1+k('mb')*1.6}" d="M19 24.500q4-2.500 8-.5m6 0q4-2 8 .5"/></g><path fill="${v.ml?l:'#cf8f84'}" opacity="${v.ml?.4+k('ml')*.6:.7}" d="M25 41q3-2 5-.8 2-1.200 5 .8-5 5-10 0z"/></svg>`; };
+  const sameLook=(v,c)=>MAKEUP.every(k=>raw(k)===v[k])&&(!c||COLORS.every(([k])=>(get().person?.c||{})[k]===c[k]));
+  const looks=LOOKS.map(([t,v,c],i)=>{ const b=make('button'); b.innerHTML=face(v,c,i===LOOKS.length-1); b.append(make('span','',t)); b.onclick=()=>{ set({v:{...get().person?.v,...v},c}); commit(); }; return {b,v,c}; });
+  const inks=COLORS.map(([k,t,l])=>{ const d=make('div','inks'), put=v=>set({c:{...get().person?.c,[k]:v}}), own=make('input'); d.setAttribute('role','group'); d.setAttribute('aria-label',t); own.type='color'; own.title=own.ariaLabel=t+' 직접 고르기';
+    const on=()=>{ if(!raw({l:'ml',c:'mc',s:'ms'}[k])) to({l:'ml',c:'mc',s:'ms'}[k],50); }, bs=l.map((v,i)=>{ const b=make('button'); b.style.setProperty('--c',v); b.setAttribute('aria-label',t+' '+(i+1)); b.onclick=()=>{ on(); put(v); commit(); }; d.append(b); return {b,v}; });
+    own.oninput=()=>{ on(); put(own.value); apply(); paint(); }; own.onchange=()=>commit(); d.append(own); $({l:'p_ml',c:'p_mc',s:'p_ms'}[k]).closest('.s').after(d); return {k,own,bs,first:l[0]}; });
+  const peek=make('button','wide','화장 끄고 보기'); peek.id='personBare'; peek.onclick=()=>{ bare=E.skin.bare=!bare; show(); paint(); };
+  { const g=make('div'); g.id='personLooks'; g.append(...looks.map(l=>l.b)); part('makeup').prepend(g,peek); }
+  const sets=SETS.map(([t,v])=>{ const b=make('button','',t); b.onclick=()=>{ if(v) set({v:{...Object.fromEntries(Object.entries(get().person?.v||{}).filter(([k])=>MORE(k))),...v}}); else get().person=null; commit(); }; $('personSets').append(b); return {b,v}; });
+  // 바뀐 항목. 누르면 그 항목만 원래대로 돌린다
+  const changedRows=P=>{ const v=P.person?.v||{}, out=[]; for(const [k,t] of LIST){ if(!SHAPE.includes(k)){ if(v[k]) out.push([k,t,v[k]]); continue; } const r=v[k+'R']||0, l=v[k+'L']||0, f=P.flip; if(r===l){ if(r) out.push([k,t,r]); } else { if(r) out.push([k+'R',t+(f?'(오른쪽)':'(왼쪽)'),r]); if(l) out.push([k+'L',t+(f?'(왼쪽)':'(오른쪽)'),l]); } } return out; };
+  const chips=make('div'); chips.id='personChanged'; $('personSets').after(chips);
   function show(){
-    const n=found?.faces.length||0, any=!!(n||found?.body), p=get().person, same=v=>JSON.stringify(LIST.map(([k])=>v[k]||0))===JSON.stringify(LIST.map(([k])=>val(k)));
+    const n=found?.faces.length||0, any=!!(n||found?.body), p=get().person, same=v=>BASIC.every(k=>(v[k]||0)===raw(k));
     $('personInfo').textContent=job?'얼굴을 찾고 있어요.':failed?'얼굴을 찾지 못했어요. 얼굴 다시 찾기를 눌러 주세요.':!found?'':n?'얼굴 '+(n>1?n+'개를':'하나를')+' 찾았어요.':found.body?'얼굴은 찾지 못했지만 몸 피부는 찾았어요.':'사람을 찾지 못했어요. 사진이 누워 있으면 자르기에서 똑바로 돌린 뒤 다시 찾아 주세요.';
     for(const {k,r,n:i} of rows){ r.value=i.value=val(k); r.disabled=i.disabled=!any||FACE.includes(k)&&!n; }
     for(const {b,v} of sets){ const is=!!v&&same(v); b.disabled=v?!any:!p; b.classList.toggle('on',is); if(v) b.setAttribute('aria-pressed',is); }
+    const off=k=>!any||FACE.includes(k)&&!n; heads.forEach(({s,list})=>s.classList.toggle('changed',list.some(k=>all(k).some(raw))));
+    eyes.forEach((b,i)=>{ const is=(!side?0:(side==='R')!==!!get().flip?1:2)===i; b.classList.toggle('on',is); b.setAttribute('aria-pressed',is); b.disabled=off('ez'); });
+    for(const {b,v,c} of looks){ const is=sameLook(v,c); b.classList.toggle('on',is); b.setAttribute('aria-pressed',is); b.disabled=off('ml'); }
+    for(const {k,own,bs,first} of inks){ const v=p?.c?.[k]||first; own.value=v; own.disabled=off('ml'); for(const q of bs){ q.b.classList.toggle('on',q.v===v); q.b.setAttribute('aria-pressed',q.v===v); q.b.disabled=off('ml'); } }
+    peek.disabled=!bare&&!MAKEUP.some(raw); peek.classList.toggle('on',bare); peek.setAttribute('aria-pressed',bare); peek.textContent=bare?'화장 다시 켜기':'화장 끄고 보기';
+    const list=changedRows(get()); chips.hidden=!list.length; chips.replaceChildren(...list.length?[make('b','','바뀐 항목 '+list.length)]:[],...list.map(([k,t,v])=>{ const b=make('button','',t+' '+v); b.title='누르면 이 항목만 초기화'; b.setAttribute('aria-label',b.textContent+', 초기화'); b.onclick=()=>{ drop(k); commit(); }; return b; }));
     $('personBody').checked=p?.body!==0; $('personBody').disabled=!found?.body||!n; $('personFind').disabled=!!job||!loaded(); if(!n) fitting=false;
     $('personFit').disabled=!n; $('personFit').classList.toggle('flag',fitting); $('personFit').setAttribute('aria-pressed',fitting); $('personFitHint').hidden=!fitting; $('personFitOff').disabled=!Object.keys(fixes()).length; lay();
   }
@@ -64,14 +115,16 @@ self.PhotoPerson = ({E,get,zero,place,loaded,shot,say,paint,commit,changed}) => 
   svg.onpointermove=e=>{ if(drag?.id===e.pointerId) drag.move(e); };
   svg.onpointerup=svg.onpointercancel=e=>{ if(drag?.id!==e.pointerId) return; const d=drag; drag=null; if(e.type==='pointercancel'){ get().person=d.was; show(); } else commit(); };
 
+  function drop(k){ if(k==='body') set({body:1}); else if(k==='fix') set({fix:null}); else clear([k]); }
+
   show();
   return {
     lay,
     // 적용한 보정 목록에 보일 줄 [이름, 표시, 값]과, 그 줄만 없애기
-    rows:P=>[...LIST.filter(([k])=>P.person?.v?.[k]).map(([k,t])=>[k,t,P.person.v[k]]),...(P.person?.body===0?[['body','몸 피부 빼기']]:[]),...(P.person?.fix?[['fix','얼굴 위치 맞추기']]:[])],
-    drop(k){ set(k==='body'?{body:1}:k==='fix'?{fix:null}:{v:{...get().person?.v,[k]:0}}); },
+    rows:P=>[...changedRows(P),...(P.person?.body===0?[['body','몸 피부 빼기']]:[]),...(P.person?.fix?[['fix','얼굴 위치 맞추기']]:[])],
+    drop,
     // 사진을 연 뒤에 한 번. k: 사진마다 다른 이름
-    open(k){ key=k+'|'+E.w+'x'+E.h; found=job=null; failed=fitting=false; laid=''; drag=null; const r=kept.get(key); if(r){ kept.delete(key); kept.set(key,r); use(r); } show(); },
+    open(k){ key=k+'|'+E.w+'x'+E.h; found=job=null; failed=fitting=false; bare=E.skin.bare=false; laid=''; drag=null; const r=kept.get(key); if(r){ kept.delete(key); kept.set(key,r); use(r); } show(); },
     show(v){ on=v; if(v&&loaded()&&!found&&!failed) find(); lay(); },
     // 보정값이 바뀔 때마다. 저장해 둔 보정값이 있는 사진은 탭을 열지 않아도 얼굴을 찾는다
     sync(){ if(get().person&&!found&&!failed) find(); apply(); show(); },
