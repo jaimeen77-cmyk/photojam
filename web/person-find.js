@@ -8,6 +8,10 @@ const BROWS=[[70,63,105,66,107,55,65,52,53,46],[300,293,334,296,336,285,295,282,
 const LIPS=[61,146,91,181,84,17,314,405,321,375,291,409,270,269,267,0,37,39,40,185];
 const NOSTRILS=[[79,239,238,241,242,97,98],[309,459,458,461,462,326,327]];
 const UNDER=[[[25,110,24,23,22,26,112],[233,232,231,230,229,228,31]],[[255,339,254,253,252,256,341],[453,452,451,450,449,448,261]]]; // 아래 눈꺼풀 쪽, 볼 쪽
+const LIDS=[[[33,246,161,160,159,158,157,173,133],[113,225,224,223,222,221,189]],[[263,466,388,387,386,385,384,398,362],[342,445,444,443,442,441,413]]]; // 위 눈꺼풀의 속눈썹 자리(바깥에서 안으로), 눈썹 아래
+const IRIS=[[468,[469,470,471,472]],[473,[474,475,476,477]]], MOUTH=[78,95,88,178,87,14,317,402,318,324,308,415,310,311,312,13,82,81,80,191]; // 눈동자의 가운데와 둘레, 입술 안쪽
+const FOREHEAD=[54,103,67,109,10,338,297,332,284,300,293,334,296,336,107,66,105,63,70], BEARD=[58,172,136,150,149,176,148,152,377,400,378,379,365,397,288,436,326,2,97,216];
+const OVAL=[10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109], JAW=[[234,93,132,58,172,136,150],[454,323,361,288,397,365,379]], NOSE=[168,6,197,195,5], CHEEK=[[50,205,117],[280,425,346]], BONE=[[116,117],[345,346]];
 const GLABELLA=[108,151,337,336,285,417,168,193,55,107];
 
 // 사진을 반씩 줄인 묶음. 크게 줄여 읽을 때 계단이 생기지 않게 한다
@@ -35,11 +39,11 @@ async function landmarks(pyr,f,least=0){ let {x,y,s,a}=f; s*=1.5; let q=null;
     for(let i=0;i<468;i++){ const u=[C*q[i*2]+S*q[i*2+1],-S*q[i*2]+C*q[i*2+1]]; for(const k of [0,1]){ lo[k]=Math.min(lo[k],u[k]); hi[k]=Math.max(hi[k],u[k]); } }
     const u=(lo[0]+hi[0])/2, v=(lo[1]+hi[1])/2; x=C*u-S*v; y=S*u+C*v; s=Math.max(hi[0]-lo[0],hi[1]-lo[1])*1.5; f={...f,x,y,a,s:s/1.5}; }
   return {...f,q}; }
-// 네모 하나의 피부: 칸마다 얼굴 피부와 몸 피부일 확률(0~255)
+// 네모 하나의 피부: 칸마다 얼굴 피부, 몸 피부, 머리카락일 확률(0~255)
 async function skin(pyr,x,y,s,a){ const n=256, x0=crop(pyr,x,y,s,a,n), hue=new Float32Array(n*n*2); for(let i=0;i<n*n;i++){ const t=x0[i*3]+x0[i*3+1]+x0[i*3+2]+.02; hue[i*2]=x0[i*3]/t; hue[i*2+1]=x0[i*3+1]/t; }
-  const {y:{data:d}}=await run('skin',x0,n), face=new Uint8Array(n*n), body=new Uint8Array(n*n);
-  for(let i=0;i<n*n;i++){ let m=-1e9, t=0; for(let c=0;c<6;c++) m=Math.max(m,d[i*6+c]); for(let c=0;c<6;c++) t+=Math.exp(d[i*6+c]-m); body[i]=Math.exp(d[i*6+2]-m)/t*255; face[i]=Math.exp(d[i*6+3]-m)/t*255; }
-  return {x,y,s,a,n,face,body,hue}; }
+  const {y:{data:d}}=await run('skin',x0,n), face=new Uint8Array(n*n), body=new Uint8Array(n*n), hair=new Uint8Array(n*n);
+  for(let i=0;i<n*n;i++){ let m=-1e9, t=0; for(let c=0;c<6;c++) m=Math.max(m,d[i*6+c]); for(let c=0;c<6;c++) t+=Math.exp(d[i*6+c]-m); hair[i]=Math.exp(d[i*6+1]-m)/t*255; body[i]=Math.exp(d[i*6+2]-m)/t*255; face[i]=Math.exp(d[i*6+3]-m)/t*255; }
+  return {x,y,s,a,n,face,body,hair,hue}; }
 // 얼굴의 피부색과 색이 아주 다른 곳(파란 옷 등. 더 붉은 쪽은 살이 접힌 곳일 수 있어 봐준다)은 몸 피부로 잘못 고른 것이므로 뺀다
 function gate(segs){ const ref=segs.slice(1).map(s=>{ let a=0,b=0,k=0; for(let i=0;i<s.face.length;i++) if(s.face[i]>200){ a+=s.hue[i*2]; b+=s.hue[i*2+1]; k++; } return k>50&&[a/k,b/k]; }).filter(Boolean);
   for(const s of segs){ if(ref.length) for(let i=0;i<s.body.length;i++) if(s.body[i]){ const d=Math.min(...ref.map(r=>{ const a=s.hue[i*2]-r[0], b=s.hue[i*2+1]-r[1]; return Math.hypot(a>0?a*.4:a,b*.5); })); s.body[i]*=1-clamp(0,(d-.09)/.05,1); } }
@@ -58,14 +62,22 @@ function blur(a,w,h,r){ if(r<1) return a; const t=new Float32Array(a.length), k=
     const o=new Float32Array(a.length); for(let x=0;x<w;x++){ let v=0; for(let y=-r;y<=r;y++) v+=y>=0&&y<h?t[y*w+x]:0; for(let y=0;y<h;y++){ o[y*w+x]=v/k; v+=(y+r+1<h?t[(y+r+1)*w+x]:0)-(y-r>=0?t[(y-r)*w+x]:0); } } s=o; }
   return s; }
 // 얼굴 하나에서 이목구비(보정하지 않을 곳), 눈 밑, 미간을 그린다. 돌려주는 값은 그림 안의 네모와 0~1 세기
-function parts(p,F,W,H){ let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9; for(let i=0;i<p.length;i+=2){ x0=Math.min(x0,p[i]*W); x1=Math.max(x1,p[i]*W); y0=Math.min(y0,p[i+1]*H); y1=Math.max(y1,p[i+1]*H); }
+// more: 눈, 입, 수염, 화장의 자리(MORE)까지 그린다
+function parts(p,F,W,H,more){ let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9; for(let i=0;i<p.length;i+=2){ x0=Math.min(x0,p[i]*W); x1=Math.max(x1,p[i]*W); y0=Math.min(y0,p[i+1]*H); y1=Math.max(y1,p[i+1]*H); }
   const m=Math.ceil(F*.12); x0=clamp(0,Math.floor(x0)-m,W); y0=clamp(0,Math.floor(y0)-m,H); x1=clamp(0,Math.ceil(x1)+m,W); y1=clamp(0,Math.ceil(y1)+m,H); const w=x1-x0, h=y1-y0; if(w<2||h<2) return null;
   const cv=document.createElement('canvas'); cv.width=w; cv.height=h; const c=cv.getContext('2d',{willReadFrequently:true}); c.lineJoin=c.lineCap='round';
   const draw=(f,soft)=>{ c.fillStyle='#000'; c.fillRect(0,0,w,h); c.fillStyle=c.strokeStyle='#fff'; f(); const d=c.getImageData(0,0,w,h).data, o=new Float32Array(w*h); for(let i=0;i<o.length;i++) o[i]=d[i*4]/255; return blur(o,w,h,Math.round(F*soft)); };
   const poly=(l,grow)=>{ c.beginPath(); l.forEach((i,j)=>{ const [x,y]=typeof i==='number'?[p[i*2],p[i*2+1]]:i; j?c.lineTo(x*W-x0,y*H-y0):c.moveTo(x*W-x0,y*H-y0); }); c.closePath(); c.fill(); if(grow){ c.lineWidth=F*grow*2; c.stroke(); } };
   const off=draw(()=>{ EYES.forEach(e=>poly(e,.028)); BROWS.forEach(b=>poly(b,.016)); poly(LIPS,.014); NOSTRILS.forEach(n=>poly(n,.004)); },.009);
   const under=draw(()=>UNDER.forEach(([a,b],k)=>{ const [ex,ey]=sum(p,EYES[k]); poly([...a,...b.map(i=>[p[i*2]+(p[i*2]-ex)*.22,p[i*2+1]+(p[i*2+1]-ey)*.22])]); }),.022), gl=draw(()=>poly(GLABELLA),.022);
-  return {x0,y0,w,h,off,under,gl}; }
+  const o={x0,y0,w,h,off,under,gl}; if(!more) return o;
+  const line=(l,wide)=>{ c.beginPath(); l.forEach((i,j)=>c[j?'lineTo':'moveTo'](p[i*2]*W-x0,p[i*2+1]*H-y0)); c.lineWidth=F*wide; c.stroke(); }, a=Math.atan2((p[263*2+1]-p[33*2+1])*H,(p[263*2]-p[33*2])*W);
+  const oval=(l,rx,ry)=>{ const [x,y]=sum(p,l); c.beginPath(); c.ellipse(x*W-x0,y*H-y0,F*rx,F*ry,a,0,7); c.fill(); }, cut=(m,by)=>m.map((v,i)=>v*(1-by[i])), both=(m,by)=>m.map((v,i)=>v*by[i]);
+  const eye=draw(()=>EYES.forEach(e=>poly(e)),.004), iris=draw(()=>IRIS.forEach(([m,r])=>{ const [x,y]=[p[m*2]*W-x0,p[m*2+1]*H-y0], d=r.reduce((t,i)=>t+Math.hypot(p[i*2]*W-x0-x,p[i*2+1]*H-y0-y),0)/4; c.beginPath(); c.arc(x,y,d,0,7); c.fill(); }),.004), inner=draw(()=>poly(MOUTH),.004), lips=draw(()=>poly(LIPS),.006), face=draw(()=>poly(OVAL),.02), brow=draw(()=>BROWS.forEach(b=>poly(b)),.009);
+  o.more=[[cut(eye,iris),both(iris,eye),brow,inner],[draw(()=>poly(FOREHEAD),.03),cut(draw(()=>poly(BEARD),.035),lips),null,null],
+    [cut(lips,inner),draw(()=>CHEEK.forEach(l=>oval(l,.15,.1)),.05),cut(draw(()=>LIDS.forEach(([u,b])=>poly([...u,...[...b].reverse()])),.022),eye),draw(()=>LIDS.forEach(([u])=>line(u.slice(0,-1),.013)),.003)],
+    [both(draw(()=>JAW.forEach(l=>line(l,.12)),.045),face),draw(()=>{ line(NOSE,.03); BONE.forEach(l=>oval(l,.085,.035)); },.022),null,null]];
+  return o; }
 
 self.PhotojamPerson={
   EYES,LIPS,BROWS,moved,sum,width,
@@ -92,25 +104,29 @@ self.PhotojamPerson={
     for(const f of pick.slice(0,40)){ const g=await landmarks(pyr,f,.5); if(g&&g.s>=small&&!faces.some(e=>same(e,g))) faces.push(g); }
     return {pyr,faces}; },
   // 세기 그림을 만든다: at(w×h, 얼굴 피부·몸 피부·눈 밑·미간), size(얼굴 너비). fix: 얼굴마다 손으로 맞춘 자리
-  plane(r,fix={}){
-    const k=Math.min(1,1536/Math.max(r.w,r.h)), W=Math.max(1,Math.round(r.w*k)), H=Math.max(1,Math.round(r.h*k)), at=new Uint8Array(W*H*4), [A,B,C,D,G,I]=r.map;
+  // more면 at 뒤에 네 장이 이어진다. 1: 흰자·눈동자·눈썹·입안  2: 이마·수염·머리카락  3: 입술·볼·눈두덩·아이라인  4: 음영·하이라이트
+  plane(r,fix={},more=false){
+    const k=Math.min(1,1536/Math.max(r.w,r.h)), W=Math.max(1,Math.round(r.w*k)), H=Math.max(1,Math.round(r.h*k)), at=new Uint8Array(W*H*4*(more?5:1)), [A,B,C,D,G,I]=r.map;
     const faces=r.faces.map((p,i)=>{ const q=moved(p,fix[i],r.w,r.h), [x,y]=sum(q,[10,152,234,454]); return {p:q,x:x*W,y:y*H,F:width(q,W,H)}; });
-    const face=new Float32Array(W*H), body=new Float32Array(W*H);
+    const face=new Float32Array(W*H), body=new Float32Array(W*H), hair=more&&new Float32Array(W*H);
     r.segs.forEach((s,n)=>{ const c=Math.cos(s.a), t=Math.sin(s.a), N=s.n; let x0=0,y0=0,x1=W,y1=H;
       if(n){ const xs=[], ys=[], e=A*G-B*D; for(const [u,v] of [[-1,-1],[1,-1],[1,1],[-1,1]]){ const X=s.x+(c*u-t*v)*s.s/2-C, Y=s.y+(t*u+c*v)*s.s/2-I; xs.push((G*X-B*Y)/e*W); ys.push((A*Y-D*X)/e*H); }
         x0=clamp(0,Math.floor(Math.min(...xs)),W); x1=clamp(0,Math.ceil(Math.max(...xs)),W); y0=clamp(0,Math.floor(Math.min(...ys)),H); y1=clamp(0,Math.ceil(Math.max(...ys)),H); }
       for(let y=y0;y<y1;y++) for(let x=x0;x<x1;x++){ const u=(x+.5)/W, v=(y+.5)/H, X=A*u+B*v+C-s.x, Y=D*u+G*v+I-s.y, p=(c*X+t*Y)/s.s+.5, q=(-t*X+c*Y)/s.s+.5; if(p<0||q<0||p>1||q>1) continue;
         const g=n?clamp(0,Math.min(p,q,1-p,1-q)/.12,1):1; if(!g) continue; const px=clamp(0,p*N-.5,N-1.001), py=clamp(0,q*N-.5,N-1.001), i=px|0, j=py|0, f=px-i, l=py-j, o=j*N+i, w0=(1-f)*(1-l), w1=f*(1-l), w2=(1-f)*l, w3=f*l, z=y*W+x;
-        const rd=m=>(m[o]*w0+m[o+1]*w1+m[o+N]*w2+m[o+N+1]*w3)/255; face[z]+=(rd(s.face)-face[z])*g; body[z]+=(rd(s.body)-body[z])*g; } });
+        const rd=m=>(m[o]*w0+m[o+1]*w1+m[o+N]*w2+m[o+N+1]*w3)/255; face[z]+=(rd(s.face)-face[z])*g; body[z]+=(rd(s.body)-body[z])*g; if(hair&&s.hair) hair[z]+=(rd(s.hair)-hair[z])*g; } });
     // 점을 찾지 못한 얼굴은 눈과 입의 자리를 모르므로 건드리지 않는다
     let area=0; const edge=v=>{ v=clamp(0,(v-.35)/.5,1); return v*v*(3-2*v); };
     for(let y=0,i=0;y<H;y++) for(let x=0;x<W;x++,i++){ let f=edge(face[i]), b=edge(body[i]); if(f){ let m=0; for(const e of faces) m=Math.max(m,1-clamp(0,(Math.hypot(x-e.x,y-e.y)/e.F-1)/.15,1)); f*=m; } at[i*4]=f*255; at[i*4+1]=b*255; if(b>.5) area++; }
-    for(const e of faces){ const o=parts(e.p,e.F,W,H); if(!o) continue; for(let y=0;y<o.h;y++) for(let x=0;x<o.w;x++){ const i=y*o.w+x, z=((y+o.y0)*W+x+o.x0)*4, keep=1-o.off[i];
-        at[z]*=keep; at[z+1]*=keep; at[z+2]=Math.max(at[z+2],o.under[i]*keep*255); at[z+3]=Math.max(at[z+3],o.gl[i]*keep*255); } }
+    for(const e of faces){ const o=parts(e.p,e.F,W,H,more); if(!o) continue; for(let y=0;y<o.h;y++) for(let x=0;x<o.w;x++){ const i=y*o.w+x, z=((y+o.y0)*W+x+o.x0)*4, keep=1-o.off[i];
+        at[z]*=keep; at[z+1]*=keep; at[z+2]=Math.max(at[z+2],o.under[i]*keep*255); at[z+3]=Math.max(at[z+3],o.gl[i]*keep*255); }
+      // 볼, 음영, 하이라이트, 이마, 수염은 얼굴 피부로 찾은 곳에만 준다. 머리카락이나 손이 가린 곳에 칠하지 않는다
+      o.more?.forEach((l,n)=>l.forEach((m,ch)=>{ if(!m) return; const on=n===3||n===1||n===2&&ch===1; for(let y=0;y<o.h;y++) for(let x=0;x<o.w;x++){ const v=m[y*o.w+x]; if(v<.004) continue; const q=(y+o.y0)*W+x+o.x0, z=(W*H*(n+1)+q)*4+ch; at[z]=Math.max(at[z],v*(on?edge(face[q]):1)*255); } })); }
+    if(hair) for(let i=0;i<W*H;i++) at[(W*H*2+i)*4+2]=edge(hair[i])*255;
     // 자리마다 가장 가까운 얼굴의 너비. 얼굴이 없으면 몸 피부의 넓이로 어림한다
     const sw=64, sh=64, size=new Float32Array(sw*sh), guess=clamp(W*.04,Math.sqrt(area)*.6,W*.3);
     for(let y=0;y<sh;y++) for(let x=0;x<sw;x++){ let F=guess, m=1e9; for(const e of faces){ const d=Math.hypot((x+.5)/sw*W-e.x,(y+.5)/sh*H-e.y)/e.F; if(d<m){ m=d; F=e.F; } } size[y*sw+x]=Math.log2(Math.max(2,F*r.w/W))/16; }
-    return {at,w:W,h:H,size,sw,sh,hue:r.hue,body:area/(W*H)>.0008};
+    return {at,w:W,h:H,size,sw,sh,hue:r.hue,body:area/(W*H)>.0008,faces:faces.map(e=>e.p),eyes:EYES};
   },
 };
 }
