@@ -17,8 +17,8 @@ contextBridge.exposeInMainWorld('photojamPC', {
   // PC에 있는 작업 폴더
   local: {
     ...Object.fromEntries(['info', 'pick', 'at', 'on', 'drop', 'scan', 'thumb', 'part', 'open', 'save', 'show', 'dest', 'move', 'trash'].map(k => [k, (...a) => ipcRenderer.invoke('local-' + k, ...a)])),
-    // 탐색기에서 끌어다 놓은 파일(File)을 작업 폴더로 옮기거나 휴지통으로 보낸다. 화면은 경로를 정할 수 없다
-    take: (file, dir) => fromFile('local-take', file, dir), toss: file => fromFile('local-toss', file),
+    // 탐색기에서 끌어다 놓은 파일(File)을 작업 폴더에 복사한다. 화면은 경로를 정할 수 없다
+    take: (file, dir) => fromFile('local-take', file, dir),
   },
   // 받아 둔 새 버전. 없으면 ready()가 빈 문자열을 돌려준다
   update: {

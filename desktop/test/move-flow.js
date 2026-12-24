@@ -29,9 +29,9 @@ async function moves(page, app, tmp, s) {
   await page.click('#infoDo [data-do=trash]'); await ask('사진 1장을'); await page.click('#askGo'); await said('1장을 휴지통으로'); await n(1); assert.ok(!has(a, '5.jpg'));
   // 끌어다 놓기: 고른 폴더로, 폴더 이름 위에 놓으면 그 폴더로. 사진이 아닌 파일과 폴더는 그대로 둔다
   for (const f of ['n1.jpg', 'n2.jpg', 'n3.jpg', '6.jpg', '메모.txt']) fs.writeFileSync(path.join(out, f), photo); const g = await page.locator('#grid').boundingBox(), x = g.x + g.width / 2, y = g.y + g.height / 2;
-  await drag(['n1.jpg', 'n2.jpg', '6.jpg', '메모.txt'].map(f => path.join(out, f)), x, y, async () => { await page.waitForSelector('#gridDrop:not([hidden])'); assert.match(await page.textContent('#gridDrop'), /PC의 ‘가’ 폴더로 옮겨요/); await shot('63-끌어오기'); });
-  await said('3장 중 2장을 ‘가’'); await said('6.jpg: 같은 이름'); await said('1개는 그대로'); await n(3); assert.ok(has(a, 'n1.jpg') && has(a, 'n2.jpg') && !has(out, 'n1.jpg') && has(out, '6.jpg') && has(out, '메모.txt')); assert.ok(await page.isHidden('#gridDrop')); assert.ok(await page.isVisible('#grid'));
-  const r = await row(B).boundingBox(); await drag([path.join(out, 'n3.jpg'), a], r.x + 20, r.y + 10); await said('1장을 ‘나’'); await said('폴더는 통째로'); assert.ok(has(b, 'n3.jpg') && has(a, 'n1.jpg'));
+  await drag(['n1.jpg', 'n2.jpg', '6.jpg', '메모.txt'].map(f => path.join(out, f)), x, y, async () => { await page.waitForSelector('#gridDrop:not([hidden])'); assert.match(await page.textContent('#gridDrop'), /PC의 ‘가’ 폴더에 복사해요/); await shot('63-끌어오기'); });
+  await said('3장 중 2장을 ‘가’'); await said('6.jpg: 같은 이름'); await said('1개는 복사하지 않았어요'); await n(3); assert.ok(has(a, 'n1.jpg') && has(a, 'n2.jpg') && has(out, 'n1.jpg') && has(out, 'n2.jpg') && has(out, '6.jpg') && has(out, '메모.txt')); assert.ok(await page.isHidden('#gridDrop')); assert.ok(await page.isVisible('#grid'));
+  const r = await row(B).boundingBox(); await drag([path.join(out, 'n3.jpg'), a], r.x + 20, r.y + 10); await said('1장을 ‘나’'); await said('폴더는 통째로'); assert.ok(has(b, 'n3.jpg') && has(out, 'n3.jpg') && has(a, 'n1.jpg'));
 
   /* 시놀로지 */
   const N = '/photo/정리', T = N + '/옮긴 곳', nf = f => s.files.has(f); s.dirs.add(N); s.dirs.add(T); for (const f of ['1.jpg', '2.jpg', '3.jpg', '4.jpg', '5.jpg']) s.files.set(N + '/' + f, photo);
@@ -42,9 +42,9 @@ async function moves(page, app, tmp, s) {
   // 휴지통이 꺼져 있으면 알리고, 두 번 물은 뒤에만 지운다
   s.binOff = true; await tile(N + '/4.jpg').click(); await page.keyboard.press('Delete'); await ask('휴지통 없이 1장'); await shot('65-휴지통 없음'); await page.click('#askNo'); await page.waitForTimeout(200); assert.ok(nf(N + '/4.jpg'));
   await page.keyboard.press('Delete'); await ask('휴지통 없이'); await page.click('#askGo'); await ask('정말 1장'); assert.ok(await page.isDisabled('#askGo')); await page.waitForTimeout(900); await page.click('#askGo'); await said('1장을 지웠어요'); assert.ok(!nf(N + '/4.jpg')); s.binOff = false;
-  // 끌어다 놓기: NAS에 온전히 들어가야 원본이 휴지통으로 간다
+  // 끌어다 놓기: NAS에 올리고 원본은 PC에 그대로 둔다
   fs.writeFileSync(path.join(out, 'n4.jpg'), photo); s.cut = true; await drag([path.join(out, 'n4.jpg')], x, y); await said('온전히 들어가지 않았어요'); assert.ok(has(out, 'n4.jpg')); s.cut = false; s.files.delete(N + '/n4.jpg');
-  await drag([path.join(out, 'n4.jpg')], x, y); await said('1장을 ‘정리’'); await said('원본은 PC의 휴지통에'); assert.ok(!has(out, 'n4.jpg')); assert.deepEqual(s.files.get(N + '/n4.jpg'), photo); await tile(N + '/n4.jpg').waitFor();
+  await drag([path.join(out, 'n4.jpg')], x, y); await said('1장을 ‘정리’'); assert.ok(has(out, 'n4.jpg')); assert.deepEqual(s.files.get(N + '/n4.jpg'), photo); await tile(N + '/n4.jpg').waitFor();
   // 보정 화면에 놓으면 지금처럼 연다
   await page.click('#libBtn'); fs.writeFileSync(path.join(out, 'n5.jpg'), photo); await drag([path.join(out, 'n5.jpg')], x, y); await page.waitForFunction(() => document.getElementById('fileName').textContent === 'n5.jpg'); assert.ok(has(out, 'n5.jpg')); await cdp.detach();
   await page.click('#libBtn'); await page.selectOption('#gridSort', 'new'); console.log('이동, 휴지통, 끌어다 놓기 확인 완료');

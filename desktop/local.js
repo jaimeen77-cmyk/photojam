@@ -71,6 +71,14 @@ async function move(file, dir) {
     await fs.promises.unlink(file); return path.basename(to);
   } catch (e) { return undo(e); }
 }
+// 사진을 dir에 복사한다. 원본은 건드리지 않는다. 같은 이름이 있으면 복사하지 않고, 덜 복사된 파일은 남기지 않는다
+async function copy(file, dir) {
+  const to = path.join(dir, path.basename(file)), was = await fs.promises.stat(file); if (!was.isFile()) throw fail('ENOENT');
+  if (path.resolve(path.dirname(file)) === path.resolve(dir)) throw fail('same-dir');
+  await (await fs.promises.open(to, 'wx')).close();
+  try { await fs.promises.copyFile(file, to); await fs.promises.utimes(to, was.atime, was.mtime); if ((await fs.promises.stat(to)).size !== was.size) throw fail('short'); return path.basename(to); }
+  catch (e) { await fs.promises.unlink(to).catch(() => {}); throw e; }
+}
 // 휴지통으로 보낸다. 휴지통이 없는 드라이브면 지우지 않고 실패한다(윈도우의 일렉트론이 그렇게 한다)
 async function trash(file, shell) {
   if (!(await fs.promises.stat(file)).isFile()) throw fail('ENOENT');
@@ -81,4 +89,4 @@ async function trash(file, shell) {
 // 실패한 까닭을 화면에 넘길 말로
 const why = e => ({ ENOENT: 'gone', EEXIST: 'exists', EPERM: 'locked', EACCES: 'locked', EBUSY: 'locked', EROFS: 'locked', ENOSPC: 'full', trash: 'trash', 'same-dir': 'same-dir' })[e.code] || 'failed';
 const isPhoto = p => PHOTO.test(p);
-module.exports = { move, trash, why, isPhoto, scan, thumb, part, preview, within, any, show, real };
+module.exports = { move, copy, trash, why, isPhoto, scan, thumb, part, preview, within, any, show, real };

@@ -1,4 +1,4 @@
-// 사진 목록에서 고른 사진을 다른 폴더로 옮기거나 휴지통으로 보내고, 윈도우 탐색기에서 끌어다 놓은 사진을 고른 폴더로 옮겨 온다.
+// 사진 목록에서 고른 사진을 다른 폴더로 옮기거나 휴지통으로 보내고, 윈도우 윈도우 탐색기처럼 포토잼 밖에서 끌어다 놓은 사진을 고른 폴더에 복사한다.
 // 실제 일은 시놀로지는 synology-core.js, PC 폴더는 desktop/local.js, 휴대폰 폴더(삭제만)는 folders-android.js가 맡는다. 같은 이름이 있으면 덮어쓰지 않고 그대로 둔다
 //   targets(): 고른 사진들, here(): 지금 고른 폴더 {onPc,dir,name}, moved(사진,폴더), gone(사진), came(사진,폴더), done(onPc,폴더): 목록을 고친 뒤, again(): 이 기기의 폴더 다시 읽기, next(자리): 다음 사진 고르기
 self.PhotojamArrange=({ns,pc,targets,here,moved,gone,came,done,again,at,next})=>{
@@ -47,22 +47,21 @@ async function away(l){ const nas=l.filter(p=>!p.ref.pc), mine=nas.length<l.leng
   const i=at(l[0]), r=await each(l,'지우는 중',async p=>{ await(p.ref.pc?ask(pc.trash(p.ref.path)):ns.remove(p)); gone(p); });
   if(mine) done(true); if(nas.length) done(false); if(r.n) next(i); tell(r,l.length,safe?'휴지통으로 보냈어요':'지웠어요'); return !r.lost; }
 
-/* 탐색기에서 끌어다 놓기. 새 자리에 온전히 들어간 뒤에만 원본이 없어진다 */
+/* 포토잼 밖에서 끌어다 놓기. 복사만 하고 원본은 건드리지 않는다. 시놀로지 폴더에는 웹 버전에서도 놓을 수 있고, 이 기기의 폴더는 pc.take가 있을 때만 된다 */
 const files=e=>[...e.dataTransfer?.types||[]].includes('Files');
 const spot=e=>{ const r=e.target.closest?.('#tree .d'); return r?.drop||here(); }; // 폴더 이름 위에 놓으면 그 폴더로
 let lit=null; const light=r=>{ if(lit===r) return; lit?.classList.remove('into'); lit=r; r?.classList.add('into'); };
 const cover=t=>{ $('gridDrop').textContent=t; $('gridDrop').hidden=!t; if(!t) light(null); };
-const ready=()=>!!pc?.take&&document.body.classList.contains('gridOn')&&!document.querySelector('dialog[open]')&&!!here();
-function over(e){ if(!files(e)||!ready()) return false; const to=spot(e); e.dataTransfer.dropEffect=busy?'none':'move'; cover(busy?'하던 일이 끝난 뒤에 놓아 주세요':'놓으면 '+(to.onPc?'PC':'시놀로지')+'의 ‘'+to.name+'’ 폴더로 옮겨요'); light(e.target.closest?.('#tree .d')); return true; }
-function drop(e){ if(!files(e)||!ready()) return false; const to=spot(e), items=[...e.dataTransfer.items].filter(i=>i.kind==='file'), dirs=items.filter(i=>i.webkitGetAsEntry?.()?.isDirectory).length, all=[...e.dataTransfer.files]; cover('');
+const ready=to=>!!to&&(!to.onPc||!!pc?.take)&&document.body.classList.contains('gridOn')&&!document.querySelector('dialog[open]');
+function over(e){ const to=files(e)&&spot(e); if(!ready(to)){ cover(''); return false; } e.dataTransfer.dropEffect=busy?'none':'copy'; cover(busy?'하던 일이 끝난 뒤에 놓아 주세요':'놓으면 '+(to.onPc?'PC':'시놀로지')+'의 ‘'+to.name+'’ 폴더에 복사해요'); light(e.target.closest?.('#tree .d')); return true; }
+function drop(e){ const to=files(e)&&spot(e); if(!ready(to)) return false; const items=[...e.dataTransfer.items].filter(i=>i.kind==='file'), dirs=items.filter(i=>i.webkitGetAsEntry?.()?.isDirectory).length, all=[...e.dataTransfer.files]; cover('');
   if(all.length&&all.every(f=>/\.xmp$/i.test(f.name))) return false; if(!busy) take(all.filter(f=>PHOTO.test(f.name)),all.length,dirs,to); return true; }
-const take=(l,all,dirs,{onPc,dir,name})=>job(async()=>{ const other=all-l.length, skip=(dirs?'폴더는 통째로 옮기지 못해요. 안에 있는 사진을 골라 놓아 주세요.':other?'사진이 아닌 파일 '+other+'개는 그대로 두었어요.':''); if(!l.length) return say(skip||'옮길 사진이 없어요.');
-  const stay=[], r=await each(l,'옮겨 오는 중',async f=>{ let n;
+const take=(l,all,dirs,{onPc,dir,name})=>job(async()=>{ const other=all-l.length, skip=(dirs?'폴더는 통째로 복사하지 못해요. 안에 있는 사진을 골라 놓아 주세요.':other?'사진이 아닌 파일 '+other+'개는 복사하지 않았어요.':''); if(!l.length) return say(skip||'복사할 사진이 없어요.');
+  const r=await each(l,'복사하는 중',async f=>{ let n;
     if(onPc) n=await ask(pc.take(f,dir));
-    else { let data; try{ data=await f.arrayBuffer(); }catch{ throw Object.assign(new Error('파일을 읽지 못했어요.'),{say:true}); } n=await ns.bring(f.name,data,dir,f.lastModified); try{ await ask(pc.toss(f)); }catch{ stay.push(f.name); } }
+    else { let data; try{ data=new Uint8Array(await f.arrayBuffer()); }catch{ throw Object.assign(new Error('파일을 읽지 못했어요.'),{say:true}); } n=await ns.bring(f.name,data,dir,f.lastModified); }
     came({name:n,size:f.size,time:f.lastModified/1000,ref:{path:dir+'/'+n,...(onPc?{pc:true}:{sm:true})}},dir); });
-  done(onPc,dir); tell(r,l.length,'‘'+name+'’ 폴더로 옮겼어요');
-  const more=[!onPc&&r.n>stay.length?'원본은 PC의 휴지통에 있어요.':'',stay.length?stay.length+'장은 시놀로지에 넣었지만 원본을 휴지통으로 보내지 못해 원래 자리에 남겨 두었어요.':'',skip].filter(Boolean); if(more.length) say($('gridDoText').textContent+' '+more.join(' ')); });
+  done(onPc,dir); tell(r,l.length,'‘'+name+'’ 폴더에 복사했어요'); if(skip) say($('gridDoText').textContent+' '+skip); });
 
 for(const b of document.querySelectorAll('[data-do]')) b.onclick=()=>b.dataset.do==='move'?move():trash();
 return { draw, move, trash, over, drop, leave:()=>cover('') };

@@ -73,8 +73,7 @@ handle('local-move', tried((p, dir) => local.move(mine(p), dest && dir === dest 
 handle('local-trash', tried(p => local.trash(mine(p), shell)));
 // 탐색기에서 끌어다 놓은 사진. 경로는 화면이 아니라 preload.js가 놓은 파일에서 알아낸다
 const dropped = p => { if (typeof p !== 'string' || !path.isAbsolute(p) || !local.isPhoto(p)) throw new Error('denied'); return path.resolve(p); };
-handle('local-take', tried((p, dir) => local.move(dropped(p), mine(dir))));
-handle('local-toss', tried(p => local.trash(dropped(p), shell)));
+handle('local-take', tried((p, dir) => local.copy(dropped(p), mine(dir))));
 handle('local-show', dir => shell.openPath(mine(dir)));
 
 // 사용자가 지도 단추를 눌렀을 때만 연다. 좌표는 그 지도 회사로 넘어간다
