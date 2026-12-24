@@ -98,6 +98,7 @@
   <div id="strip"><div id="stripPick" hidden><button id="stripSync" type="button" class="main">보정 동기화</button><span id="stripInfo" role="status"></span><button id="stripAll" type="button">모두 선택</button></div>
     <div id="stripRow"><button id="stripBtn" type="button" aria-pressed="false" title="여러 장 골라 보정 붙여넣기">선택</button><div id="film" class="photos" aria-label="같은 폴더의 사진"></div></div></div>
   </div>
+  <div id="split" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="사진과 아래 칸의 크기" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" title="끌어서 크기 조절, 누르면 접기와 펴기"></div>
   <aside>
     <canvas id="hist" width="512" height="120" role="img" aria-label="히스토그램"></canvas>
     <nav id="tabs" aria-label="보정 도구">
@@ -387,6 +388,7 @@
 <script src="combine.js"></script>
 <script src="player.js"></script>
 <script src="app.js"></script>
+<script src="split.js"></script>
 <script src="update.js"></script>
 </body>
 </html>
