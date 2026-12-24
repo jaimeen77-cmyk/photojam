@@ -10,18 +10,19 @@ function shrink(src,n){ let w=src.width, h=src.height, from=src; const [W,H]=siz
   for(;;){ const a=Math.max(W,Math.ceil(w/2)), b=Math.max(H,Math.ceil(h/2)), c=document.createElement('canvas'); c.width=a; c.height=b; const x=c.getContext('2d'); if(!x) throw new Error('canvas'); x.imageSmoothingQuality='high'; x.drawImage(from,0,0,a,b); if(from===src) src.close?.(); else from.width=from.height=0; from=c; w=a; h=b; if(a===W&&b===H) return c; } }
 const long=b=>Math.max(b.width,b.height);
 
-async function draw(p,n,tell,like=n){
+async function draw(p,n,tell,like=n,exact=false){
   const e=await get('edit:'+p.key), P=e?.size===p.size?{...zero(),...e.p}:zero(), plain=!e?.find&&same(P,zero());
   // 보정하면서 만들어 둔 그림(1080px)으로 되는 크기면 그것을 쓴다
-  if(!plain&&n&&n<=1080&&e.img&&!e.rough&&!e.find){ const b=await createImageBitmap(e.img).catch(()=>null); if(b&&long(b)>=n*.95) return shrink(b,n); b?.close(); }
-  if(plain&&n&&n<=1000){ const b=await thumb(p,n).then(createImageBitmap).catch(()=>null); if(b&&long(b)>=n*.8) return shrink(b,n); b?.close(); }
+  if(!exact&&!plain&&n&&n<=1080&&e.img&&!e.rough&&!e.find){ const b=await createImageBitmap(e.img).catch(()=>null); if(b&&long(b)>=n*.95) return shrink(b,n); b?.close(); }
+  if(!exact&&plain&&n&&n<=1000){ const b=await thumb(p,n).then(createImageBitmap).catch(()=>null); if(b&&long(b)>=n*.8) return shrink(b,n); b?.close(); }
   tell('원본을 읽는 중이에요'); const f=await read(p), raw=await isRaw(f);
-  if(plain&&!raw) return shrink(await bitmap(f),n);
+  if(!exact&&plain&&!raw) return shrink(await bitmap(f),n);
   // 보정하지 않은 RAW는 카메라가 넣어 둔 그림이 넉넉하면 그것을 쓴다. 현상보다 훨씬 빠르다
-  if(plain&&n){ const b=await thumb(p,like).then(createImageBitmap).catch(()=>null); if(b&&long(b)>=like*.8) return shrink(b,n); b?.close(); }
+  if(!exact&&plain&&n){ const b=await thumb(p,like).then(createImageBitmap).catch(()=>null); if(b&&long(b)>=like*.8) return shrink(b,n); b?.close(); }
   E??=new PhotoEngine(document.createElement('canvas')); const fine=+!!(P.rd&&!phone); let d=null;
   if(raw){ tell('RAW 파일을 현상하는 중이에요'); d=await develop(f,fine); E.setRaw16(d.px,d.w,d.h,d.lens,d.cam); } else { const b=await bitmap(f); E.setImage(b); b.close?.(); }
-  if(plain) return (await E.render(P,n)).canvas;
+  const cut=!!(d?d.halved&&!phone:E.shrunk), finish=async()=>{ const r=await E.render(P,n); r.canvas.reduced=r.reduced||cut&&!n; return r.canvas; };
+  if(plain) return finish();
   if(P.cam) await profiles(E,d||f);
   const sig=[f.name,f.size].join('|')+(fine?'|fine':'')+'|'+E.w+'x'+E.h, tile=phone?256:512, pct=t=>q=>tell(t+' '+Math.round(q*100)+'%');
   // 지우개, AI 노이즈 제거, AI 선명 효과: 보정할 때 기억해 둔 결과를 쓰고, 없으면 다시 계산한다
@@ -35,12 +36,19 @@ async function draw(p,n,tell,like=n){
       for(const q of [...m.parts]){ q.id=Math.random().toString(36).slice(2); if(q.kind!=='ai') continue; const k=q.what==='back'?'subject':q.what; if(!(k in found)) found[k]=await PhotojamAiMask.find(k,E,zero()); if(found[k]) q.data=found[k]; else { if(q.op==='int') dead=true; m.parts=m.parts.filter(o=>o!==q); } }
       if(!dead&&m.parts.length&&m.parts[0].op==='add') out.push(m); } P.masks=[...out,...P.masks].slice(0,16); }
   if(P.person){ tell('얼굴을 찾는 중이에요'); const r=await PhotojamPerson.find(E,zero(),P.rot); E.skin.set(PhotojamPerson.plane(r,P.person.fix||{},true,P.person.v?.hl>0?P.person.hl||[]:null)); }
-  return (await E.render(P,n)).canvas;
+  return finish();
 }
+// 자동 보정: 원본을 열어 보정값을 정하고, 목록에 보일 작은 그림(긴 변 800px)과 함께 돌려준다. RAW는 카메라가 넣어 둔 그림과 밝기가 달라서 현상해서 잰다
+async function auto(p,P,tell){ tell('원본을 읽는 중이에요'); const f=await read(p), raw=await isRaw(f); let d=null; E??=new PhotoEngine(document.createElement('canvas'));
+  if(raw){ tell('RAW 파일을 현상하는 중이에요'); d=await develop(f,+!!(P.rd&&!phone)); E.setRaw16(d.px,d.w,d.h,d.lens,d.cam); } else { const b=await bitmap(f); E.setImage(b); b.close?.(); } if(P.cam) await profiles(E,d||f);
+  const q={...P,...PhotoAuto(E,P),...(E.lens?.d&&{lens:1,ca:1})}, o=E.outSize(q), [w,h]=size(o.w,o.h,800), c=document.createElement('canvas'); c.width=w; c.height=h; c.getContext('2d').putImageData(new ImageData(E.read(q,w,h),w,h),0,0);
+  return {p:q,img:await new Promise(ok=>c.toBlob(ok,'image/jpeg',.85))}; }
 return {
+  auto(p,P,tell=()=>{}){ const r=last.then(()=>auto(p,P,tell)); last=r.catch(()=>{}); return r; },
   // 여러 번 불러도 차례대로 한 장씩 한다
   // like: 나중에 같은 사진을 이 크기로 또 꺼낼 때. RAW에 들어 있는 그림과 현상한 것은 자리가 조금 달라서, 두 번 모두 같은 쪽을 쓰게 한다
-  frame(p,n=0,tell=()=>{},like){ const r=last.then(()=>draw(p,n,tell,like)); last=r.catch(()=>{}); return r; },
+  // exact: 목록의 그림이나 기억해 둔 작은 그림을 쓰지 않고 원본에서 만든다(내보내기). 기기 한계로 줄였으면 캔버스의 reduced가 참이다
+  frame(p,n=0,tell=()=>{},like,exact){ const r=last.then(()=>draw(p,n,tell,like,exact)); last=r.catch(()=>{}); return r; },
   close(){ last=last.then(()=>{ if(!E) return; E.free(); E.gl.getExtension('WEBGL_lose_context')?.loseContext(); E=null; }); },
 };
 };

@@ -71,7 +71,7 @@ async function pc(page, app, tmp) {
   // RAW 세부 정보: 다시 현상해도 보정과 실행 취소 기록이 남는다. 슈퍼 해상도: 두 배 크기로 저장한다
   await page.evaluate(() => document.querySelector('[data-s=detail] .fold').click()); await page.click('#rd'); await page.waitForFunction(() => document.getElementById('rd').checked && !document.body.classList.contains('wait') && !document.getElementById('msg').textContent, null, { timeout: 60000 }); await page.waitForTimeout(500);
   assert.equal(n.n, 3, '한 번 다시 현상한다'); assert.equal(await page.inputValue('#expN'), '1'); await page.click('#undo'); await page.waitForTimeout(1000); assert.equal(await page.isChecked('#rd'), false); assert.equal(await page.inputValue('#expN'), '1', '기록이 남는다'); assert.equal(await colors(page), first, '되돌리면 처음과 같다');
-  await page.check('#sr'); await page.click('#save'); await page.click('#saveGo'); await page.waitForFunction(() => /저장했어요/.test(document.getElementById('saveInfo').textContent), null, { timeout: 90000 }); assert.match(await page.textContent('#saveInfo'), /1280×852/); await page.click('#saveCancel');
+  await page.check('#sr'); await page.click('#save'); await page.click('#saveGo'); await page.waitForFunction(() => /내보냈어요/.test(document.getElementById('saveInfo').textContent), null, { timeout: 90000 }); assert.match(await page.textContent('#saveInfo'), /1280×852/); await page.click('#saveCancel');
   const shot = process.env.PHOTOJAM_SHOTS; await jpeg(page, 'Standard', shot && path.join(shot, 'jpg-프로필-pc.png')); await jpeg(page, 'BW');
   n.stop(); console.log('PC에서 RAW 오가기 확인 완료');
 }

@@ -30,7 +30,7 @@ async function nasFlow(page, tmp, { host = '127.0.0.1', stored, library, site, p
       await page.click('#dirPick'); await page.fill('#nasPw', s.password); await page.click('#nasGo'); await page.waitForFunction(() => !document.getElementById('nasOtpRow').hidden || document.getElementById('nasBox').dataset.view === 'browse'); if (await page.isVisible('#nasOtp')) { await page.fill('#nasOtp', s.otp); await page.click('#nasGo'); }
       await page.waitForFunction(() => document.querySelectorAll('#nasPath button').length === 3); await page.click('#nasPick');
     }
-    await page.click('#saveGo'); await page.waitForFunction(() => /저장했어요/.test(document.getElementById('saveInfo').textContent), null, { timeout: 90000 }); await shot('6-저장');
+    await page.click('#saveGo'); await page.waitForFunction(() => /내보냈어요/.test(document.getElementById('saveInfo').textContent), null, { timeout: 90000 }); await shot('6-저장');
     const want = raw ? name.replace(/\.[^.]+$/, '') + '_포토잼.jpg' : '있던 사진_포토잼 (2).jpg', b = s.files.get('/photo/보정/' + want); assert.ok(b?.length > 50000 && b[0] === 0xff && b[1] === 0xd8, want);
     assert.equal(s.files.get('/photo/보정/있던 사진_포토잼.jpg').toString(), '원래 있던 파일');
     const { text, must, secret } = await stored();

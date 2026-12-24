@@ -5,7 +5,7 @@
 //   rough: 작은 그림을 목록의 작은 그림으로 어림해서 만들었다는 표시. 그 사진을 열면 다시 만든다
 {
 const $=id=>document.getElementById(id);
-// app: {store, parts, zero, order, same, clip(): 복사한 보정, take(보정값, 묶음 이름들), live(): 지금 연 사진 {key,name,P}, apply(보정): 지금 연 사진에 붙이기, reset(보정값), edited(key,on), thumb(사진), say}
+// app: {store, parts, zero, order, same, clip(): 복사한 보정, take(보정값, 묶음 이름들), live(): 지금 연 사진 {key,name,P}, apply(보정): 지금 연 사진에 붙이기, reset(보정값), edited(key,on), thumb(사진), auto(): 지금 연 사진 자동 보정, shots(): shots.js의 새 도구, say}
 self.PhotojamSync=app=>{
   let list=[], from=[], last=null, turn=0, busy=false, hideT=0; const boxes=$('syncList'), box=k=>$('sync_'+k), on=()=>app.parts.map(p=>p[0]).filter(k=>box(k).checked), src=()=>from[+$('syncFrom').value];
   for(const [k,label] of app.parts){ const l=document.createElement('label'); l.className='check'; l.innerHTML=`<input id="sync_${k}" type="checkbox">`; l.append(label); boxes.append(l); }
@@ -57,13 +57,25 @@ self.PhotojamSync=app=>{
         if(me!==turn||!img||!now?.rough||!app.same(now.p,q)) continue; await app.store.put('edit:'+p.key,{...now,img}); app.edited(p.key,true); }catch(e){ console.warn('작은 그림',e); } await new Promise(r=>setTimeout(r)); } }
     finally{ E.gl.getExtension('WEBGL_lose_context')?.loseContext(); } }
 
+  // 자동 보정을 고른 여러 장에 한다. 사진마다 재서 저마다의 값을 넣고, 나머지 보정은 그대로 둔다. 되돌리기는 붙여넣기와 같이 쓴다
+  let halt=false; $('autoStop').onclick=()=>{ halt=true; $('autoStop').disabled=true; }; $('autoBox').oncancel=e=>{ e.preventDefault(); $('autoStop').click(); };
+  async function auto(l){ if(!l.length||busy) return; busy=true; halt=false; turn++; last=null; done(''); const did=[], bad=[], HALT={}; let shots=null, i=0; $('autoStop').disabled=false; $('autoBar').value=0; $('autoInfo').textContent=''; $('autoBox').showModal();
+    try{ for(;i<l.length;i++){ const p=l[i], say=t=>{ if(halt) throw HALT; $('autoInfo').textContent='('+(i+1)+'/'+l.length+') '+p.name+': '+t; $('autoBar').value=i/l.length; };
+        try{ say('사진을 재는 중이에요'); const e=await app.store.get('edit:'+p.key), old=e?.size===p.size?e:null;
+          if(app.live()?.key===p.key){ app.auto(); did.push({p,old,q:structuredClone(app.live().P)}); }
+          else { const was={...app.zero(),...old?.p}, r=await (shots??=app.shots()).auto(p,was,say), q={...r.p,pre:null}, find=old?.find||null; say('넣는 중이에요'); q.log=app.order(was.log,q); await app.store.put('edit:'+p.key,{p:q,size:p.size,img:r.img,was,find,rough:true}); did.push({p,old,q,find}); app.edited(p.key,true); } }
+        catch(x){ if(x===HALT) break; if(!x.nas&&!x.say) console.error(x); bad.push(p); if(['auth','signed-out','cert','network','timeout'].includes(x.nas?.code)){ i++; break; } }
+        await new Promise(r=>setTimeout(r)); } }
+    finally{ busy=false; shots?.close(); $('autoBox').close(); }
+    last=did.length?did:null; const left=l.length-did.length-bad.length; done([did.length?did.length+'장을 자동 보정했어요.':'',left?left+'장은 하지 않았어요.':'',bad.length?bad.length+'장은 열지 못했어요.':''].filter(Boolean).join(' '),did.length>0); }
+
   // 되돌리기. 붙여넣은 뒤에 따로 고친 사진은 건드리지 않는다
   $('syncBack').onclick=async()=>{ const l=last; if(!l||busy) return; last=null; busy=true; turn++; let n=0, kept=0;
     try{ for(const {p,old,q,find} of l){ const live=app.live(), here=live?.key===p.key, now=here?live.P:(await app.store.get('edit:'+p.key))?.p, core=x=>!x||app.same(x,app.zero())?null:{...x,...(find&&{masks:0,log:0})};
         if(!app.same(core(now),core(q))){ kept++; continue; }
         if(here) app.reset({...app.zero(),...old?.p}); else if(old) await app.store.put('edit:'+p.key,old); else await app.store.del('edit:'+p.key); app.edited(p.key,!!old); n++; }
-      done(n+'장을 붙여넣기 전으로 되돌렸어요.'+(kept?' 그 뒤에 고친 '+kept+'장은 그대로 두었어요.':'')); } finally{ busy=false; } };
+      done(n+'장을 전으로 되돌렸어요.'+(kept?' 그 뒤에 고친 '+kept+'장은 그대로 두었어요.':'')); } finally{ busy=false; } };
   $('syncHide').onclick=()=>done('');
-  return { open, close(){ if(!$('syncBox').open) return false; $('syncBox').close(); return true; } };
+  return { open, auto, close(){ if(!$('syncBox').open) return false; $('syncBox').close(); return true; } };
 };
 }
