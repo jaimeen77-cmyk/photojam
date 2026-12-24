@@ -62,16 +62,13 @@ vec3 effects(vec3 c, vec2 fuv, vec2 frame){
     int t=int(f_att*100.+.5); vec3 h=soft(fuv,3); float far=clamp(h.r*.75+(1.-fuv.y)*.45,0.,1.), d=smoothstep(f_atd*.7-.35,f_atd*.7+.45,far);
     float n=clouds(p*vec2(3.,7.)+3.), k=t==0?mix(.55,1.,n)*d:t==1?smoothstep(.32,.72,clouds(p*vec2(1.6,11.)+7.))*mix(.25,1.,smoothstep(.0,.75,fuv.y))*mix(.5,1.,d):t==2?mix(.35,.6,d):d*.85;
     vec3 fog=(t==3?vec3(.93,.86,.76):vec3(.9,.93,.96))*mix(.35,1.04,f_atb); fog=mix(fog,fog*(.4+h.g),.35); c=mix(c,fog,min(k*f_atm,1.)*.92); }
-  if(f_sra>0.){ vec2 d=p-uSun.xy; float r=length(d), a=atan(d.y,d.x), m=mix(5.,26.,f_srn);
-    float w=noise(vec2(a*m+50.,3.))*.6+noise(vec2(a*m*2.3+90.,9.))*.4; w=smoothstep(.25,.9,w); w=mix(w,.5,smoothstep(.12,.0,r));
-    float seam=smoothstep(0.,.25,3.14159-abs(a)); w=mix(.5,w,seam); // 각도가 이어지는 곳의 틈을 숨긴다
-    // near: 해에 가까울수록 1. 양과 길이가 클수록 멀리 미친다. see: 가려지지 않고 빛이 닿는 정도. air: 공기에 퍼진 빛은 가려진 곳에도 거의 닿는다
-    float see=mix(soft(fuv,2).r,1.,f_srk*.8), air=mix(see,1.,.7+.3*f_srk), R=mix(.25,.66,f_srl)*mix(.75,1.1,f_sra), near=exp(-pow(r/R,2.5)), power=1.-exp(-3.*f_sra);
-    float ray=w*see*exp(-r/mix(.12,1.1,f_srl)*1.6), lit=clamp((exp(-pow(r/(R*1.35),2.5))+ray*.5)*mix(see,1.,.4+.5*f_srk),0.,1.), dark=(1.-lit)*f_sra;
-    c=clamp(c,0.,1.); c*=1.-.1*dark; c-=c*(1.-c)*dark*.95; // 빛이 안 닿는 곳은 전체를 조금, 중간 밝기를 많이 낮춘다
-    vec3 col=warm(f_srw)*vec3(1.,.95,.86); float haze=1.-(1.-near*mix(.78,1.,w)*air*power)*(1.-ray*power*.45); // 주변은 햇빛의 색으로 차오른다
-    c=mix(c,max(c,min(mix(col,vec3(1),.35)*.9,1.)),haze);
-    float s=mix(.004,.07,f_srs), disc=exp(-r*r/(s*s))*1.3+exp(-r/(s*3.5))*.55; c=screen(c,col*disc*mix(.35,1.,uSun.z)*f_sra); }
+  if(f_sra>0.){ vec2 d=p-uSun.xy; float r=length(d), m=mix(3.,11.,f_srn), amp=pow(f_sra,1.6)*mix(.35,1.,uSun.z)*mix(2.8,4.2,f_srk); vec2 u=d/max(r,1e-4), way=soft(fuv,2).rg; // 방향(u)으로 무늬를 만들어서 한 바퀴 돌아도 이어진다
+    // h: 방향마다 빛이 얼마나 잘 뚫고 오는지. 해 둘레의 실제 밝고 어두운 모양(way.g)을 섞는다. 침투(srk)가 작으면 센 방향의 가는 빛줄기만, 크면 거의 모든 방향이 빛난다
+    float h=smoothstep(.12,.88,noise(u*m+50.)*.6+noise(u*m*1.9+90.)*.4)*.72+way.g*.28+(noise(u*m*4.+20.)-.5)*.3*exp(-r/.06), t=mix(1.03,-.1,f_srk);
+    float gate=mix(smoothstep(t-.3,t+.34,h),1.,f_srk*f_srk*.5)*mix(way.r,1.,.6+.4*f_srk), R=mix(.2,.68,f_srl)*mix(.76,1.02,min(f_srk*1.5,1.)), near=exp(-pow(r/R,3.3)), s=mix(.008,.06,f_srs);
+    float dark=(1.-min(gate*near*1.3,1.))*f_sra; c=clamp(c,0.,1.); c*=1.-.05*dark; c-=c*(1.-c)*dark*.75; // 빛이 안 닿는 곳은 중간 밝기를 낮춘다
+    // 빛은 더해지며 하얗게 넘친다. 해도 테두리 없이 번진 빛이다
+    vec3 col=f_srw>0.?vec3(1.,1.-.68*f_srw,1.-1.35*f_srw):vec3(1.+.8*f_srw,1.+.35*f_srw,1.); c=1.-(1.-c)*exp(-max(col,.06)*amp*(gate*near+exp(-r*r/(s*s)))); }
   if(f_ml>0.) for(int i=0;i<uStarN;i++){ vec4 q=uStar[i]; vec2 d=p-q.xy; float r=length(d), R=mix(.03,.34,f_mls)*q.z; if(r>R) continue;
     float n=max(floor(f_mln*100.+.5),2.), st=6.2831853/n, a=mod(atan(d.y,d.x)+f_mlr*3.14159265+st*.5,st)-st*.5, w=R*mix(.006,.035,f_mlf), al=r*cos(a), pe=r*sin(a), e=1.-r/R;
     float I=exp(-pe*pe/(w*w*(.25+e)))*exp(-al/R*3.6)*e*1.3+exp(-r*r/(R*R*.006))*1.1+exp(-r/R*7.)*.22*e; c=screen(c,warm(f_mlw)*I*f_ml*q.w); }
@@ -364,9 +361,9 @@ void main(){ vUV=p*.5+.5; if(uFlip>.5) vUV.y=1.-vUV.y; gl_Position=vec4(p,0,1); 
 const BLUR = `#version 300 es
 precision highp float; in vec2 vUV; out vec4 o; uniform sampler2D uT; uniform vec2 uD,uS; uniform int uMode; uniform float uPick;
 vec3 bright(vec3 c){ float y=dot(c,vec3(.2126,.7152,.0722)); return pow(c,vec3(2.2))*smoothstep(.25-uPick,.85-uPick,y); }
-void main(){ vec3 s=vec3(0); float w=0.;
+void main(){ vec3 s=vec3(0); float w=0., t=0., u=0.;
   // 해를 어두운 곳에 놓아도 빛이 뻗도록, 그 자리의 밝기를 기준으로 가린 곳을 가른다
-  if(uMode==2){ float ref=0.; for(int i=0;i<8;i++) ref=max(ref,dot(texture(uT,clamp(uS+.02*vec2(cos(float(i)*.785),sin(float(i)*.785)),0.,1.)).rgb,vec3(.25,.45,.3))); ref=uS==clamp(uS,0.,1.)?clamp(ref,.12,.95):.95; for(int i=0;i<56;i++){ float x=float(i)/55., k=exp(-x*1.2); vec2 q=mix(vUV,uS,x); if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.){ vec3 c=texture(uT,q).rgb; s+=k*smoothstep(ref*.47,ref,dot(c,vec3(.25,.45,.3))); } else s+=k; w+=k; } o=vec4(s/w,1.); return; }
+  if(uMode==2){ float ref=0.; for(int i=0;i<8;i++) ref=max(ref,dot(texture(uT,clamp(uS+.02*vec2(cos(float(i)*.785),sin(float(i)*.785)),0.,1.)).rgb,vec3(.25,.45,.3))); ref=uS==clamp(uS,0.,1.)?clamp(ref,.12,.95):.95; for(int i=0;i<56;i++){ float x=float(i)/55., k=exp(-x*1.2), z=exp((x-1.)*4.); u+=z; vec2 q=mix(vUV,uS,x); if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.){ vec3 c=texture(uT,q).rgb; float b=dot(c,vec3(.25,.45,.3)); s+=k*smoothstep(ref*.47,ref,b); t+=z*smoothstep(ref*.25,ref*.95,b); } else { s+=k; t+=z; } w+=k; } o=vec4(s.r/w,t/u,0.,1.); return; } // r: 이 자리까지 가리지 않고 닿는 정도, g: 해 둘레의 모양
   for(int i=-16;i<=16;i++){ if(uMode==4&&i<0) continue; float x=float(i)/16., k=exp(-x*x*3.1); vec3 c=texture(uT,vUV+uD*x).rgb; if(uPick>-5.) c=bright(c); if(uMode==3) c=vec3(min(c.r,min(c.g,c.b)),dot(c,vec3(.2126,.7152,.0722)),0.); s+=c*k; w+=k; }
   o=vec4(s/w,1.); }`;
 // RAW 올리기: 카메라의 색(흰색을 맞춘 16비트, sRGB 감마)을 sRGB로 바꾼다. 음수는 부호를 살려 감마를 씌운다
