@@ -12,7 +12,7 @@ const files = page => page.evaluate(async () => {
   return out; });
 const size = (page, f) => page.evaluate(async b => { const i = await createImageBitmap(new Blob([new Uint8Array(b)])); return [i.width, i.height]; }, [...fs.readFileSync(f)]);
 const pick = async (page, l, kind) => { await page.waitForTimeout(500); for (const [i, n] of l.entries()) await tile(page, n).click({ modifiers: i ? ['Control'] : [] }); await page.click('#pickMake'); await page.click(`#makeKinds [data-k=${kind}]`); };
-const seen = page => page.waitForFunction(() => { const c = document.getElementById('makeView'); return c.width !== 300 && c.width > 1; }, null, { timeout: 90000 });
+const seen = async page => { assert.ok(await page.evaluate(() => !document.getElementById('makeCard').hidden || document.getElementById('makeView').width !== 300), '계산하는 동안에도 까만 화면을 보이지 않는다'); await page.waitForFunction(() => { const c = document.getElementById('makeView'); return document.getElementById('makeCard').hidden && c.width !== 300 && c.width > 1; }, null, { timeout: 90000 }); };
 async function pc(page, app, tmp, shot = async () => {}) {
   const dir = path.join(tmp, '합칠 사진'), l = await files(page); fs.mkdirSync(dir); for (const [n, b] of Object.entries(l)) fs.writeFileSync(path.join(dir, n), Buffer.from(b));
   await page.setViewportSize({ width: 1400, height: 900 }); if (!await page.isVisible('#addPc')) await page.click('#rail [data-r=folder]');
@@ -26,7 +26,7 @@ async function pc(page, app, tmp, shot = async () => {}) {
   const edge = f => page.evaluate(async b => { const i = await createImageBitmap(new Blob([new Uint8Array(b)])), out = []; for (const x of [200, 1000]) { const c = new OffscreenCanvas(400, 800), g = c.getContext('2d'); g.drawImage(i, -x, -200); const d = g.getImageData(0, 0, 400, 800).data; let v = 0; for (let p = 4; p < d.length; p += 4) v += Math.abs(d[p + 1] - d[p - 3]); out.push(v / 320000); } return out; }, [...fs.readFileSync(path.join(dir, f))]);
   const [a, b, c] = [await edge('초점1.jpg'), await edge('초점2.jpg'), await edge(st)]; assert.ok(c[0] > a[0] * .9 && c[1] > b[1] * .9 && c[1] > a[1] * 1.2 && c[0] > b[0] * 1.2, JSON.stringify([a, b, c]));
   // 이어지지 않으면 까닭을 알리고, 만드는 도중에 멈추면 파일이 생기지 않는다
-  await pick(page, ['딴1.jpg', '초점1.jpg'], 'pano'); await text(page, 'makeSay', '이어지는 곳을 찾지 못했어요'); const n = fs.readdirSync(dir).length; await page.click('#makeGo'); await text(page, 'makeMsg', '이어지는 곳을 찾지 못했어요'); await page.click('#makeNo'); await page.waitForSelector('#makeBox', { state: 'hidden' });
+  await pick(page, ['딴1.jpg', '초점1.jpg'], 'pano'); await text(page, 'makeWhy', '이어지는 곳을 찾지 못했어요'); assert.ok(await page.isVisible('#makeSample svg') && !await page.isVisible('#makeView'), '까만 화면 대신 까닭과 예시를 보인다'); await shot('pano-no'); const n = fs.readdirSync(dir).length; await page.click('#makeGo'); await text(page, 'makeMsg', '이어지는 곳을 찾지 못했어요'); await page.click('#makeNo'); await page.waitForSelector('#makeBox', { state: 'hidden' });
   await pick(page, ['이어1.jpg', '이어2.jpg'], 'pano'); await page.click('#makeGo'); await page.click('#makeNo'); await text(page, 'makeMsg', '멈췄어요'); await page.waitForTimeout(1500); assert.equal(fs.readdirSync(dir).length, n); await page.click('#makeNo'); await page.waitForSelector('#makeBox', { state: 'hidden' });
   console.log('초점 합성과 파노라마 만들기 확인 완료');
 }
