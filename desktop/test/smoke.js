@@ -2,7 +2,7 @@
 // PHOTOJAM_EXE가 있으면 설치된 앱을, 없으면 이 폴더의 소스를 실행한다.
 const { _electron } = require('playwright-core');
 const assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
-const { nasFlow } = require('./nas-flow.js'), { pcLibrary } = require('./library-flow.js'), { moves } = require('./move-flow.js'), masks = require('./mask-flow.js'), tone = require('./tone-flow.js'), retouch = require('./retouch-flow.js'), raw = require('./raw-flow.js'), making = require('./make-flow.js'), combine = require('./combine-flow.js'), slider = require('./slider-flow.js'), presets = require('./preset-flow.js'), tabs = require('./tab-flow.js'), panel = require('./panel-flow.js'), person = require('./person-flow.js'), faces = require('./face-flow.js'), applied = require('./applied-flow.js'), compare = require('./compare-flow.js');
+const { nasFlow } = require('./nas-flow.js'), { pcLibrary } = require('./library-flow.js'), { moves } = require('./move-flow.js'), masks = require('./mask-flow.js'), tone = require('./tone-flow.js'), retouch = require('./retouch-flow.js'), raw = require('./raw-flow.js'), making = require('./make-flow.js'), combine = require('./combine-flow.js'), slider = require('./slider-flow.js'), presets = require('./preset-flow.js'), tabs = require('./tab-flow.js'), panel = require('./panel-flow.js'), person = require('./person-flow.js'), faces = require('./face-flow.js'), applied = require('./applied-flow.js'), compare = require('./compare-flow.js'), compose = require('./compose-flow.js');
 
 (async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'photojam-')), out = path.join(tmp, '저장 폴더');
@@ -23,8 +23,8 @@ const { nasFlow } = require('./nas-flow.js'), { pcLibrary } = require('./library
     assert.equal(await page.locator('h1 small').innerText(), await app.evaluate(({ app }) => app.getVersion()), '제목 옆에 설치된 버전이 보인다');
     await app.evaluate(({ dialog }, dir) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [dir] }); }, out);
     // 어디에서 오래 걸리거나 멈췄는지 알 수 있게 걸린 시간을 적는다
-    const steps = { tone, retouch, slider, presets, masks, tabs, panel, person, faces, applied, compare };
-    for (const k of ['panel.engine', 'panel.pc', 'tone.engine', 'retouch.engine', 'slider.pc', 'tone.pc', 'retouch.pc', 'presets.engine', 'presets.pc', 'presets.strength', 'masks.engine', 'masks.effects', 'masks.pc', 'masks.ai', 'tabs.engine', 'tabs.pc', 'person.engine', 'person.shape', 'person.pc', 'faces.engine', 'applied.pc', 'compare.pc']) { const [m, f] = k.split('.'), t = Date.now(); await steps[m][f](page); console.log(`${k}: ${((Date.now() - t) / 1000).toFixed(1)}초`); }
+    const steps = { tone, retouch, slider, presets, masks, tabs, panel, person, faces, applied, compare, compose };
+    for (const k of ['panel.engine', 'panel.pc', 'tone.engine', 'retouch.engine', 'slider.pc', 'tone.pc', 'retouch.pc', 'presets.engine', 'presets.pc', 'presets.strength', 'masks.engine', 'masks.effects', 'masks.pc', 'masks.ai', 'tabs.engine', 'tabs.pc', 'person.engine', 'person.shape', 'person.pc', 'faces.engine', 'applied.pc', 'compare.pc', 'compose.pc']) { const [m, f] = k.split('.'), t = Date.now(); await steps[m][f](page); console.log(`${k}: ${((Date.now() - t) / 1000).toFixed(1)}초`); }
     await page.fill('#expN', '1'); await page.press('#expN', 'Tab');
     await page.click('#save'); await page.click('#dirPick');
     await page.waitForFunction(d => document.getElementById('dir').textContent === d, out);

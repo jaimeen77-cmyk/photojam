@@ -261,12 +261,13 @@ $('camFile').onchange=e=>{ const f=[...e.target.files]; e.target.value=''; if(f.
 const pr=()=>{ const f=E.frame(P); return f.w/f.h; };
 RATIOS.forEach(([t,r])=>{ const b=document.createElement('button'); b.textContent=t; $('ratios').append(b);
   b.onclick=()=>{ ratio=r; if(r){ fitRatio(); } commit(); }; });
+const compose=PhotoCompose({box:$('cropBox'),list:$('compose'),turns:$('composeTurn')});
 function want(){ return ratio>0?ratio:ratio<0?(P.rot%2?E.h/E.w:E.w/E.h):0; }
 function fitRatio(){ const a=want()/pr(); const c=P.crop, cx=c.x+c.w/2, cy=c.y+c.h/2; let w=1,h=1; if(a>1) h=1/a; else w=a;
   P.crop={w,h,x:Math.max(0,Math.min(1-w,cx-w/2)),y:Math.max(0,Math.min(1-h,cy-h/2))}; }
 const M=PhotojamMasks({E:()=>E,P:()=>P,box:()=>box,dpr:()=>dpr,loaded:()=>loaded,shot:()=>seq,zero:ZERO,paint,sync,commit,say,leave:()=>go('edit'),aim:()=>panel?.aim});
 function setCrop(on){ if(cropping===on) return; cropping=on; body.classList.toggle('crop',on); $('cropBox').hidden=!on; guide(false); view={z:0,x:0,y:0}; if(!on) drawPresets(); paint(); }
-function layCrop(){ if(!cropping) return; layGuides(); const s=$('cropBox').style,c=P.crop,d=dpr; s.left=(box.x+c.x*box.w)/d+'px'; s.top=(box.y+c.y*box.h)/d+'px'; s.width=c.w*box.w/d+'px'; s.height=c.h*box.h/d+'px'; }
+function layCrop(){ if(!cropping) return; layGuides(); const s=$('cropBox').style,c=P.crop,d=dpr; s.left=(box.x+c.x*box.w)/d+'px'; s.top=(box.y+c.y*box.h)/d+'px'; s.width=c.w*box.w/d+'px'; s.height=c.h*box.h/d+'px'; compose.lay(c.w*box.w/d,c.h*box.h/d); }
 function spin(P,cw){ const c=P.crop, n=cw?1:3; P.rot=(P.rot+(P.flip?4-n:n))%4;
   P.crop=cw?{x:1-c.y-c.h,y:c.x,w:c.h,h:c.w}:{x:c.y,y:1-c.x-c.w,w:c.h,h:c.w}; [P.pv,P.ph]=cw?[-P.ph||0,P.pv]:[P.ph,-P.pv||0]; if(ratio>0) ratio=0; }
 const mirror=P=>{ P.flip^=1; P.angle=-P.angle||0; P.ph=-P.ph||0; P.crop={...P.crop,x:1-P.crop.x-P.crop.w}; };
@@ -514,6 +515,7 @@ addEventListener('keydown',e=>{ if(document.querySelector('dialog[open]')) retur
   else if(e.code==='KeyG'&&lib) $('libBtn').click(); else if(body.classList.contains('gridOn')) return;
   else if((e.key==='ArrowLeft'||e.key==='ArrowRight')&&!/^(INPUT|SELECT)$/.test(e.target.tagName)&&!cropping){ if(lib?.step(e.key==='ArrowLeft'?-1:1)) e.preventDefault(); }
   else if(e.key==='\\'||e.key==='₩') hold(true); else if(e.code==='KeyY'&&!cropping) compare.set(e.shiftKey?'line':'pair'); else if(KEYS[e.code]) go(body.dataset.tab===KEYS[e.code]?'edit':KEYS[e.code]);
+  else if(e.code==='KeyO'&&cropping){ if(e.shiftKey) compose.spin(); else compose.next(); }
   else if(e.key==='Escape'&&panel?.aim.on) panel.aim.stop();
   else if(e.key==='Escape'&&(retouch?.erasing||eyes?.on)) go('edit'); else if(e.key==='Escape') compare.close(); });
 addEventListener('keyup',e=>{ if(e.key==='\\'||e.key==='₩') hold(false); });
