@@ -1,0 +1,45 @@
+# 시놀로지에 까는 웹 버전 패키지(.spk)를 만들고, 가짜 시놀로지로 확인한 뒤 Actions 탭에 14일 동안 올려 둔다.
+name: 시놀로지 웹 버전
+on:
+  push:
+    branches: ['**']
+    paths: ['web/**', 'src/**', 'models/**', 'assets/**', 'scripts/build.sh', 'scripts/build-spk.sh', 'desktop/test/web.js', 'desktop/test/spk-nginx.sh', 'package.json', 'package-lock.json', '.github/workflows/nas.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nas-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  spk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm ci
+        working-directory: desktop
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+      - run: sh scripts/build-spk.sh
+      - name: 짧은 주소 확인
+        run: |
+          which nginx || { sudo apt-get update && sudo apt-get install -y nginx-light; }
+          sh desktop/test/spk-nginx.sh
+      - name: 연결과 저장 확인
+        run: CHROME=$(which google-chrome) node desktop/test/web.js
+      - name: 로그인과 기기의 폴더 확인
+        run: |
+          CHROME=$(which google-chrome) node desktop/test/web.js folders
+          CHROME=$(which google-chrome) node desktop/test/web.js folders plain
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist-spk/photojam-nas-*.spk
+          archive: false
+          if-no-files-found: error
+          retention-days: 14

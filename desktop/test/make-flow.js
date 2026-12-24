@@ -64,6 +64,7 @@ async function phone(page, read, shot) {
 }
 // 시놀로지: 지금 목록의 사진으로 만들어 같은 NAS 폴더에 넣는다
 async function nas(page, s, dir) {
+  await page.waitForFunction(() => document.getElementById('gridInfo').textContent === document.querySelectorAll('#grid button').length + '장'); // 폴더를 바꾼 뒤 칸이 다 놓일 때까지
   const l = page.locator('#grid button'), n = await l.count(); await l.nth(0).click(); await l.nth(1).click({ modifiers: ['Control'] }); await page.click('#pickMake'); await page.click('#makeKinds [data-k=gif]'); await set(page, '크기', '480'); await page.click('#makeGo'); await text(page, 'makeDoneText', '폴더에 만들었어요');
   const p = [...s.files.keys()].find(f => f.startsWith(dir) && f.endsWith('_포토잼.gif')); assert.ok(p, '원본이 있는 NAS 폴더에 생긴다'); gif(Buffer.from(s.files.get(p))); await tile(page, path.posix.basename(p)).waitFor(); s.files.delete(p); await page.click('#gridAgain'); await page.waitForFunction(n => document.querySelectorAll('#grid button').length === n, n); console.log('시놀로지에서 만들기 확인 완료');
 }
