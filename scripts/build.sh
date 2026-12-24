@@ -14,6 +14,7 @@ for f in ort.webgpu.min.mjs ort-wasm-simd-threaded.asyncify.mjs ort-wasm-simd-th
 cp models/*.onnx "$OUT/vendor/models/"
 npx esbuild src/raw-worker.js --bundle --format=iife --external:module \
   --define:import.meta.url=self.location.href --outfile="$OUT/raw-worker.js" --log-level=warning
+npx esbuild src/gif-worker.js --bundle --format=iife --outfile="$OUT/gif-worker.js" --log-level=warning
 # 제목 옆에 작게 보이는 버전. 설치 파일과 같은 desktop/package.json에서 읽는다
 V=$(node -p 'require("./desktop/package.json").version')
 sed -i.bak "s#<h1>포토잼<small></small></h1>#<h1>포토잼<small>$V</small></h1>#" "$OUT/index.html"

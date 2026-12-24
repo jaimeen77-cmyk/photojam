@@ -1,5 +1,5 @@
 // 작업 폴더 화면: 폴더 나무, 하위 폴더까지 모은 사진 목록, 골라서 보정하고 원본이 있는 폴더에 저장하기
-const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), search = require('./search-flow.js'), faces = require('./face-flow.js'), fold = require('./fold.js'), { views } = require('./view-flow.js');
+const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), search = require('./search-flow.js'), faces = require('./face-flow.js'), fold = require('./fold.js'), { views } = require('./view-flow.js'), making = require('./make-flow.js');
 const text = (page, id, t) => page.waitForFunction(([id, t]) => document.getElementById(id).textContent.includes(t), [id, t], { timeout: 60000 }).catch(async e => { throw new Error(`#${id}: "${t}" 대신 "${await page.textContent('#' + id)}"\n` + e.message); });
 const tile = (page, p) => page.locator(`#grid button[title^="${p}"]`), node = (page, n) => page.locator('#tree .nm', { has: page.locator('span', { hasText: new RegExp('^' + n + '$') }) }).last(); // 이름이 같으면 이 기기의 폴더
 const opened = (page, n) => page.waitForFunction(n => document.getElementById('fileName').textContent === n && !document.body.matches('.wait,.gridOn'), n, { timeout: 60000 });
@@ -38,7 +38,7 @@ async function nasLibrary(page, s, shot, kept) {
   // 정리는 시놀로지 창이 맡고, 끝나면 목록이 따라온다
   await toGrid(page); await page.click('#gridTidy'); await page.waitForFunction(() => document.querySelectorAll('#nasPath button').length === 4); await page.locator('#nasGrid .p[title^="바다"]').waitFor({ state: 'detached' }); await page.click('#nasGrid .f[title=바다]'); await page.locator('#nasGrid .p[title^="파도"]').waitFor();
   await page.click('#nasSel'); await page.locator('#nasGrid .p[title^="파도"]').click(); await page.click('#nasRename'); await page.fill('#askName', '큰 파도'); await page.click('#askGo'); await text(page, 'nasNote', '이름을 바꿨어요'); await page.click('#nasMain .nasClose'); await tile(page, deep + '/큰 파도.jpg').waitFor(); assert.equal(await tile(page, deep + '/파도.jpg').count(), 0);
-  await folder(page, 'photo'); await search.nas(page, s, shot, n => folder(page, n)); await faces.nas(page, s, shot, n => folder(page, n)); await folder(page, '첫째 날');
+  await folder(page, 'photo'); await search.nas(page, s, shot, n => folder(page, n)); await faces.nas(page, s, shot, n => folder(page, n)); await folder(page, '첫째 날'); if (!await narrow(page)) await making.nas(page, s, deep);
   // 앱을 다시 켜면 보던 폴더의 목록에서 시작한다. 읽지 못하는 폴더가 있어도 나머지는 보인다
   if (kept) { s.dirs.delete('/photo/여행 2026/첫째 날/바다'); s.dirs.add(deep); await page.reload(); await text(page, 'gridTitle', '첫째 날'); await text(page, 'gridInfo', '3장'); await page.waitForSelector('#grid .ed img'); await page.waitForTimeout(1500); assert.ok(await page.isVisible('#grid')); }
 }
@@ -59,6 +59,7 @@ async function phoneLibrary(page, shot, pick, read, answer) { // answer(누르�
   // 시놀로지와 휴대폰의 작업 폴더를 함께 두고 오간다
   await drawer(page); await node(page, 'photo').click(); await text(page, 'gridTitle', 'photo'); assert.ok(await page.isVisible('#lib'), '오가는 동안 폴더창은 열려 있다'); await node(page, '여행 2026').waitFor(); await page.waitForTimeout(250); await shot('44-함께 둔 작업 폴더');
   await node(page, 'DCIM').click(); await node(page, '바다').click(); await text(page, 'gridInfo', '2장');
+  if (await page.isVisible('#lib')) await outside(page, 350); await making.phone(page, n => read('바다/' + n), shot);
   // 목록에서 빼도 폴더와 사진은 그대로다
   await drawer(page); await page.click('button[aria-label="DCIM 폴더를 목록에서 빼기"]'); await page.waitForTimeout(250); await shot('45-빼기'); await page.click('#libDrop'); await text(page, 'gridTitle', 'photo'); assert.equal(await node(page, 'DCIM').count(), 0); assert.ok((await read('바다/섬.jpg')) > 50000);
   console.log('휴대폰 폴더 확인 완료');

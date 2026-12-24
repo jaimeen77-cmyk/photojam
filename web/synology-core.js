@@ -154,7 +154,7 @@ class Nas {
   async scan(dir) {
     const l = (await this.call('SYNO.FileStation.List', 2, 'list', { folder_path: String(dir), filetype: 'all', offset: 0, limit: 0, sort_by: 'name', sort_direction: 'asc', additional: ['size', 'time'] })).files || [];
     return { folders: l.filter(f => f.isdir && !/^[@#]/.test(f.name)).map(f => ({ id: f.path, name: f.name })),
-      items: l.filter(f => !f.isdir && PHOTO.test(f.name)).map(f => ({ name: f.name, size: f.additional?.size, time: f.additional?.time?.mtime, ref: { path: f.path, sm: true } })) };
+      items: l.filter(f => !f.isdir && (PHOTO.test(f.name) || movie(f.name))).map(f => ({ name: f.name, size: f.additional?.size, time: f.additional?.time?.mtime, ref: { path: f.path, sm: true } })) };
   }
   async thumb(ref, big) { // big: true면 얼굴을 찾을 만큼 큰 그림(긴 변 1280쯤), 'mid'면 중간 그림
     const r = ref.path ? await this.binary('SYNO.FileStation.Thumb', 2, 'get', { path: String(ref.path), size: big === 'mid' ? 'medium' : big ? 'large' : 'small' })
@@ -359,6 +359,8 @@ const MINE = /^포토잼 공유 \d{4}-\d\d-\d\d \d\d:\d\d$/, left = () => { thro
 const goodName = n => !!n.trim() && !/[<>:"/\\|?*\u0000-\u001f]|^[.\s]|[.\s]$/.test(n) && utf8(n).length <= 255;
 // 1200, 1000번대는 안에 든 번호가 진짜 이유다. 1003은 같은 이름이 있다는 뜻이다
 const inner = e => { const c = e.api && (e.sub?.[0]?.code || e.code); throw c ? new NasError(c === 1003 ? 414 : c, { api: true }) : e; };
+// 포토잼이 만든 영상(web/make.js). 카메라로 찍은 영상은 목록에 넣지 않는다. 맥에서 온 이름은 한글이 풀려 있어서 합친 뒤에 본다
+const movie = n => /_포토잼( \(\d+\))?\.mp4$/i.test(String(n).normalize('NFC')), plays = n => movie(n) || /_포토잼( \(\d+\))?\.gif$/i.test(String(n).normalize('NFC'));
 const PHOTO = /\.(jpe?g|png|webp|avif|bmp|gif|arw|rw2|dng|cr2|cr3|crw|nef|nrw|sr2|srf|raf|orf|pef|srw|x3f|3fr|iiq|rwl|erf|mrw)$/i;
 
 // 화면이 부르는 기능 전부. 오류의 종류가 화면까지 전해지도록 던지지 않고 {ok} 또는 {error:{code}}로 돌려준다.
@@ -433,6 +435,6 @@ function nasService(env) {
     }
   }]));
 }
-const all = { Nas, NasError, parseAddress, safeName, nasService };
+const all = { Nas, NasError, parseAddress, safeName, nasService, movie, plays };
 if (typeof module === 'object' && module.exports) module.exports = all; else root.PhotojamSynology = all;
 })(globalThis);
