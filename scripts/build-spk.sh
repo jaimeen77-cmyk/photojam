@@ -1,5 +1,5 @@
 #!/bin/sh
-# 시놀로지(DSM 7 이상)에 까는 웹 버전 패키지를 만든다: dist-spk/photojam-nas-버전.spk
+# 시놀로지(DSM 7.2 이상)에 까는 웹 버전 패키지를 만든다: dist-spk/photojam-nas-버전.spk
 #   sh scripts/build-spk.sh
 # 화면 파일만 들어 있고 시놀로지에서 따로 도는 프로그램은 없다. DSM이 자기 주소 아래(/webman/3rdparty/photojam/)에서
 # 화면을 내려주므로 /webapi와 주소가 같아, 브라우저가 시놀로지 연결을 막지 않는다.
@@ -28,7 +28,7 @@ EOF
 cat > "$SPK/INFO" <<EOF
 package="photojam"
 version="$V-$BUILD"
-os_min_ver="7.0-40000"
+os_min_ver="7.2-64561"
 arch="noarch"
 maintainer="photojam"
 displayname="포토잼"
@@ -38,12 +38,22 @@ description_krn="브라우저로 여는 사진 보정 앱. 사진 계산은 여�
 dsmuidir="ui"
 dsmappname="kr.photojam.app"
 ctl_stop="no"
+instuninst_restart_services="nginx.service"
+startstop_restart_services="nginx.service"
 EOF
 echo '{"defaults":{"run-as":"package"}}' > "$SPK/conf/privilege"
+# 짧은 주소: DSM 주소/photojam. DSM의 nginx에 넘겨주기 규칙 하나를 더한다. 앱 패키지가 이 기능을 쓰는 것은 DSM 7.2부터 된다
+# 규칙이 틀리면 DSM 화면까지 안 열릴 수 있으니, 고치면 desktop/test/spk-nginx.sh로 확인한다
+mkdir -p dist-spk/pkg/etc
+cat > dist-spk/pkg/etc/photojam.conf <<'EOF'
+location = /photojam { absolute_redirect off; return 302 /webman/3rdparty/photojam/index.html; }
+location = /photojam/ { absolute_redirect off; return 302 /webman/3rdparty/photojam/index.html; }
+EOF
+echo '{"web-config":{"nginx-static-config":{"enable":[{"type":"dsm","relpath":"etc/photojam.conf"}]}}}' > "$SPK/conf/resource"
 for s in preinst postinst preuninst postuninst preupgrade postupgrade start-stop-status; do printf '#!/bin/sh\nexit 0\n' > "$SPK/scripts/$s"; done
 cp assets/spk/icon_64.png "$SPK/PACKAGE_ICON.PNG"; cp assets/spk/icon_256.png "$SPK/PACKAGE_ICON_256.PNG"
 find dist-spk -type d -exec chmod 755 {} +; find dist-spk -type f -exec chmod 644 {} +; chmod 755 "$SPK"/scripts/*
-tar --owner=0 --group=0 --numeric-owner --format=gnu -czf "$SPK/package.tgz" -C dist-spk/pkg ui
+tar --owner=0 --group=0 --numeric-owner --format=gnu -czf "$SPK/package.tgz" -C dist-spk/pkg ui etc
 OUT=dist-spk/photojam-nas-$V.spk
 tar --owner=0 --group=0 --numeric-owner --format=gnu -cf "$OUT" -C "$SPK" INFO package.tgz scripts conf PACKAGE_ICON.PNG PACKAGE_ICON_256.PNG
 echo "$OUT ($(du -h "$OUT" | cut -f1))"

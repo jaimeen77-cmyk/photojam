@@ -3,7 +3,7 @@ name: 시놀로지 웹 버전
 on:
   push:
     branches: ['**']
-    paths: ['web/**', 'src/**', 'models/**', 'assets/**', 'scripts/build.sh', 'scripts/build-spk.sh', 'desktop/test/web.js', 'package.json', 'package-lock.json', '.github/workflows/nas.yml']
+    paths: ['web/**', 'src/**', 'models/**', 'assets/**', 'scripts/build.sh', 'scripts/build-spk.sh', 'desktop/test/web.js', 'desktop/test/spk-nginx.sh', 'package.json', 'package-lock.json', '.github/workflows/nas.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -27,6 +27,10 @@ jobs:
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: 1
       - run: sh scripts/build-spk.sh
+      - name: 짧은 주소 확인
+        run: |
+          which nginx || { sudo apt-get update && sudo apt-get install -y nginx-light; }
+          sh desktop/test/spk-nginx.sh
       - name: 연결과 저장 확인
         run: CHROME=$(which google-chrome) node desktop/test/web.js
       - uses: actions/upload-artifact@v7
