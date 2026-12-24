@@ -20,6 +20,7 @@ const { nasFlow } = require('./nas-flow.js'), { pcLibrary } = require('./library
     const shown = await app.evaluate(({ BrowserWindow }) => new Promise(ok => {
       const w = BrowserWindow.getAllWindows()[0]; if (w.isVisible()) ok(true); else { w.once('show', () => ok(true)); setTimeout(() => ok(false), 15000); } }));
     assert.ok(shown, '창이 보여야 한다');
+    assert.equal(await page.locator('h1 small').innerText(), await app.evaluate(({ app }) => app.getVersion()), '제목 옆에 설치된 버전이 보인다');
     await app.evaluate(({ dialog }, dir) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [dir] }); }, out);
     // 어디에서 오래 걸리거나 멈췄는지 알 수 있게 걸린 시간을 적는다
     const steps = { tone, retouch, slider, presets, masks, tabs, panel, person, faces, applied, compare };
