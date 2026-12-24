@@ -1,6 +1,6 @@
 // PC 작업 폴더: 폴더 밖 막기, 목록, RAW 안의 작은 그림
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
-const { move, trash, why, scan, thumb, part, preview, within, any, show } = require('../local.js');
+const { move, copy, trash, why, scan, thumb, part, preview, within, any, show } = require('../local.js');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'photojam-')), jpeg = Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.alloc(40000)]);
 test('고른 폴더 밖은 읽지 않는다', () => {
   const r = show(tmp); assert.equal(within(r, r + '/a/b.jpg'), path.join(tmp, 'a', 'b.jpg')); assert.equal(within(r, r), path.resolve(tmp)); assert.ok(within(r, r + '/..사진/a.jpg'));
@@ -36,6 +36,14 @@ test('옮길 때 덮어쓰지 않고, 실패하면 원본이 남는다', async (
     fs.unlinkSync(to); put(); P.rename = async (x, y) => { await rename(x, y); return err('EIO')(); }; await assert.rejects(move(f, b)); is(f, null); is(to, '원본');
   } finally { Object.assign(P, { rename, copyFile, unlink }); }
   await assert.rejects(trash(to, { trashItem: err('x') }), code('trash')); is(to, '원본'); await assert.rejects(trash(to, { trashItem: async () => {} }), code('trash')); await trash(to, { trashItem: unlink }); is(to, null);
+});
+test('복사할 때 원본을 건드리지 않고 덮어쓰지 않는다', async () => {
+  const a = path.join(tmp, '복사 1'), b = path.join(tmp, '복사 2'), f = path.join(a, 'c.jpg'), to = path.join(b, 'c.jpg'), old = new Date(1600000000000), P = fs.promises, { copyFile } = P; fs.mkdirSync(a); fs.mkdirSync(b); fs.writeFileSync(f, '원본'); fs.utimesSync(f, old, old);
+  const is = (p, t) => assert.equal(fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : null, t), code = c => e => why(e) === c;
+  assert.equal(await copy(f, b), 'c.jpg'); is(f, '원본'); is(to, '원본'); assert.equal(fs.statSync(to).mtimeMs, old.getTime(), '날짜가 그대로다');
+  fs.writeFileSync(to, '다른 사진'); await assert.rejects(copy(f, b), code('exists')); is(f, '원본'); is(to, '다른 사진'); fs.unlinkSync(to);
+  await assert.rejects(copy(f, a), code('same-dir')); is(f, '원본'); await assert.rejects(copy(path.join(a, '없음.jpg'), b), code('gone'));
+  try { P.copyFile = async (x, y) => fs.writeFileSync(y, '원'); await assert.rejects(copy(f, b), code('failed')); is(f, '원본'); is(to, null, '덜 복사된 파일은 남기지 않는다'); } finally { P.copyFile = copyFile; }
 });
 if (process.env.PHOTOJAM_RAWS) test('실제 RAW', async () => { for (const n of fs.readdirSync(process.env.PHOTOJAM_RAWS)) { const r = await preview(path.join(process.env.PHOTOJAM_RAWS, n)); assert.ok(r, n); console.log(n, r.turn, r.data.length); } });
 test.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
