@@ -89,7 +89,8 @@ h3{margin:10px 0 6px;font-size:14px;font-weight:500;color:var(--dim)}h2 .auto{ma
 #eraseBtn,#eraseGo{width:100%;margin-top:6px}#eraseBtn.on{background:#f0f0f0;color:#111}#eraseKindInfo{margin:6px 0 8px}#eraseSizeN{text-align:right;padding-right:4px;font-variant-numeric:tabular-nums}
 #sharpStop,#aiStop{width:100%;margin-top:8px}#aiBar,#sharpBar{width:100%;height:6px;margin-top:12px;accent-color:var(--jam)}
 body:not([data-tab=edit],[data-tab=preset]) #licBtn{display:none}
-#setBtn2{display:none}
+/* 안드로이드 앱에서는 설정 단추를 사진 목록의 위쪽에만 둔다. 작업 폴더가 없으면 목록이 열리지 않으므로 그대로 둔다 */
+#setBtn2,.app.works:not(.gridOn) #setBtn{display:none}
 /* 보정 탭: 접었다 펴는 항목 */
 #panel .acc{padding:0;margin:0 -16px;border-bottom:1px solid #4a4a4d;scroll-margin-top:-1px}.acc h2{min-height:54px;margin:0;padding-right:16px}
 .acc .fold{flex:1;display:flex;align-items:center;gap:10px;min-height:54px;margin:0;padding:0 16px;border-radius:0;color:var(--ink);font-size:16px;font-weight:600;text-align:left;background:none}@media(hover:hover){.acc .fold:hover{background:#242426}}.acc .fold:focus-visible{outline-offset:-2px}
@@ -286,8 +287,8 @@ option{background:#1f1f20;color:var(--ink)} /* 윈도우는 배경이 투명한 
   #tabs{overflow-x:auto;scrollbar-width:none;order:2;padding:0 2px var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px));border:0;border-top:1px solid var(--line)}
   #tabs button{min-height:50px;padding:7px 2px 5px}#tabs .on{box-shadow:inset 0 3px var(--jam)}
   #hist,#cropDone.wide,#eraseBtn.wide,#maskDone.wide,#resetAll,body:not([data-tab=preset]) #licBtn{display:none}
-  /* 보정 화면의 위쪽에는 자리가 없어서, 사진 목록에서는 위쪽에, 보정 화면에서는 보정 칸의 맨 아래에 설정 단추를 둔다 */
-  body:not(.gridOn) #setBtn{display:none}body:is([data-tab=edit],[data-tab=preset]) #setBtn2{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:16px}#setBtn2 svg{width:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round}
+  /* 설정 단추는 사진 목록의 위쪽에만 둔다. 작업 폴더가 없으면 목록이 열리지 않으므로, 그때만 보정 칸의 맨 아래에 둔다 */
+  body:not(.gridOn) #setBtn{display:none}body:not(.works):is([data-tab=edit],[data-tab=preset]) #setBtn2{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:16px}#setBtn2 svg{width:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round}
   #panel{padding:4px 16px 10px}[data-s=erase]>h2{display:none}
   #panel section:not(.acc){border:0;padding:4px 0}.acc h2,.acc .fold{min-height:48px}
   #presets,#mine .presets{display:flex;overflow-x:auto;padding-bottom:6px}.presets button{flex:0 0 84px}#curve{aspect-ratio:auto;height:200px}
@@ -296,7 +297,7 @@ option{background:#1f1f20;color:var(--ink)} /* 윈도우는 배경이 투명한 
   #applied,.lib #applied,.filmOn #applied{left:0;right:0;bottom:0;width:auto;height:max(var(--editH,min(50%,390px)),190px);max-height:none;padding:4px 0 var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px));border-width:1px 0 0;border-radius:0}#tools button{padding:0 11px}
   .lib:not(.gridOn) h1,body:not(.gridOn) #libBtn span,.filmOn.crop #strip{display:none!important}
   /* 보정 화면의 맨 밑에 사진 띠를 둔다. 자리는 사진에서 덜어 내고 보정 막대는 그대로 둔다 */
-  .filmOn #film{height:62px;padding:5px 8px}.filmOn:not(.crop) #applied{height:calc(max(var(--editH,min(50%,390px)),190px) + 63px)}#strip{padding-bottom:var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))}.filmOn:not(.crop) #tabs{padding-bottom:0}#stripPick{padding-top:6px}
+  .filmOn #film{height:62px;padding:5px 8px}.filmOn:not(.crop) #applied{height:calc(max(var(--editH,min(50%,390px)),190px) + 63px)}#strip{padding-bottom:var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))}.filmOn:not(.crop) #tabs{padding-bottom:0}#stripPick{padding-top:6px;flex-wrap:wrap;gap:4px 8px}#stripInfo{order:-1;flex:1 0 100%}#stripPick button{flex:1 0 auto}
   /* 상세 정보가 닫혀 있으면 마지막에 연 사진의 테두리도 보이지 않게 한다. 고르지 않은 사진이 고른 것처럼 보인다 */
   body:not(.picked) #grid .cur:not(.pick) span{outline:0!important}body:not(.picked) #grid .cur:not(.pick){box-shadow:none}
  .lib:not(.gridOn) #libBtn{width:40px;padding:0;margin-right:auto;justify-content:center;background:none}

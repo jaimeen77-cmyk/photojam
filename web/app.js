@@ -30,6 +30,7 @@ const PRESETS=[['원본',{}],['선명한 풍경',{con:14,hi:-35,sh:28,vib:38,cla
 const RATIOS=[['자유',0],['원본',-1],['1:1',1],['4:5',4/5],['3:2',3/2],['16:9',16/9]];
 const RAW=/\.(dng|cr2|cr3|crw|nef|nrw|arw|sr2|srf|raf|orf|rw2|pef|srw|x3f|3fr|iiq|rwl|erf|mrw)$/i;
 const cap=self.Capacitor?.isNativePlatform?.()?self.Capacitor:null; // 설치형 앱 안에서만 있다
+document.body.classList.toggle('app',!!cap);
 const pc=self.photojamPC||null; // PC 앱 안에서만 있다 (desktop/preload.js)
 const phone=/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Mac/.test(navigator.platform));
 let E, P=ZERO(), hist=[], at=0, name='', file=null, loaded=false, note='';

@@ -17,6 +17,14 @@ async function atBottom(page) {
   assert.fail('사진 띠가 화면 맨 밑에 있다: ' + last);
 }
 
+// 휴대폰에서 고르기를 시작했을 때: 안내 글이 한 줄이고, 단추들은 그 아래 한 줄에 화면 안으로 들어간다. 설정 단추는 보정 화면에 없다
+async function picking(page) {
+  const r = await page.evaluate(() => { const q = id => document.getElementById(id).getBoundingClientRect(), i = document.getElementById('stripInfo'), t = document.createRange(), b = ['stripSync', 'stripSave', 'stripAll'].map(q); t.selectNodeContents(i);
+    return { text: i.textContent, lines: new Set([...t.getClientRects()].map(r => Math.round(r.top))).size, row: b.every(r => Math.abs(r.top - b[0].top) < 1 && r.right <= innerWidth && r.top >= q('stripInfo').bottom - 1), set: [...document.querySelectorAll('.setOpen')].filter(b => b.offsetParent).length }; });
+  assert.deepEqual(r, { text: '사진을 눌러 골라 주세요', lines: 1, row: true, set: 0 });
+  for (const t of ['preset', 'edit']) { await page.click(`#tabs [data-t=${t}]`); assert.equal(await page.evaluate(() => [...document.querySelectorAll('.setOpen')].filter(b => b.offsetParent).length), 0, t); }
+}
+
 // 사진이 names 네 장만 보이는 목록에서 시작한다. 끝나면 보정을 모두 지우고 목록으로 돌아온다
 async function sync(page, names, shot) {
   const small = await page.evaluate(() => matchMedia('(max-width:699px)').matches), [a, b, c, d] = names, cdp = small && await page.context().newCDPSession(page);
@@ -43,7 +51,7 @@ async function sync(page, names, shot) {
   // 사진 띠: 복사한 보정을 여러 장에 붙여넣고 되돌린다. 그 뒤에 고친 사진은 그대로 둔다
   await open(a); await atBottom(page); await page.waitForTimeout(300); await shot('83-사진 띠');
   if (small) { await page.click('#appliedBtn'); assert.ok(await page.evaluate(() => Math.abs(document.getElementById('applied').getBoundingClientRect().top - document.querySelector('aside').getBoundingClientRect().top) < 3), '적용한 보정이 보정 칸을 다 덮는다'); await page.click('#appliedClose'); }
-  await page.evaluate(() => document.getElementById('copyBtn').click()); await page.check('#part_color'); await page.click('#partGo'); await page.click('#stripBtn'); await strip(page, b).click(); await strip(page, d).click(); assert.equal(await page.textContent('#stripInfo'), '2장 선택함'); assert.equal(await page.textContent('#fileName'), a, '고르는 동안에는 넘어가지 않는다'); await page.waitForTimeout(200); await shot('84-사진 띠에서 고르기');
+  await page.evaluate(() => document.getElementById('copyBtn').click()); await page.check('#part_color'); await page.click('#partGo'); await page.click('#stripBtn'); if (small) await picking(page); await strip(page, b).click(); await strip(page, d).click(); assert.equal(await page.textContent('#stripInfo'), '2장 선택함'); assert.equal(await page.textContent('#fileName'), a, '고르는 동안에는 넘어가지 않는다'); await page.waitForTimeout(200); await shot('84-사진 띠에서 고르기');
   await page.click('#stripSync'); await page.waitForSelector('#syncBox[open]'); assert.match(await page.locator('#syncFrom option').first().textContent(), /복사한 보정/); await page.click('#syncGo'); await done(page, '2장에 보정을'); await page.click('#stripBtn');
   await open(d); assert.equal(await value(page, 'sat'), '30'); await set(page, 'sat', '40'); await page.waitForTimeout(900); await page.click('#syncBack'); await done(page, '그대로 두었어요'); assert.equal(await value(page, 'sat'), '40'); await open(b); assert.deepEqual([await value(page, 'exp'), await value(page, 'sat')], ['1', '0'], '되돌리기'); await page.click('#syncHide');
   for (const n of names) { await open(n); await page.evaluate(() => document.getElementById('resetAll').click()); await page.waitForTimeout(100); } await grid(); await page.waitForFunction(() => !document.querySelector('#grid .ed')); if (small) { await cdp.detach(); }
