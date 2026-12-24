@@ -125,7 +125,7 @@ let src=null, stampT=0; // src: {key, path, size, img}
 function remember(){ put('params',P); if(!src) return; const s=src; clearTimeout(stampT); stampT=0;
   if(same(P,ZERO())&&!s.find){ s.img=null; del('edit:'+s.key); lib?.edited(s.key,false); return; }
   put('edit:'+s.key,{p:clone(P),size:s.size,img:s.img,...(s.find&&{find:s.find})}); stampT=setTimeout(stamp,700); }
-function stamp(){ if(!stampT) return; clearTimeout(stampT); stampT=0; const s=src, p=clone(P), o=E.outSize(p), f=320/Math.max(o.w,o.h), w=Math.max(1,Math.round(o.w*f)), h=Math.max(1,Math.round(o.h*f));
+function stamp(){ if(!stampT) return; clearTimeout(stampT); stampT=0; const s=src, p=clone(P), o=E.outSize(p), f=Math.min(1,1080/Math.max(o.w,o.h)), w=Math.max(1,Math.round(o.w*f)), h=Math.max(1,Math.round(o.h*f));
   const c=document.createElement('canvas'); c.width=w; c.height=h; c.getContext('2d').putImageData(new ImageData(E.read(p,w,h),w,h),0,0);
   const me=s.turn=(s.turn||0)+1; c.toBlob(b=>{ if(!b||me!==s.turn||(src===s&&same(P,ZERO())&&!s.find)) return; s.img=b; put('edit:'+s.key,{p,size:s.size,img:b,...(s.find&&{find:s.find})}); lib?.edited(s.key,true); },'image/jpeg',.85); }
 
@@ -190,12 +190,13 @@ const presets=PhotojamPresets({loaded:()=>loaded,P:()=>P,parts:PARTS,apply:apply
   fit:p=>{ for(const k in p.v) if(LIMIT[k]) p.v[k]=Math.max(LIMIT[k][0],Math.min(LIMIT[k][1],p.v[k])); return p; }});
 
 // 여러 장에 한꺼번에 붙여넣은 보정(sync.js)을 그 사진을 처음 열 때 마무리한다: 붙여넣기 전으로 실행 취소할 수 있게 하고, AI 마스크의 자리를 찾고, 작은 그림을 다시 만든다
-async function finish(was){ const s=src, shot=seq; if(was){ hist=[{...ZERO(),...was},clone(P)]; at=1; sync(); } if(!s.find){ if(s.rough){ s.rough=false; stampT=setTimeout(stamp,700); } return; }
+const low=async b=>{ const i=b&&await createImageBitmap(b).catch(()=>null); if(!i) return false; const r=Math.max(i.width,i.height)<=320; i.close(); return r; }; // 0.6.32까지는 목록의 그림을 320px로 남겼다. 다시 열면 선명한 것으로 바꾼다
+async function finish(was){ const s=src, shot=seq; if(was){ hist=[{...ZERO(),...was},clone(P)]; at=1; sync(); } if(!s.find){ if(s.rough||await low(s.img)){ if(src!==s) return; s.rough=false; stampT=setTimeout(stamp,700); } return; }
   if(applying) return; applying=true;
   try{ const r=await refit(s.find); if(!r||shot!==seq) return; s.find=null; s.rough=false; P.masks=[...r.out,...P.masks].slice(0,16); P.log=applied.order(P.log,P); hist[at]=clone(P); remember(); put('src',s); sync(); say(r.lost.length?'이 사진에서 찾지 못해 마스크를 뺐어요: '+r.lost.join(', ')+'.':'',7000); }
   catch(e){ console.error(e); if(shot===seq) say('붙여넣은 AI 마스크를 만들지 못했어요. 사진을 다시 열면 한 번 더 해 볼게요.',7000); } finally{ applying=false; } }
 const syncer=PhotojamSync({store:{get,put,del},parts:PARTS,zero:ZERO,same,order:(l,p)=>applied.order(l,p),clip:()=>presets.clip,take:(p,k)=>presets.take(p,k),cut:(c,k)=>presets.cut(c,k),
-  live:()=>loaded&&src?{key:src.key,name,P}:null,apply:p=>applySet(p,true),reset(p){ P=clone(p); if(src) src.find=null; commit(); drawPresets(); },edited:(k,on)=>lib?.edited(k,on),thumb:p=>lib.thumb(p)});
+  live:()=>loaded&&src?{key:src.key,name,P}:null,apply:p=>applySet(p,true),reset(p){ P=clone(p); if(src) src.find=null; commit(); drawPresets(); },edited:(k,on)=>lib?.edited(k,on),thumb:(p,n)=>lib.thumb(p,n)});
 
 /* 자동 보정과 광학 */
 $('auto').onclick=()=>{ if(!loaded) return; Object.assign(P,PhotoAuto(E,P)); if(E.lens?.d){ P.lens=1; P.ca=1; } commit(); drawPresets(); };

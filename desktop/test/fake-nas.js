@@ -2,7 +2,7 @@
 const http = require('node:http'), https = require('node:https'), fs = require('node:fs'), path = require('node:path');
 
 function fakeNas({ tls, photo, raw, otp = '' }) {
-  const s = { account: 'jam', password: 'p&w "1+1"=한글', otp, device: 'dev-1', sid: '', n: 0, logins: 0, log: [], tasks: new Map(), links: new Map(), bin: new Map(), albums: new Map(), files: new Map(), dirs: new Set(['/photo', '/photo/보정', '/photo/여행 2026', '/photo/#recycle', '/home']) };
+  const s = { account: 'jam', password: 'p&w "1+1"=한글', otp, device: 'dev-1', sid: '', n: 0, logins: 0, thumbs: [], log: [], tasks: new Map(), links: new Map(), bin: new Map(), albums: new Map(), files: new Map(), dirs: new Set(['/photo', '/photo/보정', '/photo/여행 2026', '/photo/#recycle', '/home']) };
   s.files.set('/photo/보정/있던 사진_포토잼.jpg', Buffer.from('원래 있던 파일'));
   const api = {}; const add = (n, max, json = true) => { api[n] = { minVersion: 1, maxVersion: max, path: 'entry.cgi', ...(json && { requestFormat: 'JSON' }) }; };
   add('SYNO.API.Auth', 7); for (const t of ['SYNO.Foto', 'SYNO.FotoTeam']) for (const a of ['Browse.Folder', 'Browse.Item', 'Thumbnail', 'Download']) add(t + '.' + a, 2);
@@ -54,7 +54,7 @@ function fakeNas({ tls, photo, raw, otp = '' }) {
       case 'Thumbnail.get': return v.cache_key === v.id + '_1700' && v.type === 'unit' ? photo : E(120);
       case 'Download.download': {
         const q = name.includes('Foto') ? photos.find(x => x.id === v.unit_id?.[0] && team && v.cache_key === x.id + '_1700')?.data : s.files.get(v.path?.[0]); return q || E(120); }
-      case 'Thumb.get': return !s.files.has(v.path) ? E(408) : v.path.includes('/얼굴/') && v.size === 'large' ? s.files.get(v.path) : photo; // 얼굴 시험에서만 진짜 그림을 준다
+      case 'Thumb.get': s.thumbs.push(v.size); return !s.files.has(v.path) ? E(408) : v.path.includes('/얼굴/') && v.size === 'large' ? s.files.get(v.path)  : s.sizes?.[v.size] || photo; // 얼굴 시험에서만 진짜 그림을 준다
       case 'List.list_share': return O({ offset: 0, total: 2, shares: [{ isdir: true, name: 'photo', path: '/photo' }, { isdir: true, name: 'home', path: '/home' }] });
       case 'List.list': {
         if (!s.dirs.has(v.folder_path)) return E(408);

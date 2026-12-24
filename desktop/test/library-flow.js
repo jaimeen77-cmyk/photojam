@@ -1,5 +1,5 @@
 // 작업 폴더 화면: 폴더 나무, 하위 폴더까지 모은 사진 목록, 골라서 보정하고 원본이 있는 폴더에 저장하기
-const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), search = require('./search-flow.js'), faces = require('./face-flow.js'), fold = require('./fold.js');
+const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), search = require('./search-flow.js'), faces = require('./face-flow.js'), fold = require('./fold.js'), { views } = require('./view-flow.js');
 const text = (page, id, t) => page.waitForFunction(([id, t]) => document.getElementById(id).textContent.includes(t), [id, t], { timeout: 60000 }).catch(async e => { throw new Error(`#${id}: "${t}" 대신 "${await page.textContent('#' + id)}"\n` + e.message); });
 const tile = (page, p) => page.locator(`#grid button[title^="${p}"]`), node = (page, n) => page.locator('#tree .nm', { has: page.locator('span', { hasText: new RegExp('^' + n + '$') }) }).last(); // 이름이 같으면 이 기기의 폴더
 const opened = (page, n) => page.waitForFunction(n => document.getElementById('fileName').textContent === n && !document.body.matches('.wait,.gridOn'), n, { timeout: 60000 });
@@ -20,7 +20,7 @@ async function nasLibrary(page, s, shot, kept) {
   if (await narrow(page)) { await drawer(page); await page.waitForTimeout(250); await shot('19-폴더창'); } else await page.setViewportSize({ width: 1400, height: 900 });
   await page.click('#addNas');
   await page.click('#nasGrid .f[title=photo]'); await page.waitForFunction(() => document.querySelectorAll('#nasPath button').length === 2); await page.click('#nasPick');
-  await text(page, 'gridInfo', count('/photo') + '장'); await page.waitForSelector('#grid img'); await page.waitForTimeout(400); await shot('20-목록');
+  await text(page, 'gridInfo', count('/photo') + '장'); await page.waitForSelector('#grid img'); await page.waitForTimeout(400); await shot('20-목록'); await views(page, shot, s);
   assert.ok(await page.locator('#grid button').count() < 80, '보이는 칸만 만든다');
   // 하위 폴더를 고르면 그 아래 사진까지 모두 보인다
   await folder(page, '여행 2026'); await text(page, 'gridInfo', count('/photo/여행 2026') + '장'); await folder(page, '첫째 날'); await text(page, 'gridInfo', '2장'); await tile(page, deep + '/노을.jpg').waitFor();

@@ -52,7 +52,7 @@ self.PhotojamSync=app=>{
   // 목록의 작은 그림에 보정을 입힌다. 사진을 열지 않으므로 대강의 모습이다
   async function thumbs(l,me){ if(!l.length) return; const E=new PhotoEngine(document.createElement('canvas'));
     try{ for(const {p,q} of l){ if(me!==turn) return; try{
-        const b=await createImageBitmap(await app.thumb(p)); E.setImage(b); b.close(); const o=E.outSize(q), f=320/Math.max(o.w,o.h), w=Math.max(1,Math.round(o.w*f)), h=Math.max(1,Math.round(o.h*f)), c=document.createElement('canvas'); c.width=w; c.height=h;
+        const b=await createImageBitmap(await app.thumb(p,800)); E.setImage(b); b.close(); const o=E.outSize(q), f=Math.min(1,800/Math.max(o.w,o.h)), w=Math.max(1,Math.round(o.w*f)), h=Math.max(1,Math.round(o.h*f)), c=document.createElement('canvas'); c.width=w; c.height=h;
         c.getContext('2d').putImageData(new ImageData(E.read(q,w,h),w,h),0,0); const img=await new Promise(ok=>c.toBlob(ok,'image/jpeg',.85)), now=await app.store.get('edit:'+p.key);
         if(me!==turn||!img||!now?.rough||!app.same(now.p,q)) continue; await app.store.put('edit:'+p.key,{...now,img}); app.edited(p.key,true); }catch(e){ console.warn('작은 그림',e); } await new Promise(r=>setTimeout(r)); } }
     finally{ E.gl.getExtension('WEBGL_lose_context')?.loseContext(); } }
