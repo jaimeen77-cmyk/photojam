@@ -105,7 +105,11 @@ function step(d){ const n=at+d; if(n<0||n>=hist.length) return; const g=shape();
 // 지우개와 AI 노이즈 제거 (retouch.js)
 let retouch=null, eyes=null, person=null, sharp=null, panel=null, applied=null;
 const undoable=()=>{ $('undo').disabled=at<1&&!retouch?.canBack; };
-const startRetouch=()=>{ retouch=PhotoRetouch({E,phone,say,get:()=>P,store:{get,put,del},place:()=>({box,dpr,crop:cropping?{x:0,y:0,w:1,h:1}:P.crop}),
+// AI 결과를 기억하는 이름. RAW 세부 정보를 켠 것과 끈 것은 픽셀이 달라서 따로 둔다
+const aiKey=(k,fine)=>k+(fine?'|fine':'');
+// 따로 두기 전(0.6.59까지)에는 한 이름에 함께 두었다. 어느 쪽의 결과인지는 읽는 쪽이 sig로 확인한다
+const aiGet=async k=>await get(k)||(k.endsWith('|fine')?get(k.slice(0,-5)):undefined);
+const startRetouch=()=>{ retouch=PhotoRetouch({E,phone,say,get:()=>P,store:{get:aiGet,put,del},place:()=>({box,dpr,crop:cropping?{x:0,y:0,w:1,h:1}:P.crop}),
   active:()=>loaded,edit:f=>{ f(P); commit(); },marked:undoable,
   changed:()=>{ paint(); drawPresets(); if(src&&!same(P,ZERO())){ clearTimeout(stampT); stampT=setTimeout(stamp,700); } }});
   eyes=PhotoRedEye({E,say,get:()=>P,place:()=>({box,dpr}),loaded:()=>loaded,paint,commit});
@@ -113,7 +117,7 @@ const startRetouch=()=>{ retouch=PhotoRetouch({E,phone,say,get:()=>P,store:{get,
     changed:()=>{ paint(); drawPresets(); if(src&&!same(P,ZERO())){ clearTimeout(stampT); stampT=setTimeout(stamp,700); } }});
   applied=PhotoApplied({E,get:()=>P,zero:ZERO,defs:DEF,subs:SUBS,unturn:p=>{ while(p.rot) spin(p,true); },flip:mirror,camera:n=>PhotoProfile.label(n),person,place:()=>({box,dpr,crop:cropping?FULL:P.crop}),loaded:()=>loaded,
     opened:()=>lib?.rail(),commit(){ if(same(P.crop,FULL)) ratio=0; commit(); drawPresets(); }});
-  sharp=PhotoSharpenPanel({E,phone,say,get:()=>P,store:{get,put,del},active:()=>loaded,edit:f=>{ f(P); commit(); },changed:()=>paint()});
+  sharp=PhotoSharpenPanel({E,phone,say,get:()=>P,store:{get:aiGet,put,del},active:()=>loaded,edit:f=>{ f(P); commit(); },changed:()=>paint()});
   panel=PhotoEditPanel({E:()=>E,P:()=>P,stage:$('stage'),place:()=>({box,dpr}),loaded:()=>loaded,say,paint,commit,curve:drawCurve,subs:SUBS,
     live(){ for(const [k] of ALL) if(+$(k).value!==P[k]){ $(k).value=P[k]; if($(k+'N')) $(k+'N').value=P[k]; } panel.sync(); paint(); },
     opened(k){ if(k==='curve') drawHist(); },
@@ -384,7 +388,16 @@ async function saveToGallery(b,n){
   catch(e){ await call('cancel',{id}).catch(()=>{}); throw e; }
 }
 // RAW 세부 정보: 색을 채우는 방법(디모자이크)을 더 세밀한 것으로 바꿔 다시 현상한다. 보정과 실행 취소 기록은 그대로 둔다
-let fineNow=0; function redo(){ if(!loaded||!E.isRaw||phone||(P.rd||0)===fineNow||redo.on) return; redo.on=true; const keep={hist,at,view,p:P}; openFile(file,false,P,src,keep).finally(()=>{ redo.on=false; if(loaded&&E.isRaw&&(P.rd||0)!==fineNow&&keep.bad!==true) redo(); }); }
+let fineNow=0, going=0; // going: 다른 사진을 고른 횟수
+const reopen=()=>loaded&&E.isRaw&&!phone&&(P.rd||0)!==fineNow;
+function redo(){ if(!reopen()||redo.on) return; redo.on=true; let again=true;
+  (async()=>{
+    // 방금 끝난 AI 결과를 아직 저장하고 있으면 기다린다. 먼저 다시 현상하면 그 결과가 사라져 다음에 또 계산한다
+    const s=seq, g=going, n=opens; if(retouch?.saving||sharp?.saving){ say('AI 결과를 저장하고 있어요'); await Promise.all([retouch?.saving,sharp?.saving]); }
+    if(s!==seq||g!==going){ again=n!==opens; return; } // 그 사이 다른 사진을 골랐으면 그 사진을 막지 않는다
+    if(!reopen()) return say('');
+    const keep={hist,at,view,p:P}; await openFile(file,false,P,src,keep); again=keep.bad!==true;
+  })().finally(()=>{ redo.on=false; if(again) redo(); }); }
 async function openFile(f,keep,params,from=null,again=null,was=null){
   if(nasWeb&&!document.documentElement.classList.contains('in')) return; ahead.stop(); lib?.show(false); if(!from) waiting(null); const me=++seq, raw=await isRaw(f).catch(()=>false); if(me!==seq) return; stamp(); say('사진을 여는 중이에요'); note=''; const fine=+!!(params?.rd&&!phone);
   try{
@@ -400,7 +413,7 @@ async function openFile(f,keep,params,from=null,again=null,was=null){
     if(again){ again.bad=true; P.rd=fineNow; commit(); } if(!E.src) loaded=false; return; }
   stamp(); src=from; opens++; lib?.opened(src?.key); file=f; name=f.name||'사진.jpg'; loaded=true; view={z:0,x:0,y:0}; ratio=0; P=params?{...ZERO(),...params}:ZERO(); P.log=applied.order(P.log,P); hist=[clone(P)]; at=0; fineNow=fine; if(again){ ({hist,at,view}=again); P=clone(again.p); } guide(false); lensInfo(); M.reset();
   $('fileName').textContent=name; say(note,note?6000:0); if(keep){ put('file',f); put('name',name); put('params',P); put('src',src); }
-  presets.opened(); for(const m of [retouch,sharp]) m.open(src?.key||'file',[f.name,f.size].join('|')+(fine?'|fine':'')); person.open([src?.key||'file',f.name,f.size].join('|')); tools(); sync(); drawPresets(); if(src){ planAhead(); if(!again) finish(was); }
+  presets.opened(); for(const m of [retouch,sharp]) m.open(aiKey(src?.key||'file',fine),[f.name,f.size].join('|')+(fine?'|fine':'')); person.open([src?.key||'file',f.name,f.size].join('|')); tools(); sync(); drawPresets(); if(src){ planAhead(); if(!again) finish(was); }
 }
 if(/Android/i.test(navigator.userAgent)) $('file').accept='*/*'; // 안드로이드 파일 선택기는 형식을 제한하면 RAW를 흐리게 막는다
 const openPC=f=>{ if(f) return openFile(new File([f.data],f.name),true); };
@@ -416,22 +429,22 @@ let getting=0; // 고른 사진의 크기. 미리 받는 사진의 진행률과 
 async function openNas(p,img=''){
   const key=p.key||p.ref.path||p.ref.ns+':'+p.ref.id, at=p.time?[key,p.size,p.time].join('|'):'', kept=at&&raws.get(at)?.file, local=!!p.ref.pc, me=++fetching, was=seq, mine=()=>me===fetching&&was===seq;
   if(loaded&&src?.key===key&&src.size===p.size){ waiting(null); say(''); lib.show(false); planAhead(); return; }
-  ahead.stop(); getting=p.size; const soon=kept?null:ahead.file(at), load=()=>readPhoto(p);
+  going++; ahead.stop(); getting=p.size; const soon=kept?null:ahead.file(at), load=()=>readPhoto(p);
   if(cropping) go('edit'); lib.show(false); lib.opened(key); waiting(img); say(kept?'':local?p.name+' 여는 중이에요':'시놀로지에서 '+p.name+' 받는 중이에요');
   try{ const [f,e]=await Promise.all([kept||(soon?soon.catch(load):load()),get('edit:'+key)]); if(!mine()) return; const old=e?.size===p.size?e:null;
     await openFile(f,true,old?.p,{key,at,path:p.ref.path||'',pc:local,size:p.size,img:old?.img||null,find:old?.find||null,rough:!!old?.rough},null,old?.was); if(me===fetching){ waiting(null); lib.opened(src?.key); } }
-  catch(e){ if(!e.nas) console.error(e); if(mine()){ waiting(null); lib.opened(src?.key); say(e.say?e.message:local?'파일을 읽지 못했어요. 옮겼거나 지워졌으면 새로고침을 눌러 주세요.':'시놀로지에서 사진을 받지 못했어요. '+(e.nas?e.message:''),8000); } } }
+  catch(e){ if(!e.nas) console.error(e); if(mine()){ waiting(null); lib.opened(src?.key); say(e.say?e.message:local?'파일을 읽지 못했어요. 옮겼거나 지워졌으면 새로고침을 눌러 주세요.':'시놀로지에서 사진을 받지 못했어요. '+(e.nas?e.message:''),8000); redo(); } } }
 const ns=nasApi?PhotojamNas(nasApi,p=>{ lib.closeTree(); openNas(p); }):null; // 휴대폰에서 폴더창이 연 사진을 가리지 않게 접는다
 const lib=ns?PhotojamLibrary(ns,folders,{open:openNas,sync:(l,grid)=>syncer.open(l,grid).catch(console.error),work:on=>applied?.open(on),ready:p=>ahead.ready(p),make:(l,day)=>{ ahead.stop(); maker.open(l,day).catch(console.error); },play:p=>player.open(p),poster:p=>player.poster(p),picture:async k=>(await get('edit:'+k))?.img,
   // 옮긴 사진의 보정값과 지우개로 채운 그림을 새 자리로 옮긴다
-  async moved(a,b,path,onPc,left){ if(src?.key===a&&!left){ src.key=b; src.path=path; src.pc=onPc; put('src',src); showTarget(); } for(const t of ['edit:','fix:','poster:']){ const v=await get(t+a); await(v?put(t+b,v):del(t+b)); if(!left) await del(t+a); } },
+  async moved(a,b,path,onPc,left){ if(src?.key===a&&!left){ src.key=b; src.path=path; src.pc=onPc; put('src',src); showTarget(); } for(const [t,fine] of [['edit:'],['fix:'],['fix:',1],['poster:']]){ const x=t+aiKey(a,fine), y=t+aiKey(b,fine), v=await get(x); await(v?put(y,v):del(y)); if(!left) await del(x); } },
   phone:phone||!!cap,
   map:(...a)=>pc?pc.map(...a).catch(e=>{ console.error(e); say('지도를 열지 못했어요.',5000); }):open(PhotojamMapUrl(...a),'_blank')}):null;
 // 고른 사진으로 GIF, 영상 만들기 (make.js). 만든 파일은 첫 사진이 있는 폴더에 넣고 목록을 새로 고친다
 const folderOf=p=>p.ref.path.slice(0,p.ref.path.lastIndexOf('/'));
 const player=PhotojamPlayer({read:p=>readPhoto(p),store:{get,put}});
 const maker=lib&&PhotojamMake({ read:readPhoto, head:p=>(p.ref.pc?folders:ns).part(p.ref.path,0,65536),
-  shots:()=>PhotojamShots({get,read:readPhoto,thumb:(p,n)=>lib.thumb(p,n),isRaw,bitmap,zero:ZERO,same,phone,profiles:(E,d)=>cams.lend(E,d),
+  shots:()=>PhotojamShots({get,aiGet,aiKey,read:readPhoto,thumb:(p,n)=>lib.thumb(p,n),isRaw,bitmap,zero:ZERO,same,phone,profiles:(E,d)=>cams.lend(E,d),
     async develop(f,fine){ const id=await raws.id(f)+(fine?'|fine':''); return raws.get(id)?.d||develop(id,f,phone,fine); }}),
   thumb:async p=>(await get('edit:'+p.key))?.img||lib.thumb(p), play:(b,n)=>player.show(b,n), folder:p=>{ const d=folderOf(p); return (p.ref.pc&&folders.label?folders.label(d):d).split('/').pop()||d; },
   async save({blob,name,poster},p){ const dir=folderOf(p), own=!!p.ref.pc; if(own&&folders.readOnly) throw Object.assign(new Error('이 화면에서는 이 기기의 폴더에 바로 저장할 수 없어요.'),{say:true}); if(own) await folders.ready?.(dir);

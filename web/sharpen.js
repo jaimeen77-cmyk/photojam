@@ -39,7 +39,7 @@ self.PhotoSharpen={
 
 // 화면: 단추, 진행 막대, 계산 결과 기억하기. 세기 막대(ais)는 다른 막대와 같다
 self.PhotoSharpenPanel=({E,get,edit,store,say,changed,phone,active})=>{
-  const $=id=>document.getElementById(id), LIMIT=(phone?80:400)*1048576; let key='', sig='', job=null, ready=false, on=false;
+  const $=id=>document.getElementById(id), LIMIT=(phone?80:400)*1048576; let key='', sig='', job=null, saving=null, ready=false, on=false;
   const show=(t,p)=>{ $('sharpInfo').textContent=t; $('sharpBar').hidden=p==null; if(p!=null) $('sharpBar').value=p; };
   const note=()=>{ $('sharpGo').hidden=!!job||get().ais>0&&ready; $('sharpStop').hidden=!job; if(!job) show(ready&&get().ais>0?'막대로 세기를 바꿀 수 있어요.':'AI로 사진을 선명하게 하세요. 사진은 이 기기 안에서만 계산해요.'); };
   const zip=(b,S)=>new Response(b.stream().pipeThrough(new S('gzip')));
@@ -50,12 +50,12 @@ self.PhotoSharpenPanel=({E,get,edit,store,say,changed,phone,active})=>{
     me.done=(async()=>{ show('준비하고 있어요',0); const old=await store.get('ais:'+key); c.signal.throwIfAborted(); let hit=false, was=JSON.stringify(get().erase);
       if(old?.sig===sig+was){ const d=new Uint8Array(await zip(old.blob,DecompressionStream).arrayBuffer()); c.signal.throwIfAborted(); if(d.length===E.w*E.h){ E.startSharp(); E.pokeSharp(0,0,E.w,E.h,d); hit=true; } }
       if(!hit) await PhotoSharpen.run(E,{tile:phone?224:480,signal:c.signal,progress:p=>show('사진을 선명하게 하고 있어요. '+Math.round(p*100)+'%',p)});
-      E.touchSharp(); ready=true; changed(); if(!hit){ const s=sig; sig+=was; save().catch(e=>console.warn('AI 선명 효과의 결과를 기억하지 못했어요',e)); sig=s; } })()
+      E.touchSharp(); ready=true; changed(); if(!hit){ const s=sig; sig+=was; const v=saving=save().catch(e=>console.warn('AI 선명 효과의 결과를 기억하지 못했어요',e)).finally(()=>{ if(saving===v) saving=null; }); sig=s; } })()
     .catch(e=>{ if(job!==me) return; E.dropSharp(); if(!aborted(e)){ console.error(e); say(/memory|alloc/i.test(e.message)?'메모리가 부족해서 AI 선명 효과를 쓰지 못했어요.':'AI 선명 효과를 쓰지 못했어요. 다시 해 보세요.',6000); } edit(P=>{ P.ais=0; }); })
     .finally(()=>{ if(job===me){ job=null; note(); } }); }
   const before=E.onFree; E.onFree=()=>{ before?.(); on=ready=false; if(job){ const j=job; job=null; j.c.abort(); } };
   $('sharpGo').onclick=()=>{ if(active()) edit(P=>{ P.ais=60; }); }; $('sharpStop').onclick=()=>job?.c.abort();
-  return { open(k,s){ key=k; sig=s+'|'+E.w+'x'+E.h+'|'; on=true; }, get busy(){ return !!job; },
+  return { open(k,s){ key=k; sig=s+'|'+E.w+'x'+E.h+'|'; on=true; }, get busy(){ return !!job; }, get saving(){ return saving; },
     sync(){ if(on&&get().ais>0&&!ready&&!job) run(); else if(!get().ais&&job&&!job.c.signal.aborted) job.c.abort(); else note(); },
     async settle(tell){ while(job){ tell('AI 선명 효과가 끝나기를 기다리고 있어요. ',$('sharpBar').value); await Promise.race([job.done,new Promise(r=>setTimeout(r,300))]); } } };
 };

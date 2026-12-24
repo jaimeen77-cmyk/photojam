@@ -1,7 +1,7 @@
 // 지우개와 AI 노이즈 제거의 화면. 계산은 erase.js와 denoise.js, 사진과 보정값은 app.js가 준 함수로 다룬다
 self.PhotoRetouch = ({E,get,edit,place,changed,say,store,phone,active,marked}) => {
   const $=id=>document.getElementById(id), body=document.body, stage=$('stage'), top=$('paint'), LIMIT=(phone?250:900)*1048576;
-  let key='', sig='', opened=Promise.resolve(), ai='none', job=null, auto=false, busy=null, stroke=null, hover=null, erasing=false, painted=[], here=false;
+  let key='', sig='', opened=Promise.resolve(), ai='none', job=null, saving=null, auto=false, busy=null, stroke=null, hover=null, erasing=false, painted=[], here=false;
   // painted: 칠해 두고 아직 지우기를 누르지 않은 획, here: 지우기 탭을 보고 있는지
   // ai: none(계산 안 함), run(계산 중), ready(막대가 바로 들음)
 
@@ -67,7 +67,7 @@ self.PhotoRetouch = ({E,get,edit,place,changed,say,store,phone,active,marked}) =
       c.signal.throwIfAborted();
       if(!ok){ let t0=0; await PhotoDenoise.run(E,(x,y,w,h)=>eraser.before('under',x,y,w,h),{tile:phone?256:512,signal:c.signal,progress:p=>{ const t=performance.now(); if(!t0){ t0=t; me.p0=p; } show('노이즈를 지우고 있어요. '+Math.round(p*100)+'%'+(p>me.p0?', '+left((t-t0)/1e3/(p-me.p0)*(1-p)):''),p); }}); }
       E.touchRes(); eraser.layAll(); if(eraser.on.length) E.touchRes(); ai='ready'; changed();
-      if(!ok) saveAi().catch(e=>console.warn('AI 노이즈 제거 결과를 기억하지 못했어요',e));
+      if(!ok){ const s=saving=saveAi().catch(e=>console.warn('AI 노이즈 제거 결과를 기억하지 못했어요',e)).finally(()=>{ if(saving===s) saving=null; }); }
     })().catch(e=>{ if(job!==me) return; E.dropRes(); ai='none'; const off=()=>edit(P=>{ P.ai=0; }); 
       if(e.name!=='AbortError'){ console.error(e); off(); say(/memory|alloc/i.test(e.message)?'메모리가 부족해서 AI 노이즈 제거를 하지 못했어요.':'AI 노이즈 제거를 하지 못했어요. 다시 해 보세요.',6000); } else if(me.user) off(); })
     .finally(()=>{ if(job===me){ job=null; note(); } });
@@ -88,6 +88,7 @@ self.PhotoRetouch = ({E,get,edit,place,changed,say,store,phone,active,marked}) =
   note(); $('eraseSizeN').textContent=size();
   return {
     pointer, enter, lay, back,
+    get saving(){ return saving; }, // 계산한 결과를 저장하는 동안만 약속이 있다
     get erasing(){ return erasing; },
     get painted(){ return painted.length; }, // 어느 탭에서든
     get canBack(){ return here&&painted.length>0; },

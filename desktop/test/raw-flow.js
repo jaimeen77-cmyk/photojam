@@ -72,9 +72,34 @@ async function pc(page, app, tmp) {
   await page.evaluate(() => document.querySelector('[data-s=detail] .fold').click()); await page.click('#rd'); await page.waitForFunction(() => document.getElementById('rd').checked && !document.body.classList.contains('wait') && !document.getElementById('msg').textContent, null, { timeout: 60000 }); await page.waitForTimeout(500);
   assert.equal(n.n, 3, '한 번 다시 현상한다'); assert.equal(await page.inputValue('#expN'), '1'); await page.click('#undo'); await page.waitForTimeout(1000); assert.equal(await page.isChecked('#rd'), false); assert.equal(await page.inputValue('#expN'), '1', '기록이 남는다'); assert.equal(await colors(page), first, '되돌리면 처음과 같다');
   await page.check('#sr'); await page.click('#save'); await page.click('#saveGo'); await page.waitForFunction(() => /저장했어요/.test(document.getElementById('saveInfo').textContent), null, { timeout: 90000 }); assert.match(await page.textContent('#saveInfo'), /1280×852/); await page.click('#saveCancel');
+  await film('둘.dng'); await shown(page, '둘.dng'); await twoAi(page);
   const shot = process.env.PHOTOJAM_SHOTS; await jpeg(page, 'Standard', shot && path.join(shot, 'jpg-프로필-pc.png')); await jpeg(page, 'BW');
   n.stop(); console.log('PC에서 RAW 오가기 확인 완료');
 }
+// RAW 세부 정보를 켠 것과 끈 것의 AI 결과를 따로 기억한다. 한 번씩 계산한 뒤에는 켜고 꺼도, 다른 사진에 갔다 와도 다시 계산하지 않는다
+async function twoAi(page) {
+  // 모델 대신 바로 끝나는 계산을 넣고 몇 번 불렀는지 센다
+  await page.evaluate(() => { self.asked = { denoise: 0, super: 0 }; self.realRun = photoAI.run; photoAI.run = async (name, { inp: { data, dims: [, , h, w] } }) => { self.asked[name]++; if (name === 'denoise') return { out: { data: data.map(v => v * .8) } };
+    const o = new Float32Array(w * h * 12); for (let c = 0; c < 3; c++) for (let y = 0; y < h * 2; y++) for (let x = 0; x < w * 2; x++) o[(c * h * 2 + y) * w * 2 + x] = data[(c * h + (y >> 1)) * w + (x >> 1)] * (x & 1 ? 1.1 : .9); return { out: { data: o } }; }; });
+  const asked = () => page.evaluate(() => ({ ...self.asked })), calm = v => page.waitForFunction(v => document.getElementById('rd').checked === v && !document.body.classList.contains('wait') && !document.getElementById('msg').textContent && ['aiInfo', 'sharpInfo'].every(i => /세기를 바꿀 수/.test(document.getElementById(i).textContent)), v, { timeout: 60000 });
+  const turn = async v => { await page.click('#rd'); await calm(v); return still(page); };
+  await fold.only(page, 'detail'); await page.click('#aiGo'); await page.click('#sharpGo'); await calm(false); const off = await still(page), one = await asked(); assert.ok(one.denoise > 0 && one.super > 0);
+  const on = await turn(true), two = await asked(); assert.deepEqual(two, { denoise: one.denoise * 2, super: one.super * 2 }, '픽셀이 달라져서 한 번은 새로 계산한다');
+  assert.equal(await turn(false), off, '끈 결과로 돌아온다'); assert.equal(await turn(true), on, '켠 결과로 돌아온다'); assert.deepEqual(await asked(), two, '켜고 꺼도 다시 계산하지 않는다');
+  await page.click('#film button[title*="/하나.dng"]'); await shown(page, '하나.dng'); await page.click('#film button[title*="/둘.dng"]'); await shown(page, '둘.dng'); await calm(true); await turn(false); assert.deepEqual(await asked(), two, '다른 사진에 갔다 와도 둘 다 남아 있다');
+  // 계산이 끝나자마자 켜도 끝까지 저장한 뒤에 다시 현상한다
+  await page.click('#resetAll'); await page.waitForTimeout(500); await page.evaluate(async () => { const db = await new Promise(ok => { const q = indexedDB.open('photojam'); q.onsuccess = () => ok(q.result); }), t = db.transaction('s', 'readwrite'), s = t.objectStore('s'); for (const k of await new Promise(ok => { const q = s.getAllKeys(); q.onsuccess = () => ok(q.result); })) if (/^ais?:/.test(k)) s.delete(k); await new Promise(ok => { t.oncomplete = ok; }); db.close();
+    const pack = PhotoDenoise.pack; self.packs = []; PhotoDenoise.pack = async (...a) => { self.packs.push('시작'); await new Promise(r => setTimeout(r, 1500)); const b = await pack(...a); self.packs.push('끝'); return b; }; self.unslow = () => { PhotoDenoise.pack = pack; }; });
+  await film0(page); const start = await asked(); await page.click('#aiGo'); await page.waitForFunction(() => self.packs.length === 1, null, { timeout: 60000 }); await page.click('#rd'); await page.waitForFunction(() => /저장하고 있어요/.test(document.getElementById('msg').textContent));
+  const ready = v => page.waitForFunction(v => document.getElementById('rd').checked === v && !document.body.classList.contains('wait') && !document.getElementById('msg').textContent && /세기를 바꿀 수/.test(document.getElementById('aiInfo').textContent) && self.packs.length % 2 === 0, v, { timeout: 60000 });
+  await ready(true); await page.click('#rd'); await ready(false); assert.equal((await asked()).denoise - start.denoise, one.denoise * 2, '저장이 끝나기 전에 켜도 결과를 잃지 않는다');
+  // 저장을 기다리는 동안 다른 사진을 고르면 그 사진이 열린다
+  await page.click('#resetAll'); await page.waitForTimeout(500); await page.evaluate(async () => { self.packs = []; const q = indexedDB.open('photojam'), db = await new Promise(ok => { q.onsuccess = () => ok(q.result); }), t = db.transaction('s', 'readwrite'), s = t.objectStore('s'); for (const k of await new Promise(ok => { const r = s.getAllKeys(); r.onsuccess = () => ok(r.result); })) if (/^ai:/.test(k)) s.delete(k); await new Promise(ok => { t.oncomplete = ok; }); db.close(); });
+  await film0(page); await page.click('#aiGo'); await page.waitForFunction(() => self.packs.length === 1, null, { timeout: 60000 }); await page.click('#rd'); await page.click('#film button[title*="/하나.dng"]'); await shown(page, '하나.dng'); await page.waitForTimeout(2500); assert.equal(await page.textContent('#fileName'), '하나.dng');
+  await page.evaluate(() => { photoAI.run = self.realRun; self.unslow(); });
+}
+// 보정을 모두 지운 뒤 다른 사진에 갔다 와서, 계산하지 않은 상태로 만든다
+async function film0(page) { await page.click('#film button[title*="/하나.dng"]'); await shown(page, '하나.dng'); await page.click('#film button[title*="/둘.dng"]'); await shown(page, '둘.dng'); await fold.only(page, 'detail'); }
 // 파일로 연 RAW를 오간다. 현상하는 중에 다른 사진으로 갔다 와도 한 번만 현상한다
 async function phone(page) {
   await cache(page); const f = (n, w = 640) => ({ name: n + '.dng', mimeType: 'image/x-adobe-dng', buffer: dng(w, w * 2 / 3 & ~1, +n) }), n = counter(page), open = x => page.setInputFiles('#file', x);
