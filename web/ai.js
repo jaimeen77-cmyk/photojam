@@ -8,7 +8,7 @@ const aborted=()=>new DOMException('취소','AbortError');
 function send(name,inputs,signal){
   if(signal?.aborted) return Promise.reject(aborted());
   clearTimeout(idle);
-  if(!worker){ worker=new Worker('ai-worker.js',{type:'module'});
+  if(!worker){ worker=new Worker('ai-worker.js?power='+(self.PhotojamSettings?.power||'high-performance'),{type:'module'});
     worker.onmessage=({data:d})=>{ if(now?.id!==d.id) return; const n=now; now=null; if(d.error) n.no(new Error(d.error)); else{ photoAI.on=d.on; n.ok(d.out); } };
     worker.onerror=e=>stop(new Error(e.message||'ai-worker')); }
   let me; const cut=()=>{ if(now===me) stop(aborted()); }; signal?.addEventListener('abort',cut); // 취소하면 돌고 있는 조각이 끝나기를 기다리지 않는다

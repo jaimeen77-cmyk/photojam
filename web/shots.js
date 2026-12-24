@@ -1,8 +1,8 @@
 // 사진을 화면에 열지 않고, 보정한 모습을 원하는 크기의 캔버스로 꺼낸다. 만들기(make.js)의 GIF, 영상, 초점 합성, 파노라마가 함께 쓴다
 //   const shots=PhotojamShots({...}); const c=await shots.frame(사진, 긴 변 픽셀 또는 0=원본 크기, 글=>…); … c.width=c.height=0; shots.close()
 // 한 번에 한 장씩만 연다. 메모리를 아끼려고 다 쓴 캔버스는 부른 쪽이 비우고, 다 끝나면 close()로 그래픽 메모리를 돌려준다
-//   get: 기억해 둔 값, aiGet, aiKey: 기억해 둔 AI 결과와 그 이름, read(사진): 원본 파일, thumb(사진,크기): 목록의 그림, isRaw, bitmap, develop(파일,세밀하게): RAW 현상, profiles(E,파일이나 현상 결과): 카메라 프로필, zero, same, phone
-self.PhotojamShots=({get,aiGet,aiKey,read,thumb,isRaw,bitmap,develop,profiles,zero,same,phone})=>{
+//   get: 기억해 둔 값, aiGet, aiKey: 기억해 둔 AI 결과와 그 이름, read(사진): 원본 파일, thumb(사진,크기): 목록의 그림, isRaw, bitmap, develop(파일,세밀하게): RAW 현상, profiles(E,파일이나 현상 결과): 카메라 프로필, first(카메라): RAW를 처음 열 때 쓸 프로필, zero, same, phone
+self.PhotojamShots=({get,aiGet,aiKey,read,thumb,isRaw,bitmap,develop,profiles,first,zero,same,phone})=>{
 let E=null, last=Promise.resolve();
 const size=(w,h,n)=>{ const f=n?Math.min(1,n/Math.max(w,h)):1; return [Math.max(1,Math.round(w*f)),Math.max(1,Math.round(h*f))]; };
 // 크게 줄일 때도 자글거리지 않게 반씩 줄여 간다
@@ -22,8 +22,8 @@ async function draw(p,n,tell,like=n,exact=false){
   E??=new PhotoEngine(document.createElement('canvas')); const fine=+!!(P.rd&&!phone); let d=null;
   if(raw){ tell('RAW 파일을 현상하는 중이에요'); d=await develop(f,fine); E.setRaw16(d.px,d.w,d.h,d.lens,d.cam); } else { const b=await bitmap(f); E.setImage(b); b.close?.(); }
   const cut=!!(d?d.halved&&!phone:E.shrunk), finish=async()=>{ const r=await E.render(P,n); r.canvas.reduced=r.reduced||cut&&!n; return r.canvas; };
+  if(d?.cam&&(e?.size!==p.size||e.fresh)) P.cam=await first(d.camera); if(P.cam) await profiles(E,d||f);
   if(plain) return finish();
-  if(P.cam) await profiles(E,d||f);
   const sig=[f.name,f.size].join('|')+(fine?'|fine':'')+'|'+E.w+'x'+E.h, id=aiKey(p.key,fine), tile=phone?256:512, pct=t=>q=>tell(t+' '+Math.round(q*100)+'%');
   // 지우개, AI 노이즈 제거, AI 선명 효과: 보정할 때 기억해 둔 결과를 쓰고, 없으면 다시 계산한다
   const er=new PhotoErase(E,{small:phone,busy(){},done(){},fail(){}});
@@ -38,13 +38,13 @@ async function draw(p,n,tell,like=n,exact=false){
   if(P.person){ tell('얼굴을 찾는 중이에요'); const r=await PhotojamPerson.find(E,zero(),P.rot); E.skin.set(PhotojamPerson.plane(r,P.person.fix||{},true,P.person.v?.hl>0?P.person.hl||[]:null)); }
   return finish();
 }
-// 자동 보정: 원본을 열어 보정값을 정하고, 목록에 보일 작은 그림(긴 변 800px)과 함께 돌려준다. RAW는 카메라가 넣어 둔 그림과 밝기가 달라서 현상해서 잰다
-async function auto(p,P,tell){ tell('원본을 읽는 중이에요'); const f=await read(p), raw=await isRaw(f); let d=null; E??=new PhotoEngine(document.createElement('canvas'));
-  if(raw){ tell('RAW 파일을 현상하는 중이에요'); d=await develop(f,+!!(P.rd&&!phone)); E.setRaw16(d.px,d.w,d.h,d.lens,d.cam); } else { const b=await bitmap(f); E.setImage(b); b.close?.(); } if(P.cam) await profiles(E,d||f);
+// 자동 보정(fresh: 아직 보정하지 않은 사진): 원본을 열어 보정값을 정하고, 목록에 보일 작은 그림(긴 변 800px)과 함께 돌려준다. RAW는 카메라가 넣어 둔 그림과 밝기가 달라서 현상해서 잰다
+async function auto(p,P,tell,fresh){ tell('원본을 읽는 중이에요'); const f=await read(p), raw=await isRaw(f); let d=null; E??=new PhotoEngine(document.createElement('canvas'));
+  if(raw){ tell('RAW 파일을 현상하는 중이에요'); d=await develop(f,+!!(P.rd&&!phone)); E.setRaw16(d.px,d.w,d.h,d.lens,d.cam); } else { const b=await bitmap(f); E.setImage(b); b.close?.(); } if(fresh&&d?.cam) P.cam=await first(d.camera); if(P.cam) await profiles(E,d||f);
   const q={...P,...PhotoAuto(E,P),...(E.lens?.d&&{lens:1,ca:1})}, o=E.outSize(q), [w,h]=size(o.w,o.h,800), c=document.createElement('canvas'); c.width=w; c.height=h; c.getContext('2d').putImageData(new ImageData(E.read(q,w,h),w,h),0,0);
   return {p:q,img:await new Promise(ok=>c.toBlob(ok,'image/jpeg',.85))}; }
 return {
-  auto(p,P,tell=()=>{}){ const r=last.then(()=>auto(p,P,tell)); last=r.catch(()=>{}); return r; },
+  auto(p,P,tell=()=>{},fresh=false){ const r=last.then(()=>auto(p,P,tell,fresh)); last=r.catch(()=>{}); return r; },
   // 여러 번 불러도 차례대로 한 장씩 한다
   // like: 나중에 같은 사진을 이 크기로 또 꺼낼 때. RAW에 들어 있는 그림과 현상한 것은 자리가 조금 달라서, 두 번 모두 같은 쪽을 쓰게 한다
   // exact: 목록의 그림이나 기억해 둔 작은 그림을 쓰지 않고 원본에서 만든다(내보내기). 기기 한계로 줄였으면 캔버스의 reduced가 참이다

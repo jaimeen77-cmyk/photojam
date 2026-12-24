@@ -684,7 +684,7 @@ function unpack(d) { const s=atob(d.z), o=new Uint8Array(d.w*d.h); let j=0; for(
 self.PhotoEngine = class {
   constructor(canvas) {
     this.canvas=canvas;
-    const gl=this.gl=canvas.getContext('webgl2',{antialias:false,alpha:false,powerPreference:'high-performance'});
+    const gl=this.gl=canvas.getContext('webgl2',{antialias:false,alpha:false,powerPreference:self.PhotojamSettings?.power||'high-performance'});
     if(!gl) throw new Error('webgl2');
     this.max=gl.getParameter(gl.MAX_TEXTURE_SIZE);
     this.half=!!(gl.getExtension('EXT_color_buffer_float')||gl.getExtension('EXT_color_buffer_half_float'));

@@ -244,7 +244,7 @@ function select(p,keep){ sel=p.key; if(!keep){ picks.clear(); picks.add(sel); fr
 function unselect(){ body.classList.add('infoOff'); body.classList.remove('picked'); grid.draw(); }
 $('infoClose').onclick=unselect;
 // 화살표로 빨리 넘길 때는 멈춘 사진만 받는다. 미리 열어 둔 사진은 바로 연다
-function step(d){ const i=where(); let j=i+d; while(list[j]&&PhotojamSynology.plays(list[j].name)) j+=d; const p=list[j]; if(i<0||!p) return i>=0; opened(p.key); clearTimeout(openT); if(app.ready(p)) start(p); else openT=setTimeout(()=>start(p),250); return true; }
+function step(d){ const i=where(); let j=i+d; while(list[j]&&PhotojamSynology.plays(list[j].name)) j+=d; const p=list[j]; if(i<0||!p) return i>=0; opened(p.key); clearTimeout(openT); if(app.ready(p)) start(p); else { if(link(p.key)) app.peek(link(p.key)); openT=setTimeout(()=>start(p),250); } return true; }
 let way=1; // 바로 앞 사진으로 갔으면 -1. 미리 열 사진을 그쪽에서 고른다
 function opened(k){ if(cur===(k||null)) return; const was=where(); cur=k||null; way=was>0&&where()===was-1?-1:1; if(cur){ sel=cur; many=false; picks.clear(); picks.add(sel); from=sel; count(); } body.classList.toggle('filmOn',where()>=0); film.reveal(where()); grid.draw(); panel.show(chosen()); }
 // 목록에서 화살표로 옮기고(Shift와 함께면 범위를 넓히고), Ctrl+A로 모두 고르고, Esc로 하나만 남기고, Enter로 보정하고, Delete로 휴지통에 보내고, 0~5로 별을 매긴다
@@ -255,7 +255,7 @@ addEventListener('keydown',e=>{ if(!body.classList.contains('gridOn')||document.
   if(e.ctrlKey||e.metaKey){ if(e.key.toLowerCase()==='a'&&!e.shiftKey){ e.preventDefault(); everything(); } return; }
   if(e.key==='Escape'){ onlyOne(); return; }
   const i=where(sel), p=list[i], go={ArrowLeft:-1,ArrowRight:1,ArrowUp:-grid.cols(),ArrowDown:grid.cols()}[e.key], own=e.target===body||['grid','info','gridSize'].some(id=>$(id).contains(e.target)), see=view==='fit'&&!e.shiftKey?grid.top():i;
-  if(go&&own){ e.preventDefault(); const q=i<0&&see<0?list[0]:list[see+go]; // 화면 맞춤에서는 보이는 사진에서 앞뒤로 간다
+  if(go&&own){ e.preventDefault(); if(view==='fit'&&!PhotojamSettings.pass(e)) return; const q=i<0&&see<0?list[0]:list[see+go]; // 화면 맞춤에서는 보이는 사진에서 앞뒤로 간다
     if(q){ e.shiftKey&&i>=0?range(q):select(q); grid.reveal(where(sel)); } }
   else if(e.key==='Enter'&&p&&(e.target===body||$('grid').contains(e.target))){ e.preventDefault(); start(p); } else if(/^[0-5]$/.test(e.key)&&p&&own) rate(p,+e.key); });
 
@@ -301,6 +301,8 @@ return { info:linked, facts:async p=>{ const m=await info.load(p); return {m,day
   targets,
   // 다른 파일이 검색 조건을 더하는 곳 (photo-search.js의 FACETS 참고). f: {id,name,el,on(),test(사진),text(),clear()}
   addFilter:f=>search.add(f), filterChanged:()=>refresh(), photos:()=>stills(all), thumb:thumbOf,
+  // 목록에 있는 RAW를 찍은 카메라들. RAW를 열 때 나오는 이름처럼 회사 이름을 앞에 붙이고, 회사를 모르는 것은 열어 본 뒤에 나온다
+  cameras:()=>[...new Set(all.filter(p=>PhotojamInfo.raw(p.name)).map(p=>info.get(p)?.cam).filter(Boolean).map(c=>/^(ILCE|ILME|ILCA|SLT|NEX|DSC|ZV)-/.test(c)?'Sony '+c:/^(DMC|DC)-/.test(c)?'Panasonic '+c:/^(X-|GFX)/.test(c)?'Fujifilm '+c:c).filter(c=>c.includes(' ')))],
   onBook(f){ onBook.push(f); for(const b of books.values()) if(b.x?.done) f(b.key+'/',stills(b.x.photos),b.x.bad>0); }, onDrop:f=>{ onDrop.push(f); },
   async start(){ try{ const l=await pc?.info(), i=await ns.info(); roots.pc=l?.dirs||[]; roots.nas=i.ready?i.works:[]; wake(l?.on&&l.dir?{onPc:true,dir:l.dir,at:l.at}:i.ready&&i.work?{onPc:false,...i.work}:works()[0]); }catch(e){ console.error(e); }
     if(!works().length&&narrow.matches) try{ if(!localStorage.getItem('photojam-tree')){ localStorage.setItem('photojam-tree','1'); setSide('folder'); drawTree(true); } }catch{} // 휴대폰에서 처음 켜면 폴더창을 한 번 열어 보여 준다

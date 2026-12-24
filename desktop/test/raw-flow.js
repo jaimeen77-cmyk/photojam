@@ -63,11 +63,11 @@ async function pc(page, app, tmp) {
   await app.evaluate(({ dialog }, d) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [d] }); }, dir);
   await page.setViewportSize({ width: 1400, height: 900 }); if (!await page.isVisible('#addPc')) await page.click('#libBtn'); await page.click('#addPc'); await page.waitForFunction(() => document.getElementById('gridInfo').textContent.includes('2장'));
   const n = counter(page), film = f => page.click(`#film button[title^="${u(dir)}/${f}"]`);
-  await page.dblclick(`#grid button[title^="${u(dir)}/하나.dng"]`); await shown(page, '하나.dng'); await page.waitForTimeout(300); await profile(page, ['Camera BW', 'Camera SH v2']); await exp(page, '1'); await page.waitForTimeout(400); const first = await colors(page);
+  await page.dblclick(`#grid button[title^="${u(dir)}/하나.dng"]`); await shown(page, '하나.dng'); await page.waitForTimeout(300); await profile(page, ['Camera BW', 'Camera SH v2']); await exp(page, '1'); await page.waitForTimeout(1000); const first = await still(page);
   await film('둘.dng'); await shown(page, '둘.dng'); assert.equal(await page.inputValue('#expN'), '0'); assert.equal(n.n, 2, '처음 열 때는 한 번씩 현상한다');
   for (const f of ['하나.dng', '둘.dng']) fs.renameSync(path.join(dir, f), path.join(dir, f + '.bak')); // 파일도 다시 읽지 않는다
   for (const f of ['하나.dng', '둘.dng', '하나.dng']) { await film(f); await shown(page, f); }
-  await page.waitForTimeout(400); assert.equal(n.n, 2, '오갈 때는 다시 현상하지 않는다'); assert.equal(await page.inputValue('#expN'), '1', '보정값은 사진마다 남는다'); assert.equal(await colors(page), first, '같은 모습으로 돌아온다');
+  await page.waitForTimeout(400); assert.equal(n.n, 2, '오갈 때는 다시 현상하지 않는다'); assert.equal(await page.inputValue('#expN'), '1', '보정값은 사진마다 남는다'); await page.waitForTimeout(600); assert.equal(await still(page), first, '같은 모습으로 돌아온다');
   // RAW 세부 정보: 다시 현상해도 보정과 실행 취소 기록이 남는다. 슈퍼 해상도: 두 배 크기로 저장한다
   await page.evaluate(() => document.querySelector('[data-s=detail] .fold').click()); await page.click('#rd'); await page.waitForFunction(() => document.getElementById('rd').checked && !document.body.classList.contains('wait') && !document.getElementById('msg').textContent, null, { timeout: 60000 }); await page.waitForTimeout(500);
   assert.equal(n.n, 3, '한 번 다시 현상한다'); assert.equal(await page.inputValue('#expN'), '1'); await page.click('#undo'); await page.waitForTimeout(1000); assert.equal(await page.isChecked('#rd'), false); assert.equal(await page.inputValue('#expN'), '1', '기록이 남는다'); assert.equal(await colors(page), first, '되돌리면 처음과 같다');
