@@ -21,6 +21,9 @@ contextBridge.exposeInMainWorld('photojamPC', {
     // 탐색기에서 끌어다 놓은 파일(File)을 작업 폴더에 복사한다. 화면은 경로를 정할 수 없다
     take: (file, dir) => fromFile('local-take', file, dir),
   },
+  // 그래픽 프로세서 고르기: 'high', 'low', 'auto'. 다시 시작하면 적용된다
+  gpu: v => ipcRenderer.invoke('gpu', v),
+  restart: () => ipcRenderer.invoke('restart'),
   // 받아 둔 새 버전. 없으면 ready()가 빈 문자열을 돌려준다
   update: {
     ready: () => ipcRenderer.invoke('update-ready'),

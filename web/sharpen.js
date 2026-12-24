@@ -39,13 +39,12 @@ self.PhotoSharpen={
 
 // 화면: 단추, 진행 막대, 계산 결과 기억하기. 세기 막대(ais)는 다른 막대와 같다
 self.PhotoSharpenPanel=({E,get,edit,store,say,changed,phone,active})=>{
-  const $=id=>document.getElementById(id), LIMIT=(phone?80:400)*1048576; let key='', sig='', job=null, saving=null, ready=false, on=false;
+  const $=id=>document.getElementById(id); let key='', sig='', job=null, saving=null, ready=false, on=false;
   const show=(t,p)=>{ $('sharpInfo').textContent=t; $('sharpBar').hidden=p==null; if(p!=null) $('sharpBar').value=p; };
   const note=()=>{ $('sharpGo').hidden=!!job||get().ais>0&&ready; $('sharpStop').hidden=!job; if(!job) show(ready&&get().ais>0?'막대로 세기를 바꿀 수 있어요.':'AI로 사진을 선명하게 하세요. 사진은 이 기기 안에서만 계산해요.'); };
   const zip=(b,S)=>new Response(b.stream().pipeThrough(new S('gzip')));
   async function save(){ const k=key, s=sig, tex=E.sharp, w=E.w, h=E.h, R=256, rows=[]; for(let y=0;y<h;y+=R){ if(E.sharp!==tex) return; const n=Math.min(R,h-y), d=E.peek(tex,0,y,w,n,0,new Uint8Array(w*n*4)), o=new Uint8Array(w*n); for(let i=0;i<o.length;i++) o[i]=d[i*4]; rows.push(o); await new Promise(r=>setTimeout(r)); }
-    const blob=await zip(new Blob(rows),CompressionStream).blob(), all=[{k,n:blob.size},...((await store.get('aisList'))||[]).filter(i=>i.k!==k)]; let sum=0; const live=all.filter((i,j)=>(sum+=i.n)<=LIMIT||!j);
-    for(const i of all) if(!live.includes(i)) store.del('ais:'+i.k); await store.put('ais:'+k,{sig:s,blob}); store.put('aisList',live); }
+    const blob=await zip(new Blob(rows),CompressionStream).blob(); await store.put('ais:'+k,{sig:s,blob}); await store.kept('ais:'+k,blob.size); }
   function run(){ const c=new AbortController(), me=job={c}; note();
     me.done=(async()=>{ show('준비하고 있어요',0); const old=await store.get('ais:'+key); c.signal.throwIfAborted(); let hit=false, was=JSON.stringify(get().erase);
       if(old?.sig===sig+was){ const d=new Uint8Array(await zip(old.blob,DecompressionStream).arrayBuffer()); c.signal.throwIfAborted(); if(d.length===E.w*E.h){ E.startSharp(); E.pokeSharp(0,0,E.w,E.h,d); hit=true; } }

@@ -89,6 +89,7 @@ h3{margin:10px 0 6px;font-size:14px;font-weight:500;color:var(--dim)}h2 .auto{ma
 #eraseBtn,#eraseGo{width:100%;margin-top:6px}#eraseBtn.on{background:#f0f0f0;color:#111}#eraseKindInfo{margin:6px 0 8px}#eraseSizeN{text-align:right;padding-right:4px;font-variant-numeric:tabular-nums}
 #sharpStop,#aiStop{width:100%;margin-top:8px}#aiBar,#sharpBar{width:100%;height:6px;margin-top:12px;accent-color:var(--jam)}
 body:not([data-tab=edit],[data-tab=preset]) #licBtn{display:none}
+#setBtn2{display:none}
 /* 보정 탭: 접었다 펴는 항목 */
 #panel .acc{padding:0;margin:0 -16px;border-bottom:1px solid #4a4a4d;scroll-margin-top:-1px}.acc h2{min-height:54px;margin:0;padding-right:16px}
 .acc .fold{flex:1;display:flex;align-items:center;gap:10px;min-height:54px;margin:0;padding:0 16px;border-radius:0;color:var(--ink);font-size:16px;font-weight:600;text-align:left;background:none}@media(hover:hover){.acc .fold:hover{background:#242426}}.acc .fold:focus-visible{outline-offset:-2px}
@@ -285,6 +286,8 @@ option{background:#1f1f20;color:var(--ink)} /* 윈도우는 배경이 투명한 
   #tabs{overflow-x:auto;scrollbar-width:none;order:2;padding:0 2px var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px));border:0;border-top:1px solid var(--line)}
   #tabs button{min-height:50px;padding:7px 2px 5px}#tabs .on{box-shadow:inset 0 3px var(--jam)}
   #hist,#cropDone.wide,#eraseBtn.wide,#maskDone.wide,#resetAll,body:not([data-tab=preset]) #licBtn{display:none}
+  /* 보정 화면의 위쪽에는 자리가 없어서, 사진 목록에서는 위쪽에, 보정 화면에서는 보정 칸의 맨 아래에 설정 단추를 둔다 */
+  body:not(.gridOn) #setBtn{display:none}body:is([data-tab=edit],[data-tab=preset]) #setBtn2{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:16px}#setBtn2 svg{width:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round}
   #panel{padding:4px 16px 10px}[data-s=erase]>h2{display:none}
   #panel section:not(.acc){border:0;padding:4px 0}.acc h2,.acc .fold{min-height:48px}
   #presets,#mine .presets{display:flex;overflow-x:auto;padding-bottom:6px}.presets button{flex:0 0 84px}#curve{aspect-ratio:auto;height:200px}
@@ -357,3 +360,6 @@ option{background:#1f1f20;color:var(--ink)} /* 윈도우는 배경이 투명한 
 #saveBox.decor{width:min(1400px,calc(100vw - 32px));height:min(900px,calc(100dvh - 32px));max-width:none;max-height:none;overflow:hidden}#saveBox.decor form{display:grid;grid-template:"view set head" auto "view set file" 1fr "view set do" auto/minmax(0,1fr) 340px 300px;gap:0 20px;height:100%}.decor #saveSide{display:contents}.decor #decorView{grid-area:view;display:flex;flex-direction:column;gap:6px;min-height:0}.decor #saveHead{grid-area:head}.decor #decorSet{grid-area:set;overflow-y:auto;padding:0 10px 10px 2px;min-height:0}.decor #decorSet>.dRow:first-child{margin-top:0}.decor #saveFile{grid-area:file;overflow-y:auto;min-height:0;padding:0 2px}.decor #saveDo{grid-area:do}
 @media(max-width:1099px){#saveBox.decor form{grid-template:"view side" 1fr/minmax(0,1fr) 330px}.decor #saveSide{grid-area:side;display:block;overflow-y:auto;min-height:0;padding-right:6px}.decor #decorSet,.decor #saveFile{overflow:visible;padding:0}.decor #decorSet>.dRow:first-child{margin-top:16px}.decor #saveFile{margin-top:20px;padding-top:6px;border-top:1px solid var(--line)}.decor #saveDo{position:sticky;bottom:0;padding:1px 0 4px;background:#2c2c2e;border-top:1px solid var(--line)}.decor #saveDo #saveInfo{margin:8px 0 0;min-height:0}.decor #saveDo .row{margin-top:8px}}
 @media(max-width:699px){#saveBox.decor{width:100vw;height:100dvh;margin:0;border-radius:0;padding:12px}#saveBox.decor form{grid-template:"view" 42dvh "side" minmax(0,1fr)/minmax(0,1fr);gap:8px}.decor #decorPic{inset:6px;max-width:calc(100% - 12px);max-height:calc(100% - 12px)}}
+/* 설정 창 (settings.js) */
+#setBox{width:min(520px,calc(100vw - 24px));scrollbar-width:thin}#setBox section{padding:12px 0 14px;border-top:1px solid var(--line)}#setTitle{outline:none}#setBox h3{margin:0 0 6px;color:var(--ink);font-size:15px;font-weight:600}#setBox label{margin:0}
+#setBox .line{flex-wrap:wrap}#setBox .line label{flex:0 1 44%;overflow-wrap:anywhere}#setBox .line .hint{flex:1 0 100%;margin:-4px 0 4px}#setBox .line p:not(.hint){flex:1;margin:0;font-size:14px;color:var(--dim)}#setBox select{border-color:#555;background:#1f1f20}#gpuNow:empty{display:none}#gpuAgain{width:100%;margin-top:10px}

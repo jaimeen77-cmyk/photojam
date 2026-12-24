@@ -18,6 +18,9 @@ const cfgFile = () => path.join(app.getPath('userData'), 'settings.json');
 let cfg = {};
 const loadCfg = () => { try { cfg = JSON.parse(fs.readFileSync(cfgFile(), 'utf8')) || {}; } catch { cfg = {}; } };
 const setCfg = o => { Object.assign(cfg, o); try { fs.writeFileSync(cfgFile(), JSON.stringify(cfg)); } catch (e) { console.error(e); } };
+// 그래픽 프로세서가 둘인 PC에서 어느 쪽을 쓸지. 앱이 켜지기 전에만 정할 수 있어서, 바꾸면 다시 시작해야 한다. 자동은 윈도우가 고른다
+loadCfg();
+if (cfg.gpu === 'high') app.commandLine.appendSwitch('force_high_performance_gpu'); else if (cfg.gpu === 'low') app.commandLine.appendSwitch('force_low_power_gpu');
 const folder = () => cfg.saveDir || path.join(app.getPath('pictures'), '포토잼');
 
 const readPhoto = async p => ({ name: path.basename(p), data: await fs.promises.readFile(p) });
@@ -102,6 +105,9 @@ function watchUpdates() {
 handle('update-ready', () => updated);
 handle('update-install', () => { if (updated) require('electron-updater').autoUpdater.quitAndInstall(true, true); });
 
+handle('gpu', v => { if (['high', 'low', 'auto'].includes(v) && v !== (cfg.gpu || 'auto')) setCfg({ gpu: v }); });
+handle('restart', () => { if (updated) return require('electron-updater').autoUpdater.quitAndInstall(true, true); app.relaunch(); app.quit(); }); // 받아 둔 새 버전이 있으면 설치하고 다시 켠다
+
 handle('start-file', () => { const p = photoArg(process.argv); return p ? readPhoto(p) : null; });
 
 function createWindow() {
@@ -125,7 +131,7 @@ else {
   });
   app.on('window-all-closed', () => app.quit());
   app.whenReady().then(() => {
-    loadCfg(); nativeTheme.themeSource = 'dark'; Menu.setApplicationMenu(null);
+    nativeTheme.themeSource = 'dark'; Menu.setApplicationMenu(null);
     session.defaultSession.setPermissionRequestHandler((_, __, cb) => cb(false));
     protocol.handle('app', async req => {
       const p = path.normalize(path.join(WWW, decodeURIComponent(new URL(req.url).pathname)));

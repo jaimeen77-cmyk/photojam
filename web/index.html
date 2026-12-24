@@ -19,6 +19,7 @@
   <button id="nasBtn" hidden aria-label="시놀로지"><span class="long">시놀로지</span><span class="short">NAS</span></button>
   <button id="open">열기</button>
   <button id="save" class="main" title="내보내기 (Ctrl+S)">내보내기</button>
+  <button id="setBtn" type="button" class="icon setOpen" aria-label="설정" title="설정 (Ctrl+,)"><svg viewBox="0 0 24 24"><path d="M10.4 5.6L10.5 2.8L13.5 2.8L13.6 5.6L15.4 6.3L17.5 4.5L19.5 6.5L17.7 8.6L18.4 10.4L21.2 10.5L21.2 13.5L18.4 13.6L17.7 15.4L19.5 17.5L17.5 19.5L15.4 17.7L13.6 18.4L13.5 21.2L10.5 21.2L10.4 18.4L8.6 17.7L6.5 19.5L4.5 17.5L6.3 15.4L5.6 13.6L2.8 13.5L2.8 10.5L5.6 10.4L6.3 8.6L4.5 6.5L6.5 4.5L8.6 6.3z"/><circle cx="12" cy="12" r="2.900"/></svg></button>
   <input id="file" type="file" hidden accept="image/*,.dng,.cr2,.cr3,.crw,.nef,.nrw,.arw,.sr2,.srf,.raf,.orf,.rw2,.pef,.srw,.x3f,.3fr,.iiq,.rwl,.erf,.mrw,.heic,.heif">
 </header>
 <main>
@@ -239,6 +240,7 @@
         <label class="check"><input id="personBody" type="checkbox" checked>얼굴의 피부 보정을 몸 피부에도 적용</label>
         <div id="personSliders"></div>
       </section></div>
+      <button id="setBtn2" type="button" class="setOpen"><svg viewBox="0 0 24 24"><path d="M10.4 5.6L10.5 2.8L13.5 2.8L13.6 5.6L15.4 6.3L17.5 4.5L19.5 6.5L17.7 8.6L18.4 10.4L21.2 10.5L21.2 13.5L18.4 13.6L17.7 15.4L19.5 17.5L17.5 19.5L15.4 17.7L13.6 18.4L13.5 21.2L10.5 21.2L10.4 18.4L8.6 17.7L6.5 19.5L4.5 17.5L6.3 15.4L5.6 13.6L2.8 13.5L2.8 10.5L5.6 10.4L6.3 8.6L4.5 6.5L6.5 4.5L8.6 6.3z"/><circle cx="12" cy="12" r="2.900"/></svg>설정</button>
       <button id="licBtn" type="button">오픈소스 라이선스</button>
     </div>
     <div id="pager" role="scrollbar" aria-label="기능 넘기기" aria-controls="panel" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden><div></div></div>
@@ -305,6 +307,25 @@
 </dialog>
 <div id="makeDone" role="status" hidden><span id="makeDoneText"></span><button id="makeSee" type="button">보기</button><button id="makeHide" type="button" aria-label="알림 닫기">×</button></div>
 <dialog id="playBox" aria-labelledby="playName"><h2><span id="playName"></span><button id="playNo" type="button">닫기</button></h2><p id="playMsg" role="status"></p><video id="playVideo" controls loop playsinline hidden></video><img id="playImg" alt="" hidden></dialog>
+<dialog id="setBox" aria-labelledby="setTitle">
+  <h2 id="setTitle" tabindex="-1" autofocus>설정</h2>
+  <section><h3>캐시</h3>
+    <div class="s"><label for="setDisk">최대 크기 (GB)</label><input id="setDiskN" type="number" aria-label="캐시 최대 크기 값 (GB)" min="1" max="50" step="1" inputmode="numeric"><input id="setDisk" type="range" min="1" max="50" step="1"></div>
+    <p class="hint">현상한 RAW와 AI 결과를 이 기기에 두어 다시 열 때 빨라져요. 비워도 사진과 보정은 그대로예요.</p>
+    <div class="line"><p id="diskUsed" role="status"></p><button id="diskClear" type="button">비우기</button></div></section>
+  <section><h3>RAW 기본 프로필</h3>
+    <div class="line"><label for="setAll">모든 카메라</label><select id="setAll"></select></div>
+    <div id="setCams"></div><p id="setCamsNone" class="hint" hidden>RAW를 한 번 열면 그 카메라가 여기에 나와서 따로 정할 수 있어요.</p>
+    <p class="hint">아직 보정하지 않은 RAW를 열 때 바로 적용돼요. 이미 보정한 사진은 바뀌지 않아요. 카메라에 없는 프로필이면 포토잼 기본으로 열어요.</p></section>
+  <section><h3>사진 넘기는 속도</h3>
+    <div id="setPace" class="seg" role="group" aria-label="사진 넘기는 속도"><button type="button" data-v="fast">빠름</button><button type="button" data-v="mid">중간</button><button type="button" data-v="slow">느림</button></div>
+    <p class="hint">화살표 글쇠를 누르고 있을 때 다음 사진으로 넘어가는 빠르기예요.</p></section>
+  <section><h3>그래픽 프로세서</h3>
+    <div id="setGpu" class="seg" role="group" aria-label="그래픽 프로세서"><button type="button" data-v="high">고성능</button><button type="button" data-v="low">절전</button><button type="button" data-v="auto">자동</button></div>
+    <p class="hint">그래픽 프로세서가 둘인 노트북에서 어느 쪽을 쓸지 정해요. 하나뿐인 기기에서는 달라지지 않아요.</p>
+    <p id="gpuNow" class="hint"></p><button id="gpuAgain" type="button" class="main" hidden>다시 시작해서 적용하기</button></section>
+  <div class="row"><button id="setClose" type="button">닫기</button></div>
+</dialog>
 <dialog id="licBox" aria-labelledby="licTitle">
   <form method="dialog"><h2 id="licTitle">오픈소스 라이선스</h2><pre id="licText" tabindex="0"></pre><div class="row"><button class="main">닫기</button></div></form>
 </dialog>
@@ -364,6 +385,7 @@
   </form>
 </dialog>
 <script src="nas-web.js"></script>
+<script src="settings.js"></script>
 <script src="engine.js"></script>
 <script src="auto.js"></script>
 <script src="upright.js"></script>
@@ -390,6 +412,7 @@
 <script src="arrange.js"></script>
 <script src="library.js"></script>
 <script src="raw-cache.js"></script>
+<script src="disk-cache.js"></script>
 <script src="ahead.js"></script>
 <script src="profile.js"></script>
 <script src="look.js"></script>

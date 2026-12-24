@@ -1,6 +1,6 @@
 // 지우개와 AI 노이즈 제거의 화면. 계산은 erase.js와 denoise.js, 사진과 보정값은 app.js가 준 함수로 다룬다
 self.PhotoRetouch = ({E,get,edit,place,changed,say,store,phone,active,marked}) => {
-  const $=id=>document.getElementById(id), body=document.body, stage=$('stage'), top=$('paint'), LIMIT=(phone?250:900)*1048576;
+  const $=id=>document.getElementById(id), body=document.body, stage=$('stage'), top=$('paint');
   let key='', sig='', opened=Promise.resolve(), ai='none', job=null, saving=null, auto=false, busy=null, stroke=null, hover=null, erasing=false, painted=[], here=false;
   // painted: 칠해 두고 아직 지우기를 누르지 않은 획, here: 지우기 탭을 보고 있는지
   // ai: none(계산 안 함), run(계산 중), ready(막대가 바로 들음)
@@ -73,10 +73,9 @@ self.PhotoRetouch = ({E,get,edit,place,changed,say,store,phone,active,marked}) =
     .finally(()=>{ if(job===me){ job=null; note(); } });
     return me.done;
   }
-  async function saveAi(){ // 최근 것부터 정해 둔 용량까지만 남긴다
+  async function saveAi(){ // 오래된 것은 디스크 캐시가 정리한다
     const k=key, s=sig, tex=E.res, blob=await PhotoDenoise.pack(E,(x,y,w,h)=>{ if(E.res!==tex) throw new Error('사진이 바뀌었어요'); return eraser.before('res',x,y,w,h); });
-    const all=((await store.get('aiList'))||[]).filter(i=>i.k!==k); all.unshift({k,n:blob.size}); let sum=0; const live=all.filter((i,j)=>(sum+=i.n)<=LIMIT||!j);
-    for(const i of all) if(!live.includes(i)) store.del('ai:'+i.k); await store.put('ai:'+k,{sig:s,blob}); store.put('aiList',live);
+    await store.put('ai:'+k,{sig:s,blob}); await store.kept('ai:'+k,blob.size);
   }
   function stopAi(user){ if(!job) return; job.user=user; const j=job; j.c.abort(); photoAI.stop(); if(!user){ job=null; ai='none'; } }
   function note(){ const on=ai==='run'; $('aiGo').checked=on||get().ai>0; $('aiStop').hidden=!on; if(!on) show(ai==='ready'&&get().ai>0?'막대로 세기를 바꿀 수 있어요.':NOTE); }
