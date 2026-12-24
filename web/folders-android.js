@@ -15,7 +15,7 @@ return { info, name:'휴대폰', show:null,
   // 목록에서 빼고, 안드로이드가 허락한 권한도 돌려준다. 폴더와 사진은 건드리지 않는다
   async drop(dir){ const now=load().dir===dir, l=dirs(), old=l.find(d=>d.dir===dir)?.tree; set({dirs:l.filter(d=>d.dir!==dir),...(now&&{dir:'',on:false})}); await call('drop',{tree:old}).catch(console.error); },
   async scan(path){ const {list}=await call('scan',{path}), l=list.filter(f=>!/^\./.test(f.name));
-    return { folders:l.filter(f=>f.dir).map(f=>({id:f.path,name:f.name})), items:l.filter(f=>!f.dir&&PHOTO.test(f.name)).map(f=>({name:f.name,size:f.size,time:f.time,ref:{path:f.path,pc:true}})) }; },
+    return { folders:l.filter(f=>f.dir).map(f=>({id:f.path,name:f.name})), items:l.filter(f=>!f.dir&&(PHOTO.test(f.name)||PhotojamSynology.movie(f.name))).map(f=>({name:f.name,size:f.size,time:f.time,ref:{path:f.path,pc:true}})) }; },
   async thumb(path,big){ const {data}=await call('thumb',big?{path,size:big===true?1280:big}:{path}); // big: true나 긴 변의 픽셀
     return new Blob([Uint8Array.from(atob(data),c=>c.charCodeAt(0))],{type:'image/jpeg'}); },
   async part(path,at,n){ const {data}=await call('part',{path,at,n}); return Uint8Array.from(atob(data),c=>c.charCodeAt(0)); },

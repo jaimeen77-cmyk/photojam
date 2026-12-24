@@ -6,7 +6,7 @@ const { saveNew } = require('./files.js'), local = require('./local.js'), profil
 const WWW = path.join(__dirname, 'www'), ORIGIN = 'app://photojam';
 const RAW = ['arw', 'rw2', 'dng', 'cr2', 'cr3', 'crw', 'nef', 'nrw', 'sr2', 'srf', 'raf', 'orf', 'pef', 'srw', 'x3f', '3fr', 'iiq', 'rwl', 'erf', 'mrw'];
 const PHOTO = ['jpg', 'jpeg', 'png', 'webp', 'avif', 'bmp', 'gif'];
-const CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'";
+const CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; object-src 'none'; base-uri 'none'";
 let win, saved;
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);

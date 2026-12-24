@@ -33,14 +33,18 @@ async function engine(page) {
     // 피부를 고르는 모델은 그림의 얼굴 피부를 다 찾지 못하므로, 여기서부터는 그림에서 아는 피부 자리를 쓴다
     const s = { x: W / 2, y: H / 2, s: W, a: 0, n: 256, face: new Uint8Array(65536), body: new Uint8Array(65536) }; for (let j = 0, i = 0; j < 256; j++) for (let k = 0; k < 256; k++, i++) { const x = (k + .5) / 256 * W, y = (j + .5) / 256 * W + (H - W) / 2; if (((x - 450) / 140) ** 2 + ((y - 320) / 185) ** 2 < 1) s.face[i] = 255; else if (Math.abs(x - 450) < 55 && y > 480 && y < 548) s.body[i] = 255; } f.segs = [s];
     out.early = see({ br: 100 }); lay(f); out.none = see(null); out.zero = see({ sm: 0 });
-    for (const [k, v] of Object.entries({ bl: 100, dk: 100, br: 60, dim: -60, sm: 100, tx: 100, po: 100, fr: 100, ev: 100, sh: 100, gl: 100 })) out.px[k] = see(k === 'dim' ? { br: v } : { [k]: v });
+    for (const [k, v] of Object.entries({ bl: 100, dk: 100, br: 100, dim: -100, sm: 100, tx: 100, po: 100, fr: 100, ev: 100, sh: 100, gl: 100 })) out.px[k] = see(k === 'dim' ? { br: v } : { [k]: v });
+    // 세기를 낮추기 전의 모습. 낮춘 정도를 이것과 견주어 잰다
+    { const max = E.skin.max; E.skin.max = {}; out.full = { bl: see({ bl: 100 }), dk: see({ dk: 100 }), br: see({ br: 100 }), dim: see({ br: -100 }) }; E.skin.max = max;
+      const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); x.drawImage(face, 0, 0); x.fillStyle = '#b07a5c'; x.beginPath(); x.arc(535, 350, 3, 0, 7); x.fill(); SPOT.주근깨 = [535, 350]; E.setImage(c); lay(f);
+      out.dot = [see(null), see({ fr: 100 })]; E.skin.max = {}; out.dot.push(see({ fr: 100 })); E.skin.max = max; delete SPOT.주근깨; E.setImage(face); lay(f); }
     // 자리 그림이 더 필요한 항목들. 흰머리와 이는 그림에 없으므로 그려 넣는다
     { const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); x.drawImage(face, 0, 0); x.fillStyle = '#c9c5c0'; x.fillRect(446, 95, 8, 30); s.hair = new Uint8Array(65536); for (let j = 0, i = 0; j < 256; j++) for (let k = 0; k < 256; k++, i++) { const X = (k + .5) / 256 * W, Y = (j + .5) / 256 * W + (H - W) / 2; if (!s.face[i] && ((X - 450) / 175) ** 2 + ((Y - 290) / 215) ** 2 < 1 && Y < 400) s.hair[i] = 255; }
       SPOT.흰머리 = [450, 110]; SPOT.흰자 = [374, 302]; SPOT.눈두덩 = [392, 280]; SPOT.광대 = [345, 372]; E.setImage(c); lay(f); out.off = see({ wh: 100 }); E.skin.set(PhotojamPerson.plane(f, {}, true)); out.plain = see(null); out.more = {};
       const col = { c: { l: '#c0142c', c: '#f58ab0', s: '#4a4248' } }; for (const k of ['wh', 'ir', 'bw', 'te', 'bg', 'fo', 'bd', 'mo', 'sl', 'go', 'mt', 'bb', 'bs', 'bm', 'gr', 'gc', 'ml', 'mg', 'mc', 'ms', 'mi', 'mb', 'mk', 'mh']) out.more[k] = see({ [k]: 100 }, col);
       E.skin.bare = true; out.bare = see({ ml: 100, mc: 100 }, col); E.skin.bare = false;
       const P = { ...Z, person: { v: { ezR: 100 } } }; out.big = see(P.person.v); out.there = E.toSrc(P, 376 / W, 302 / H); out.back = E.fromSrc(P, ...out.there); out.other = E.toSrc(P, 520 / W, 302 / H); E.setImage(face); lay(f); }
-    out.noBody = see({ br: 60 }, { body: 0 }); lay(f, { 0: [.3, 0, 1, 0] }); out.moved = see({ dk: 100 }); lay(f);
+    out.noBody = see({ br: 100 }, { body: 0 }); lay(f, { 0: [.3, 0, 1, 0] }); out.moved = see({ dk: 100 }); lay(f);
     // 원본 픽셀을 바꾼 뒤에도 피부를 다시 읽는다
     E.touchSrc(); out.again = see({ bl: 100 }); out.gl = E.gl.getError();
     // 눕힌 사진은 돌린 뒤에 찾고, 자리는 원본에 맞는다
@@ -52,16 +56,19 @@ async function engine(page) {
   assert.equal(r.faces, 1); assert.equal(r.body, true); assert.ok(Math.hypot(r.eye[0] - 392, r.eye[1] - 292) < 16, '눈 ' + r.eye); assert.ok(Math.hypot(r.lip[0] - 450, r.lip[1] - 434) < 16, '입 ' + r.lip);
   assert.deepEqual(r.early, n, '찾기 전에는 바뀌지 않는다'); assert.deepEqual(r.zero, n, '값이 0이면 그대로다');
   for (const [k, p] of Object.entries(r.px)) for (const s of ['배경', '옷', '눈', '입술']) assert.ok(diff(p[s], n[s]) <= 2, `${k}: ${s}은 그대로다 ${p[s]} ${n[s]}`);
-  const gap = p => diff(p['잡티'], n['볼']); assert.ok(gap(n) > 50 && gap(r.px.bl) < gap(n) * .4, `잡티 제거 ${n['잡티']} ${r.px.bl['잡티']}`); assert.ok(diff(r.px.bl['볼'], n['볼']) < 8, '볼은 그대로다');
-  assert.ok(lum(r.px.dk['눈밑']) > lum(n['눈밑']) + 6, `다크서클 ${n['눈밑']} ${r.px.dk['눈밑']}`); assert.ok(diff(r.px.dk['볼'], n['볼']) <= 2);
-  for (const s of ['이마', '볼', '목']) { assert.ok(lum(r.px.br[s]) > lum(n[s]) + 5, '밝게 ' + s); assert.ok(lum(r.px.dim[s]) < lum(n[s]) - 5, '어둡게 ' + s); }
+  const gap = p => diff(p['잡티'], n['볼']); assert.ok(gap(n) > 50 && gap(r.full.bl) < gap(n) * .4, `잡티 제거 ${n['잡티']} ${r.full.bl['잡티']}`); assert.ok(diff(r.full.bl['볼'], n['볼']) < 8, '볼은 그대로다');
+  assert.ok(lum(r.full.dk['눈밑']) > lum(n['눈밑']) + 6, `다크서클 ${n['눈밑']} ${r.full.dk['눈밑']}`); assert.ok(diff(r.full.dk['볼'], n['볼']) <= 2);
+  for (const s of ['이마', '볼', '목']) { assert.ok(lum(r.full.br[s]) > lum(n[s]) + 9, '밝게 ' + s); assert.ok(lum(r.full.dim[s]) < lum(n[s]) - 9, '어둡게 ' + s); }
+  // 끝까지 밀었을 때의 세기. 픽셀 값은 정수라 조금 어긋난다
+  for (const [k, s, want, tol] of [['bl', '잡티', .2, .05], ['dk', '눈밑', .5, .1], ['br', '목', .3, .06], ['dim', '목', .3, .06]]) { const part = (lum(r.px[k][s]) - lum(n[s])) / (lum(r.full[k][s]) - lum(n[s])); if (process.env.PHOTOJAM_LOG) console.log(k, part); assert.ok(Math.abs(part - want) < tol, `${k}의 세기 ${part}`); }
+  { const [o, p, q] = r.dot.map(d => lum(d['주근깨'])), part = (p - o) / (q - o); if (process.env.PHOTOJAM_LOG) console.log('fr', part, q - o); assert.ok(q - o > 10 && Math.abs(part - .3) < .06, `주근깨의 세기 ${part}`); }
   { const o = r.plain, m = r.more, far = (k, s) => diff(m[k][s], o[s]); assert.deepEqual(r.off, o, '자리 그림이 없으면 바뀌지 않는다');
     for (const k in m) for (const s of ['배경', '옷']) assert.ok(far(k, s) <= 2, `${k}: ${s}은 그대로다`);
     for (const [k, s] of [['wh', '흰자'], ['ir', '눈'], ['mo', '잡티'], ['bb', '목'], ['mt', '목'], ['go', '이마'], ['ml', '입술'], ['mc', '광대'], ['ms', '눈두덩']]) assert.ok(far(k, s) >= (k === 'go' ? 2 : 4), `${k}: ${s} ${o[s]} ${m[k][s]}`);
     for (const k of ['gr', 'gc']) assert.ok(lum(m[k]['흰머리']) < lum(o['흰머리']) - 60, k + ' ' + m[k]['흰머리']); for (const k of ['bb', 'bs', 'bm']) assert.ok(far(k, '이마') <= 2, k + ': 얼굴은 그대로다'); for (const k of ['ml', 'mc', 'ms']) assert.ok(far(k, '이마') <= 2, k);
     assert.ok(m.ml['입술'][0] - m.ml['입술'][1] > o['입술'][0] - o['입술'][1] + 15, '입술이 붉어진다'); assert.deepEqual(r.bare, o, '화장 끄고 보기');
     assert.ok(diff(r.big['볼'], o['볼']) <= 2 && r.there[0] * 900 > 377.5, '한쪽 눈만 커진다'); assert.ok(Math.hypot(r.back[0] * 900 - 376, r.back[1] * 700 - 302) < .5, '보이는 자리와 원본 자리를 오간다'); assert.ok(Math.abs(r.other[0] * 900 - 520) < .1); }
-  assert.ok(diff(r.noBody['목'], n['목']) <= 2 && lum(r.noBody['이마']) > lum(n['이마']) + 5, '몸 피부 빼기'); assert.ok(diff(r.moved['눈밑'], n['눈밑']) <= 3, '자리를 옮기면 눈 밑도 옮겨진다');
+  assert.ok(diff(r.noBody['목'], n['목']) <= 2 && lum(r.noBody['이마']) > lum(n['이마']) + 1, '몸 피부 빼기'); assert.ok(diff(r.moved['눈밑'], n['눈밑']) <= 3, '자리를 옮기면 눈 밑도 옮겨진다');
   assert.ok(Math.max(...Object.keys(n).map(k => diff(r.again[k], r.px.bl[k]))) <= 2); assert.equal(r.gl, 0, 'WebGL 오류가 없다');
   assert.ok(r.side && Math.hypot(r.side[0] - 434 / 700, r.side[1] - .5) < .04, '눕힌 사진 ' + r.side); assert.deepEqual(r.blank, [0, false]);
 }

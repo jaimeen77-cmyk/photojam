@@ -216,16 +216,22 @@ const cams={
   start(d,camera){ this.d=d; this.raw=camera; this.list=[]; this.lent=''; this.from=null; this.need=false; return this.turn={}; },
   async load(d){
     const me=this.start(d,d?.cam?d.camera:''); if(!this.raw){ E.setProfiles(null); return; }
-    const all=await this.of(this.raw); if(me!==this.turn) return; this.list=all; const lift=PhotoProfile.lift(all);
-    E.setProfiles(new Map(all.map(p=>[p.name,()=>PhotoProfile.develop(PhotoProfile.parse(p.buf),d.cam,lift)])));
+    const all=await this.of(this.raw); if(me!==this.turn) return; this.list=all; E.setProfiles(this.raws(all,d));
   },
+  raws(all,d){ const lift=PhotoProfile.lift(all); return new Map(all.map(p=>[p.name,()=>PhotoProfile.develop(PhotoProfile.parse(p.buf),d.cam,lift)])); },
+  swaps(list,from){ return new Map(list.map(p=>[p.name,()=>PhotoProfile.swap(PhotoProfile.parse(from.p.buf),PhotoProfile.parse(p.buf))])); },
+  // 화면에 열지 않은 사진의 프로필을 다른 엔진(shots.js)에 준다. d: RAW의 현상 결과나 사진 파일
+  async lend(E,d){ if(d instanceof Blob){ const {src,list}=await this.mix(d); E.setProfiles(src.p?this.swaps(list,src):null); } else E.setProfiles(d.cam?this.raws(await this.of(d.camera),d):null); },
   // RAW가 아닌 사진: 이미 입혀진 색을 풀고 고른 프로필을 입힌다. 자기 카메라에 없는 프로필은 소니 a1 II(없으면 기기에 넣어 둔 다른 카메라)의 것을 빌린다
-  async photo(f){
-    const me=this.start(f,''), {camera,look}=PhotoLook.read(await f.slice(0,262144).arrayBuffer()), style=l=>l.filter(p=>/^Camera /.test(p.name)); // Adobe 표준은 RAW의 색을 처음 만드는 프로필이라 뺀다
+  async mix(f){
+    const {camera,look}=PhotoLook.read(await f.slice(0,262144).arrayBuffer()), style=l=>l.filter(p=>/^Camera /.test(p.name)); // Adobe 표준은 RAW의 색을 처음 만드는 프로필이라 뺀다
     const own=style(await this.of(camera)), kept=(await keys()).filter(k=>String(k).startsWith('dcp:')).map(k=>k.split(':')[1]); let more=[]; for(const c of ['Sony ILCE-1M2',...kept]) if((more=style(await this.of(c))).length) break;
-    if(me!==this.turn) return; this.raw=camera; const src=PhotoLook.from(own.length?own:more,look); if(!src.p){ this.need=own.length+more.length>0; return E.setProfiles(null); }
-    this.list=[...own,...more.filter(p=>!PhotoProfile.find(own,p.name))]; this.lent=this.list.length>own.length?more[0].model:''; this.from=src;
-    E.setProfiles(new Map(this.list.map(p=>[p.name,()=>PhotoProfile.swap(PhotoProfile.parse(src.p.buf),PhotoProfile.parse(p.buf))])));
+    return {camera,own,more,src:PhotoLook.from(own.length?own:more,look),list:[...own,...more.filter(p=>!PhotoProfile.find(own,p.name))]};
+  },
+  async photo(f){
+    const me=this.start(f,''), {camera,own,more,src,list}=await this.mix(f);
+    if(me!==this.turn) return; this.raw=camera; if(!src.p){ this.need=own.length+more.length>0; return E.setProfiles(null); }
+    this.list=list; this.lent=list.length>own.length?more[0].model:''; this.from=src; E.setProfiles(this.swaps(list,src));
   },
   async add(files){
     const got=[]; let bad=0; for(const f of files) try{ const b=await f.arrayBuffer(), p=PhotoProfile.head(b); await put('dcp:'+PhotoProfile.key(p.model)+':'+p.name,b); got.push(p); }catch{ bad++; }
@@ -415,11 +421,26 @@ async function openNas(p,img=''){
     await openFile(f,true,old?.p,{key,at,path:p.ref.path||'',pc:local,size:p.size,img:old?.img||null,find:old?.find||null,rough:!!old?.rough},null,old?.was); if(me===fetching){ waiting(null); lib.opened(src?.key); } }
   catch(e){ if(!e.nas) console.error(e); if(mine()){ waiting(null); lib.opened(src?.key); say(local?'파일을 읽지 못했어요. 옮겼거나 지워졌으면 새로고침을 눌러 주세요.':'시놀로지에서 사진을 받지 못했어요. '+(e.nas?e.message:''),8000); } } }
 const ns=nasApi?PhotojamNas(nasApi,p=>openNas(p)):null;
-const lib=ns?PhotojamLibrary(ns,folders,{open:openNas,sync:(l,grid)=>syncer.open(l,grid).catch(console.error),work:on=>applied?.open(on),ready:p=>ahead.ready(p),picture:async k=>(await get('edit:'+k))?.img,
+const lib=ns?PhotojamLibrary(ns,folders,{open:openNas,sync:(l,grid)=>syncer.open(l,grid).catch(console.error),work:on=>applied?.open(on),ready:p=>ahead.ready(p),make:(l,day)=>{ ahead.stop(); maker.open(l,day).catch(console.error); },play:p=>player.open(p),poster:p=>player.poster(p),picture:async k=>(await get('edit:'+k))?.img,
   // 옮긴 사진의 보정값과 지우개로 채운 그림을 새 자리로 옮긴다
-  async moved(a,b,path){ if(src?.key===a){ src.key=b; src.path=path; put('src',src); } for(const t of ['edit:','fix:']){ const v=await get(t+a); await(v?put(t+b,v):del(t+b)); await del(t+a); } },
+  async moved(a,b,path){ if(src?.key===a){ src.key=b; src.path=path; put('src',src); } for(const t of ['edit:','fix:','poster:']){ const v=await get(t+a); await(v?put(t+b,v):del(t+b)); await del(t+a); } },
   phone:phone||!!cap,
   map:(...a)=>pc?pc.map(...a).catch(e=>{ console.error(e); say('지도를 열지 못했어요.',5000); }):open(PhotojamMapUrl(...a),'_blank')}):null;
+// 고른 사진으로 GIF, 영상 만들기 (make.js). 만든 파일은 첫 사진이 있는 폴더에 넣고 목록을 새로 고친다
+const folderOf=p=>p.ref.path.slice(0,p.ref.path.lastIndexOf('/'));
+const player=PhotojamPlayer({read:p=>readPhoto(p),store:{get,put}});
+const maker=lib&&PhotojamMake({
+  shots:()=>PhotojamShots({get,read:readPhoto,thumb:(p,n)=>lib.thumb(p,n),isRaw,bitmap,zero:ZERO,same,phone,profiles:(E,d)=>cams.lend(E,d),
+    async develop(f,fine){ const id=await raws.id(f)+(fine?'|fine':''); return raws.get(id)?.d||develop(id,f,phone,fine); }}),
+  thumb:async p=>(await get('edit:'+p.key))?.img||lib.thumb(p), play:(b,n)=>player.show(b,n), folder:p=>{ const d=folderOf(p); return (p.ref.pc&&folders.label?folders.label(d):d).split('/').pop()||d; },
+  async save({blob,name,poster},p){ const dir=folderOf(p), own=!!p.ref.pc; if(own&&folders.readOnly) throw Object.assign(new Error('이 화면에서는 이 기기의 폴더에 바로 저장할 수 없어요.'),{say:true}); if(own) await folders.ready?.(dir);
+    const data=pc?await blob.arrayBuffer():blob, n=await(own?folders.save(name,data,dir):ns.save(name,data,dir)), ref={path:dir+'/'+n,...(own?{pc:true}:{sm:true})}, key=(own?'pc:':'')+ref.path;
+    if(poster) await put('poster:'+key,poster); lib.made({name:n,size:blob.size,time:Date.now()/1000,ref},dir); return n; },
+  // 원본이 있는 폴더에 쓸 수 없을 때
+  elsewhere:{ name:cap?'휴대폰 갤러리에 저장':pc?'저장 폴더에 저장':'내려받기',
+    async save({blob,name}){ if(cap){ await saveToGallery(blob,name); return name+' 파일을 갤러리의 포토잼 앨범에 저장했어요.'; } if(pc){ const n=await pc.save(name,await blob.arrayBuffer()); return n+' 파일을 저장 폴더('+await pc.folder()+')에 저장했어요.'; }
+      const a=document.createElement('a'), u=URL.createObjectURL(blob); a.href=u; a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(u),60000); return name+' 파일을 내려받았어요.'; } }});
+if(maker){ PhotojamMakeMovie(maker,{phone}); PhotoCombineKinds(maker,{phone}); }
 // 사람별로 사진 찾기: 사진 목록이 보이는 동안 얼굴을 찾고, 검색 창에 "사람" 줄을 붙인다
 const facesBox=document.createElement('div'); facesBox.id='people';
 const faces=lib&&PhotojamFaces({box:facesBox,ready:()=>body.classList.contains('gridOn'),changed:()=>lib.filterChanged(),near:()=>lib.photos(),
@@ -476,13 +497,13 @@ $('saveGo').onclick=async()=>{
 };
 
 // 앱의 뒤로 가기: 열린 창, 자르기 순서로 닫고 마지막에는 앱을 내린다(작업은 남는다)
-cap?.addListener?.('App','backButton',()=>{ if(ns?.back()||faces?.back()) return; if($('licBox').open) $('licBox').close(); else if($('partBox').open) $('partBox').close(); else if(syncer.close()) return; else if($('saveBox').open) $('saveBox').close(); else if(applied?.close()||lib?.closeTree()) return; else if(TOOLS.includes(body.dataset.tab)&&!body.classList.contains('gridOn')) go('edit'); else if(!body.classList.contains('gridOn')&&compare.close()) return; else if(lib?.show(true)) return; else cap.nativePromise('App','minimizeApp',{}); });
+cap?.addListener?.('App','backButton',()=>{ if(ns?.back()||faces?.back()) return; if($('licBox').open) $('licBox').close(); else if($('partBox').open) $('partBox').close(); else if(player.close()||maker?.close()||syncer.close()) return; else if($('saveBox').open) $('saveBox').close(); else if(applied?.close()||lib?.closeTree()) return; else if(TOOLS.includes(body.dataset.tab)&&!body.classList.contains('gridOn')) go('edit'); else if(!body.classList.contains('gridOn')&&compare.close()) return; else if(lib?.show(true)) return; else cap.nativePromise('App','minimizeApp',{}); });
 const undo=()=>retouch?.back()||step(-1); // 칠해 두고 아직 안 지운 획이 있으면 그것부터 뺀다
 $('undo').onclick=undo; $('redo').onclick=()=>step(1);
 let tabbed=false; addEventListener('keydown',e=>{ if(e.key==='Tab') tabbed=true; },true); addEventListener('pointerdown',()=>{ tabbed=false; },true); // 초점을 Tab으로 옮겼는지
 addEventListener('keydown',e=>{ if(document.querySelector('dialog[open]')) return; const m=e.ctrlKey||e.metaKey, k=e.key.toLowerCase();
   if(m&&k==='z'){ e.preventDefault(); e.shiftKey?step(1):undo(); } else if(m&&k==='y'){ e.preventDefault(); step(1); }
-  else if(m&&e.shiftKey&&e.code==='KeyC'){ e.preventDefault(); if(!body.classList.contains('gridOn')) presets.copy(); } else if(m&&e.shiftKey&&e.code==='KeyV'){ e.preventDefault(); if(!body.classList.contains('gridOn')) presets.paste(); else if(lib) syncer.open(lib.picked(),true).catch(console.error); }
+  else if(m&&e.shiftKey&&e.code==='KeyC'){ e.preventDefault(); if(!body.classList.contains('gridOn')) presets.copy(); } else if(m&&e.shiftKey&&e.code==='KeyV'){ e.preventDefault(); if(!body.classList.contains('gridOn')) presets.paste(); else if(lib) syncer.open(lib.picked().filter(p=>!PhotojamSynology.movie(p.name)),true).catch(console.error); }
   else if(m&&k==='o'){ e.preventDefault(); $('open').click(); } else if(m&&k==='s'){ e.preventDefault(); $('save').click(); }
   // 자르기 완료. 방금 누른 단추나 막대에 초점이 남아 있어도 끝낸다. Tab으로 고른 단추만 그 단추를 누른다. 휴대폰 자판의 확인은 숫자만 정한다
   else if(e.key==='Enter'&&cropping&&!m&&!body.classList.contains('gridOn')&&!(tabbed&&e.target.tagName==='BUTTON')&&!(e.target.type==='number'&&matchMedia('(pointer:coarse)').matches)){ e.preventDefault(); if(e.repeat) return; document.activeElement?.blur(); go('edit'); }

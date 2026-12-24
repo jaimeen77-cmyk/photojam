@@ -294,10 +294,14 @@ public class FoldersPlugin extends Plugin {
         try {
             Uri u = MediaStore.getMediaUri(getContext(), doc);
             if (u == null) return null;
+            boolean video;
             try (Cursor c = resolver().query(u, new String[] { MediaStore.Files.FileColumns.MEDIA_TYPE }, null, null, null)) {
-                if (c == null || !c.moveToFirst() || c.getInt(0) != MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE) return null;
+                if (c == null || !c.moveToFirst()) return null;
+                video = c.getInt(0) == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO; // 만들기로 만든 영상
+                if (!video && c.getInt(0) != MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE) return null;
             }
-            return ContentUris.withAppendedId(MediaStore.Images.Media.getContentUri(u.getPathSegments().get(0)), ContentUris.parseId(u));
+            String volume = u.getPathSegments().get(0);
+            return ContentUris.withAppendedId(video ? MediaStore.Video.Media.getContentUri(volume) : MediaStore.Images.Media.getContentUri(volume), ContentUris.parseId(u));
         } catch (RuntimeException e) {
             return null;
         }
