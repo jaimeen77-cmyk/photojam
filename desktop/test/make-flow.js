@@ -25,6 +25,9 @@ async function makes(page, dir, names, shot = async () => {}) {
   await all(names); await page.click('#pickMake'); await page.click('#makeKinds [data-k=video]'); await set(page, '화질', '720'); await set(page, '한 장당 시간', '1'); await text(page, 'makeSay', '3초, 1280×720'); await page.waitForTimeout(800); await shot('video');
   await page.click('#makeGo'); await text(page, 'makeDoneText', '.mp4'); await text(page, 'makeDoneText', '폴더에 만들었어요'); const v = names[0].replace(/\.\w+$/, '_포토잼.mp4'), b = fs.readFileSync(path.join(dir, v)); assert.equal(b.subarray(4, 8).toString(), 'ftyp');
   await tile(page, v).waitFor(); await page.waitForFunction(v => [...document.querySelectorAll('#grid button')].some(b => b.querySelector('b').textContent === v && b.querySelector('img')), v, { timeout: 30000 }); await shot('list');
+  // 움직임 없이: 쓰지 않는 설정은 숨고, 전처럼 만들어진다
+  await all(names); await page.click('#pickMake'); await set(page, '분위기', 'calm'); assert.ok(!await page.isVisible('#makeMix')); await set(page, '분위기', 'still'); assert.ok(await page.isVisible('#makeSet label:text-is("넘어가는 효과")')); await page.click('#makeGo'); await text(page, 'makeDoneText', '(2).mp4'); await page.click('#pickNone').catch(() => {});
+  await all(names); await page.click('#pickMake'); await set(page, '분위기', 'memory'); assert.ok(!await page.isVisible('#makeSet label:text-is("넘어가는 효과")')); await page.click('#makeMix'); await page.click('#makeNo');
   // 멈추면 파일이 생기지 않는다. 끝나면 설정과 순서를 다시 만질 수 있다
   const before = fs.readdirSync(dir).length; await all(names); await page.click('#pickMake'); await set(page, '화질', '1080'); await page.click('#makeGo'); await page.waitForTimeout(300); await page.click('#makeNo'); await text(page, 'makeMsg', '멈췄어요'); assert.ok(await page.isEnabled('#makeGo')); await page.click('#makeNo'); assert.ok(!await page.isVisible('#makeBox')); await page.waitForTimeout(500); assert.equal(fs.readdirSync(dir).length, before);
   console.log('GIF와 영상 만들기 확인 완료'); return { gif: path.join(dir, g), video: path.join(dir, v) };
@@ -32,7 +35,9 @@ async function makes(page, dir, names, shot = async () => {}) {
 // 만든 영상이 재생되는지. H.264를 풀 수 있는 화면(PC 앱, 안드로이드)에서만
 async function plays(page, name, w, h, sec) {
   await tile(page, name).dblclick(); await page.waitForFunction(() => { const v = document.getElementById('playVideo'); return v.readyState >= 2 && v.currentTime > .1; }, null, { timeout: 30000 });
-  const r = await page.evaluate(() => { const v = document.getElementById('playVideo'); return [v.videoWidth, v.videoHeight, v.duration]; }); assert.deepEqual(r.slice(0, 2), [w, h]); assert.ok(Math.abs(r[2] - sec) < .1, String(r[2])); await page.keyboard.press('Escape'); assert.ok(!await page.isVisible('#playBox'));
+  const r = await page.evaluate(() => { const v = document.getElementById('playVideo'); return [v.videoWidth, v.videoHeight, v.duration]; }); assert.deepEqual(r.slice(0, 2), [w, h]); assert.ok(Math.abs(r[2] - sec) < .1, String(r[2])); // 사진이 바뀌지 않는 동안에도 그림이 움직이고, 까만 그림이 아니다
+  const [move, light] = await page.evaluate(async () => { const v = document.getElementById('playVideo'), c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true }), l = []; c.width = 64; c.height = 36; v.pause(); for (const t of [.1, .6]) { await new Promise(ok => { v.onseeked = ok; v.currentTime = t; }); g.drawImage(v, 0, 0, 64, 36); l.push([...g.getImageData(0, 0, 64, 36).data]); } return [l[0].reduce((s, a, i) => s + Math.abs(a - l[1][i]), 0) / 9216, l[0].reduce((s, a) => s + a, 0) / 9216]; }); assert.ok(move > 2 && light > 90, `움직임 ${move}, 밝기 ${light}`);
+  await page.keyboard.press('Escape'); assert.ok(!await page.isVisible('#playBox'));
 }
 // PC 앱: 가로 둘, 세로 하나. 한 장은 보정하고, 폴더에 쓰지 못할 때도 본다
 async function pc(page, app, tmp, shot) {
