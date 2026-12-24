@@ -1,5 +1,5 @@
 // PC에 있는 작업 폴더: 폴더 읽기, 작은 그림, 사진 읽기. 화면에는 어디서나 /로 나눈 경로를 넘기고, 고른 작업 폴더 밖은 읽지 않는다
-const fs = require('node:fs'), path = require('node:path');
+const fs = require('node:fs'), path = require('node:path'), { movie } = require('./www/synology-core.js');
 const PHOTO = /\.(jpe?g|png|webp|avif|bmp|gif|arw|rw2|dng|cr2|cr3|crw|nef|nrw|sr2|srf|raf|orf|pef|srw|x3f|3fr|iiq|rwl|erf|mrw)$/i;
 const PLAIN = /\.(jpe?g|png|webp|avif|bmp|gif)$/i;
 const show = p => p.split(path.sep).join('/').replace(/\/+$/, ''); // D:\ 는 D: 로
@@ -16,7 +16,7 @@ function any(roots, p) { for (const r of roots) try { return within(r, p); } cat
 async function scan(dir) {
   const l = await fs.promises.readdir(dir, { withFileTypes: true }), at = show(dir), folders = [], items = [];
   for (const e of l) if (e.isDirectory() && !/^[.$@#]|^System Volume Information$/.test(e.name)) folders.push({ id: at + '/' + e.name, name: e.name });
-  const files = l.filter(e => e.isFile() && PHOTO.test(e.name) && !e.name.startsWith('.'));
+  const files = l.filter(e => e.isFile() && (PHOTO.test(e.name) || movie(e.name)) && !e.name.startsWith('.'));
   for (let i = 0; i < files.length; i += 64) items.push(...(await Promise.all(files.slice(i, i + 64).map(async e => {
     try { const s = await fs.promises.stat(path.join(dir, e.name)); return { name: e.name, size: s.size, time: s.mtimeMs / 1000, ref: { path: at + '/' + e.name, pc: true } }; } catch { return null; } }))).filter(Boolean));
   return { folders, items };

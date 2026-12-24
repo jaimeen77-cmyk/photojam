@@ -14,6 +14,7 @@ for f in ort.webgpu.min.mjs ort-wasm-simd-threaded.asyncify.mjs ort-wasm-simd-th
 cp models/*.onnx "$OUT/vendor/models/"
 npx esbuild src/raw-worker.js --bundle --format=iife --external:module \
   --define:import.meta.url=self.location.href --outfile="$OUT/raw-worker.js" --log-level=warning
+npx esbuild src/gif-worker.js --bundle --format=iife --outfile="$OUT/gif-worker.js" --log-level=warning
 if [ "$OUT" != dist-web ]; then
   cp assets/jua-logo.woff2 "$OUT/"
   sed '/fonts.googleapis.com/d' web/index.html > "$OUT/index.html"
