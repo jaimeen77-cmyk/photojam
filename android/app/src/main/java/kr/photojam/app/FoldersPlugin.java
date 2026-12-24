@@ -1,19 +1,28 @@
 package kr.photojam.app;
 
 import android.app.Activity;
+import android.app.PendingIntent;
 import android.content.ContentResolver;
+import android.content.ContentUris;
 import android.content.Intent;
 import android.content.UriPermission;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.ImageDecoder;
 import android.graphics.Point;
+import android.media.MediaScannerConnection;
 import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
 import android.os.ParcelFileDescriptor;
 import android.provider.DocumentsContract;
 import android.provider.DocumentsContract.Document;
+import android.provider.MediaStore;
 import android.util.Base64;
 import androidx.activity.result.ActivityResult;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.IntentSenderRequest;
+import androidx.activity.result.contract.ActivityResultContracts;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -30,8 +39,12 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 /**
  * 휴대폰 안의 작업 폴더. 저장소 권한 없이, 사용자가 안드로이드 폴더 선택 화면에서 허락한 폴더만 읽고 쓴다.
@@ -48,6 +61,21 @@ public class FoldersPlugin extends Plugin {
     }
 
     private final ExecutorService workers = Executors.newFixedThreadPool(4);
+
+    private ActivityResultLauncher<IntentSenderRequest> asker;
+    private PluginCall asking; // 안드로이드가 사용자에게 묻는 동안 기다리는 요청
+
+    @Override
+    public void load() {
+        asker = bridge.registerForActivityResult(new ActivityResultContracts.StartIntentSenderForResult(), r -> {
+            PluginCall call = asking;
+            asking = null;
+            if (call == null) return;
+            JSObject o = new JSObject();
+            o.put("ok", r.getResultCode() == Activity.RESULT_OK);
+            call.resolve(o);
+        });
+    }
 
     @Override
     protected void handleOnDestroy() {
@@ -241,6 +269,103 @@ public class FoldersPlugin extends Plugin {
             JSObject o = new JSObject();
             o.put("path", path(DocumentsContract.getDocumentId(made)));
             call.resolve(o);
+        });
+    }
+
+    /** 안드로이드의 사진 목록(MediaStore)에서 이 파일을 가리키는 주소. 사진으로 등록되지 않은 파일이면 null. */
+    private Uri photo(Uri doc) {
+        Uri u = media(doc);
+        if (u == null) { // 방금 생긴 파일은 아직 목록에 없을 수 있다
+            String[] id = DocumentsContract.getDocumentId(doc).split(":", 2);
+            File root = "primary".equals(id[0]) ? Environment.getExternalStorageDirectory() : new File("/storage", id[0]);
+            CountDownLatch done = new CountDownLatch(1);
+            MediaScannerConnection.scanFile(getContext(), new String[] { new File(root, id[1]).getPath() }, null, (p, found) -> done.countDown());
+            try {
+                if (!done.await(10, TimeUnit.SECONDS)) return null;
+            } catch (InterruptedException e) {
+                return null;
+            }
+            u = media(doc);
+        }
+        return u;
+    }
+
+    private Uri media(Uri doc) {
+        try {
+            Uri u = MediaStore.getMediaUri(getContext(), doc);
+            if (u == null) return null;
+            boolean video;
+            try (Cursor c = resolver().query(u, new String[] { MediaStore.Files.FileColumns.MEDIA_TYPE }, null, null, null)) {
+                if (c == null || !c.moveToFirst()) return null;
+                video = c.getInt(0) == MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO; // 만들기로 만든 영상
+                if (!video && c.getInt(0) != MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE) return null;
+            }
+            String volume = u.getPathSegments().get(0);
+            return ContentUris.withAppendedId(video ? MediaStore.Video.Media.getContentUri(volume) : MediaStore.Images.Media.getContentUri(volume), ContentUris.parseId(u));
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** 휴지통에서 이 사진을 찾을 주소. 휴지통이 없거나(안드로이드 10) 사진으로 등록되지 않은 파일이면 비워서 돌려준다. */
+    @PluginMethod
+    public void media(PluginCall call) {
+        work(call, () -> {
+            Uri u = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ? photo(document(call, "path")) : null;
+            JSObject o = new JSObject();
+            o.put("uri", u == null ? "" : u.toString());
+            call.resolve(o);
+        });
+    }
+
+    /** 사진들을 휴대폰의 휴지통으로 보내거나(on) 되돌린다. 안드로이드가 사용자에게 한 번 묻고, 허락하면 ok가 참이다. */
+    @PluginMethod
+    public void trash(PluginCall call) {
+        work(call, () -> {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) throw new UnsupportedOperationException();
+            List<Uri> uris = new ArrayList<>();
+            for (Object u : call.getArray("uris", new JSArray()).toList()) uris.add(Uri.parse((String) u));
+            PendingIntent ask = MediaStore.createTrashRequest(resolver(), uris, Boolean.TRUE.equals(call.getBoolean("on", true)));
+            getActivity().runOnUiThread(() -> {
+                if (asking != null) {
+                    call.reject("busy", "busy");
+                    return;
+                }
+                asking = call;
+                try {
+                    asker.launch(new IntentSenderRequest.Builder(ask.getIntentSender()).build());
+                } catch (RuntimeException e) {
+                    asking = null;
+                    call.reject("folder", "folder", e);
+                }
+            });
+        });
+    }
+
+    private boolean exists(Uri doc) {
+        try (Cursor c = resolver().query(doc, new String[] { Document.COLUMN_DOCUMENT_ID }, null, null, null)) {
+            return c != null && c.moveToFirst();
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    @PluginMethod
+    public void exists(PluginCall call) {
+        work(call, () -> {
+            JSObject o = new JSObject();
+            o.put("yes", exists(document(call, "path")));
+            call.resolve(o);
+        });
+    }
+
+    /** 파일 하나를 아주 지운다. 휴지통으로 보낼 수 없는 사진에만, 화면에서 두 번 물은 뒤에 쓴다. */
+    @PluginMethod
+    public void erase(PluginCall call) {
+        work(call, () -> {
+            Uri doc = document(call, "path");
+            if (!DocumentsContract.deleteDocument(resolver(), doc) || exists(doc)) throw new IOException("delete");
+            call.resolve();
         });
     }
 }

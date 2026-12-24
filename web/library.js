@@ -80,7 +80,7 @@ function came(p,dir){ for(const b of booksOf(p.ref.pc)) if(b.x.dirs.has(dir)) pu
 async function moved(p,dir){ const a=p.key, path=dir+'/'+p.name, k=keyOf(!!p.ref.pc,path), u=urls.get(a); gone(p); info.move(a,k); edited.delete(k); if(edited.delete(a)) edited.add(k); if(u!==undefined){ urls.delete(a); urls.set(k,u); } if(cur===a) cur=k; const kept=app.moved(a,k,path); came({name:p.name,size:p.size,time:p.time,ref:{...p.ref,path}},dir); await kept; }
 // 목록에 없던 폴더로 옮겼거나 읽는 도중이었으면 다시 읽는다
 function done(onPc,dir){ for(const b of booksOf(onPc)) if(b.busy||dir&&inside(dir,b.root)&&!b.x.dirs.has(dir)) read(onPc,b.root,true); else for(const f of onBook) f(b.key+'/',stills(b.x.photos),b.x.bad>0); refresh(); feed(); }
-const arrange=PhotojamArrange({ns,pc,gone,came,moved,done,at:p=>where(p.key),targets(){ const l=picked(), p=chosen(); return l.length?l:p?[p]:[]; },
+const arrange=PhotojamArrange({ns,pc,again(){ for(const b of booksOf(true)) read(true,b.root,true); },gone,came,moved,done,at:p=>where(p.key),targets(){ const l=picked(), p=chosen(); return l.length?l:p?[p]:[]; },
   here:()=>root?{onPc:pcOn,dir:here,name:book(pcOn,root)?.x?.dirs.get(here)?.name||nameOf(pcOn,here)}:null,
   // 하던 자리의 다음 사진을 고른다. 못 옮긴 사진이 있으면 고른 채로 둔다
   next(i){ refresh(); if(picks.size){ if(!picks.has(sel)) focusOn(picked()[0]); return; } many=false; const p=list[Math.min(Math.max(i,0),list.length-1)]; if(p&&!touch.matches) select(p); else { sel=null; unselect(); panel.show(null); count(); } }});

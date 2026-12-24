@@ -53,12 +53,14 @@ async function pc(page, app, tmp, shot) {
 }
 // 휴대폰 화면: 지금 폴더의 사진 두 장으로. 화면 배치와 저장을 본다
 async function phone(page, read, shot) {
-  const more = page.locator('#grid button'); await page.waitForFunction(() => document.querySelectorAll('#grid img').length > 1); const b = await more.nth(0).boundingBox(), c = await page.context().newCDPSession(page), at = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
-  await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] }); await page.waitForTimeout(800); await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await more.nth(1).tap(); await text(page, 'pickInfo', '2장'); await shot('70-고르기');
-  await page.tap('#pickMake'); await page.waitForTimeout(1000); await shot('71-GIF'); await page.tap('#makeKinds [data-k=video]'); await page.waitForTimeout(800); await shot('72-영상');
+  const more = page.locator('#grid button'); await page.waitForFunction(() => document.querySelectorAll('#grid img').length > 1); const c = await page.context().newCDPSession(page);
+  // 진짜 기기에 붙었을 때는 locator.tap을 쓸 수 없어 터치를 직접 보낸다
+  const touch = async (l, ms) => { const b = await l.boundingBox(); await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: b.x + b.width / 2, y: b.y + b.height / 2 }] }); await page.waitForTimeout(ms); await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); };
+  await touch(more.nth(0), 800); await touch(more.nth(1), 50); await text(page, 'pickInfo', '2장'); await shot('70-고르기');
+  await page.click('#pickMake'); await page.waitForTimeout(1000); await shot('71-GIF'); await page.click('#makeKinds [data-k=video]'); await page.waitForTimeout(800); await shot('72-영상');
   assert.ok(await page.evaluate(() => { const r = id => document.getElementById(id).getBoundingClientRect(); return document.documentElement.scrollWidth <= innerWidth && r('makeGo').bottom <= innerHeight && r('makeGo').right <= innerWidth && r('makeStage').height > 120; }), '만들기 단추가 화면 안에 있다');
-  await page.evaluate(() => self.listeners['App.backButton']()); assert.ok(!await page.isVisible('#makeBox')); await page.tap('#pickMake'); const name = await page.locator('#makeList button').first().getAttribute('title'), out = name.replace(/\.\w+$/, '_포토잼.mp4');
-  await set(page, '화질', '720'); await page.tap('#makeGo'); await text(page, 'makeDoneText', '폴더에 만들었어요'); await tile(page, out).waitFor(); assert.ok(await read(out) > 20000); await shot('73-만든 뒤'); await page.tap('#makeHide'); console.log('휴대폰에서 만들기 확인 완료'); return out;
+  await page.evaluate(() => self.listeners ? self.listeners['App.backButton']() : document.getElementById('makeNo').click()); assert.ok(!await page.isVisible('#makeBox')); await page.click('#pickMake'); const name = await page.locator('#makeList button').first().getAttribute('title'), out = name.replace(/\.\w+$/, '_포토잼.mp4');
+  await set(page, '화질', '720'); await page.click('#makeGo'); await text(page, 'makeDoneText', '폴더에 만들었어요'); await tile(page, out).waitFor(); assert.ok(await read(out) > 20000); await shot('73-만든 뒤'); await page.click('#makeHide'); console.log('휴대폰에서 만들기 확인 완료'); return out;
 }
 // 시놀로지: 지금 목록의 사진으로 만들어 같은 NAS 폴더에 넣는다
 async function nas(page, s, dir) {

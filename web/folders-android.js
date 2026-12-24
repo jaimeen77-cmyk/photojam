@@ -20,6 +20,11 @@ return { info, name:'휴대폰', show:null,
     return new Blob([Uint8Array.from(atob(data),c=>c.charCodeAt(0))],{type:'image/jpeg'}); },
   async part(path,at,n){ const {data}=await call('part',{path,at,n}); return Uint8Array.from(atob(data),c=>c.charCodeAt(0)); },
   async open(path){ const {file}=await call('open',{path}); try{ const r=await fetch(cap.convertFileSrc(file)); if(!r.ok) throw new Error('file'); return {name:path.split('/').pop(),data:await r.blob()}; } finally{ discard(file); } },
+  // 휴대폰의 휴지통. 보낼 수 있는 사진은 {path,uri}로, 없는 사진(안드로이드 10, 사진으로 등록되지 않은 파일)은 uri 없이 준다
+  media:async path=>(await call('media',{path})).uri,
+  // 안드로이드가 사용자에게 묻는다. 허락하지 않으면 false
+  bin:async(uris,on)=>(await call('trash',{uris,on})).ok,
+  exists:async path=>(await call('exists',{path})).yes, erase:path=>call('erase',{path}),
   async save(name,b,dir){ const file=await stage(b); try{ return (await call('save',{path:dir,name,mime:b.type,file})).path.split('/').pop(); } finally{ discard(file); } }
 };
 };

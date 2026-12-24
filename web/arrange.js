@@ -1,16 +1,16 @@
 // 사진 목록에서 고른 사진을 다른 폴더로 옮기거나 휴지통으로 보내고, 윈도우 탐색기에서 끌어다 놓은 사진을 고른 폴더로 옮겨 온다.
-// 실제 일은 시놀로지는 synology-core.js, PC 폴더는 desktop/local.js가 맡는다. 같은 이름이 있으면 덮어쓰지 않고 그대로 둔다
-//   targets(): 고른 사진들, here(): 지금 고른 폴더 {onPc,dir,name}, moved(사진,폴더), gone(사진), came(사진,폴더), done(onPc,폴더): 목록을 고친 뒤, next(자리): 다음 사진 고르기
-self.PhotojamArrange=({ns,pc,targets,here,moved,gone,came,done,at,next})=>{
+// 실제 일은 시놀로지는 synology-core.js, PC 폴더는 desktop/local.js, 휴대폰 폴더(삭제만)는 folders-android.js가 맡는다. 같은 이름이 있으면 덮어쓰지 않고 그대로 둔다
+//   targets(): 고른 사진들, here(): 지금 고른 폴더 {onPc,dir,name}, moved(사진,폴더), gone(사진), came(사진,폴더), done(onPc,폴더): 목록을 고친 뒤, again(): 이 기기의 폴더 다시 읽기, next(자리): 다음 사진 고르기
+self.PhotojamArrange=({ns,pc,targets,here,moved,gone,came,done,again,at,next})=>{
 const $=id=>document.getElementById(id), STOP=['auth','signed-out','cert','network','timeout'], PHOTO=/\.(jpe?g|png|webp|avif|bmp|gif|arw|rw2|dng|cr2|cr3|crw|nef|nrw|sr2|srf|raf|orf|pef|srw|x3f|3fr|iiq|rwl|erf|mrw)$/i;
 const WHY={gone:'파일을 찾지 못했어요. 새로고침을 눌러 주세요.',exists:'같은 이름이 이미 있어요.',locked:'권한이 없거나 다른 프로그램이 쓰고 있어요.',full:'저장 공간이 부족해요.','same-dir':'이미 이 폴더에 있어요.',trash:'휴지통으로 보내지 못해 지우지 않았어요. 휴지통이 없는 드라이브(USB, 네트워크)이거나 다른 프로그램이 쓰고 있을 수 있어요.',failed:'처리하지 못했어요.'};
 const ask=async q=>{ const r=await q; if(r.error) throw Object.assign(new Error(WHY[r.error]||WHY.failed),{say:true}); return r.ok; };
 const why=e=>{ if(!e.nas&&!e.say) console.error(e); return e.nas||e.say?e.message:WHY.failed; };
 let busy=false, halt=false, dest='';
-const say=(t='',stop=false)=>{ $('gridDoText').textContent=t; $('gridDoStop').hidden=!stop; $('gridDoStop').disabled=false; $('gridDo').hidden=!t; };
+const say=(t='',stop=false)=>{ $('gridDoText').textContent=t; $('gridDoStop').hidden=!stop; $('gridDoStop').disabled=false; $('gridDoBack').hidden=true; $('gridDo').hidden=!t; };
 $('gridDoStop').onclick=()=>{ halt=true; $('gridDoStop').disabled=true; };
-const can=l=>l.length>0&&l.every(p=>!p.ref.pc||pc?.move);
-function draw(){ const l=targets(), ok=can(l); for(const b of document.querySelectorAll('[data-do]')){ b.hidden=!ok; b.disabled=busy; } }
+const can=(l,what)=>l.length>0&&l.every(p=>!p.ref.pc||pc?.[what]||what==='trash'&&pc?.bin); // 휴대폰 안의 폴더는 삭제만 된다
+function draw(){ const l=targets(); for(const b of document.querySelectorAll('[data-do]')){ b.hidden=!can(l,b.dataset.do); b.disabled=busy; } }
 const lock=on=>{ busy=on; draw(); };
 // 한 장씩 차례로 한다. 연결이 끊기면 나머지는 하지 않는다. 한 일의 수와 못 한 까닭을 돌려준다
 async function each(list,doing,fn){ const bad=[]; let n=0, lost=false; halt=false;
@@ -19,21 +19,33 @@ async function each(list,doing,fn){ const bad=[]; let n=0, lost=false; halt=fals
 const tell=(r,all,did)=>say([r.n?(r.n<all?all+'장 중 ':'')+r.n+'장을 '+did+'.':'',r.lost?'연결이 끊겨 나머지는 하지 않았어요.':r.left?'멈춰서 '+r.left+'장은 그대로 두었어요.':'',...r.bad.slice(0,3),r.bad.length>3?'외 '+(r.bad.length-3)+'장도 하지 못했어요.':''].filter(Boolean).join(' '));
 async function job(fn){ if(busy) return; lock(true); try{ await fn(); }catch(e){ say(why(e)); } finally{ lock(false); } }
 
-const move=()=>job(async()=>{ const l=targets(); if(!can(l)) return; const onPc=!!l[0].ref.pc; say();
+const move=()=>job(async()=>{ const l=targets(); if(!can(l,'move')) return; const onPc=!!l[0].ref.pc; say();
   if(l.some(p=>!!p.ref.pc!==onPc)) return say('시놀로지 사진과 PC 사진을 함께 골랐어요. 옮길 때는 한쪽 사진만 골라 주세요.');
   const from=l[0].dir, dir=onPc?await pc.dest(l.length,from):await ns.pick({title:l.length+'장을 옮길 폴더',go:'여기로 이동',empty:'이 폴더로 옮길 수 있어요.',dir:dest||from}); if(!dir) return; if(!onPc) dest=dir;
   const i=at(l[0]), r=await each(l,'옮기는 중',async p=>{ await(onPc?ask(pc.move(p.ref.path,dir)):ns.move(p,dir)); await moved(p,dir); });
   done(onPc,dir); if(r.n) next(i); tell(r,l.length,dir+' 폴더로 옮겼어요'); });
 
-const trash=()=>job(async()=>{ const l=targets(); if(!can(l)) return; const nas=l.filter(p=>!p.ref.pc), mine=nas.length<l.length, names=l.map(p=>p.name), title='사진 '+l.length+'장을 휴지통으로 보낼까요?'; let safe=true;
+const trash=()=>job(async()=>{ const l=targets(); if(!can(l,'trash')) return; if(!pc?.bin) return away(l); const i=at(l[0]), mine=l.filter(p=>p.ref.pc), nas=l.filter(p=>!p.ref.pc); if(nas.length&&!await away(nas)) return; if(mine.length) await phone(mine,i,nas.length?$('gridDoText').textContent+' ':''); });
+// 휴대폰 안의 사진. 지울지는 안드로이드가 묻는다. 휴지통으로 보낼 수 없는 사진은 두 번 물은 뒤에 아주 지운다
+async function phone(l,i,said){ const ok=[], no=[], sent=[], left=[], bad=[]; let erased=0; say(said+'휴대폰의 휴지통을 확인하는 중이에요');
+  for(const p of l){ const uri=await pc.media(p.ref.path).catch(()=>''); uri?ok.push({p,uri}):no.push(p); }
+  for(let k=0;k<ok.length;k+=500){ const part=ok.slice(k,k+500); say(said+'휴대폰이 묻는 창에서 허용을 누르면 휴지통으로 보내요'); let yes=false; try{ yes=await pc.bin(part.map(x=>x.uri),true); }catch(e){ bad.push(why(e)); }
+    if(!yes) break; for(const x of part) if(await pc.exists(x.p.ref.path)) left.push(x.p); else { sent.push(x); gone(x.p); } }
+  if(no.length&&await ns.question({title:'휴지통 없이 '+no.length+'장을 지울까요?',text:'이 사진은 휴대폰의 휴지통으로 보낼 수 없어요. 지우면 되살리지 못해요.',names:no.map(p=>p.name),go:'그래도 지우기',stop:true})&&await ns.question({title:'정말 '+no.length+'장을 지울까요?',text:'되살리지 못해요.',names:no.map(p=>p.name),go:'네, 지울게요',stop:true,swap:true})){
+    const r=await each(no,'지우는 중',async p=>{ await pc.erase(p.ref.path); gone(p); }); erased=r.n; bad.push(...r.bad.slice(0,3)); }
+  if(sent.length||erased){ done(true); next(i); }
+  say([said.trim(),sent.length?sent.length+'장을 휴대폰의 휴지통으로 보냈어요. 30일이 지나면 아주 지워져요.':'',erased?erased+'장을 지웠어요.':'',left.length?left.length+'장은 휴지통으로 보내지 못해 그대로 두었어요.':'',...bad].filter(Boolean).join(' '));
+  if(sent.length){ $('gridDoBack').hidden=false; $('gridDoBack').onclick=()=>job(async()=>{ const uris=sent.map(x=>x.uri); say('휴대폰이 묻는 창에서 허용을 누르면 되돌려요'); let n=0; while(n<uris.length&&await pc.bin(uris.slice(n,n+500),false)) n=Math.min(uris.length,n+500); if(n) again(); say(n?n+'장을 되돌렸어요.':'되돌리지 않았어요. 사진은 휴대폰의 휴지통에 있어요.'); }); } }
+// 시놀로지와 PC의 사진. 지웠으면 true
+async function away(l){ const nas=l.filter(p=>!p.ref.pc), mine=nas.length<l.length, names=l.map(p=>p.name), title='사진 '+l.length+'장을 휴지통으로 보낼까요?'; let safe=true;
   if(nas.length){ say('시놀로지의 휴지통을 확인하는 중이에요'); safe=await ns.bin(nas); } say();
   const where=[mine&&'PC의 사진은 이 PC의 휴지통에서',nas.length&&'시놀로지의 사진은 File Station의 #recycle 폴더에서'].filter(Boolean).join(', ')+' 되살릴 수 있어요.';
-  if(safe){ if(!await ns.question({title,text:where,names,go:'휴지통으로',stop:true})) return; }
+  if(safe){ if(!await ns.question({title,text:where,names,go:'휴지통으로',stop:true})) return false; }
   // 휴지통으로 가는지 확인하지 못했으면 영영 지워질 수 있다고 알리고 한 번 더 묻는다
   else if(!await ns.question({title:'휴지통 없이 '+nas.length+'장을 지울까요?',text:'시놀로지의 이 공유 폴더는 휴지통이 꺼져 있거나 확인할 수 없어요. 지우면 되살리지 못할 수 있어요. 먼저 DSM의 제어판 > 공유 폴더 > 편집에서 휴지통을 켜는 것이 안전해요.',names:nas.map(p=>p.name),go:'그래도 지우기',stop:true})
-    ||!await ns.question({title:'정말 '+l.length+'장을 지울까요?',text:'시놀로지의 사진은 되살리지 못할 수 있어요.',names,go:'네, 지울게요',stop:true,swap:true})) return;
+    ||!await ns.question({title:'정말 '+l.length+'장을 지울까요?',text:'시놀로지의 사진은 되살리지 못할 수 있어요.',names,go:'네, 지울게요',stop:true,swap:true})) return false;
   const i=at(l[0]), r=await each(l,'지우는 중',async p=>{ await(p.ref.pc?ask(pc.trash(p.ref.path)):ns.remove(p)); gone(p); });
-  if(mine) done(true); if(nas.length) done(false); if(r.n) next(i); tell(r,l.length,safe?'휴지통으로 보냈어요':'지웠어요'); });
+  if(mine) done(true); if(nas.length) done(false); if(r.n) next(i); tell(r,l.length,safe?'휴지통으로 보냈어요':'지웠어요'); return !r.lost; }
 
 /* 탐색기에서 끌어다 놓기. 새 자리에 온전히 들어간 뒤에만 원본이 없어진다 */
 const files=e=>[...e.dataTransfer?.types||[]].includes('Files');
