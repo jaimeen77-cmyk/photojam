@@ -50,7 +50,7 @@ let locked=false; // 웹 버전의 첫 로그인 화면. 닫을 수 없다
 const clear=()=>{ seen.disconnect(); more.disconnect(); $('nasGrid').replaceChildren(); urls.forEach(u=>URL.revokeObjectURL(u)); urls=[]; };
 const seen=new IntersectionObserver(l=>{ for(const e of l) if(e.isIntersecting){ seen.unobserve(e.target); thumb(e.target); } },{root:$('nasGrid'),rootMargin:'200px'});
 const more=new IntersectionObserver(l=>{ if(!busy&&l.some(e=>e.isIntersecting)) load(); },{root:$('nasGrid'),rootMargin:'400px'});
-async function thumb(b){ const me=turn; try{ const d=await ask(nas.thumb(b.ref)); if(me!==turn) return; const u=URL.createObjectURL(new Blob([d])); urls.push(u); const i=new Image(); i.alt=''; i.src=u; await i.decode(); b.querySelector('span').replaceChildren(i); }catch{} }
+async function thumb(b){ const me=turn; try{ const d=await ask(nas.thumb(b.ref,'mid')).catch(()=>ask(nas.thumb(b.ref))); if(me!==turn) return; const u=URL.createObjectURL(new Blob([d])); urls.push(u); const i=new Image(); i.alt=''; i.src=u; await i.decode(); b.querySelector('span').replaceChildren(i); }catch{} }
 async function start(){
   box.dataset.view='browse'; box.dataset.mode=mode; $('nasWho').textContent=info.account+' · '+info.address.replace(/^https?:\/\//,'');
   // 저장 폴더는 지난번에 고른 곳에서, 사진 고르기는 지난번에 불러온 곳에서 시작한다

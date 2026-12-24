@@ -17,7 +17,7 @@ test('RAW에서 카메라가 넣은 그림과 방향을 꺼낸다', async () => 
   const f = path.join(tmp, 'x.arw'); fs.writeFileSync(f, Buffer.concat([b, jpeg])); const r = await thumb(f); assert.equal(r.turn, 6); assert.deepEqual(r.data, jpeg);
   const big = Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.alloc(200000)]); // 큰 그림은 둘째 목록에 있다
   const ifd = Buffer.alloc(2 + 24 + 4); ifd.writeUInt16LE(2, 0); [[0x201, b.length + jpeg.length + ifd.length], [0x202, big.length]].forEach(([t, v], i) => { const o = 2 + i * 12; ifd.writeUInt16LE(t, o); ifd.writeUInt16LE(4, o + 2); ifd.writeUInt32LE(1, o + 4); ifd.writeUInt32LE(v, o + 8); });
-  const head = Buffer.concat([b, jpeg]); head.writeUInt32LE(head.length, 8 + 2 + 36); fs.writeFileSync(f, Buffer.concat([head, ifd, big])); assert.deepEqual((await thumb(f)).data, jpeg); assert.deepEqual((await thumb(f, null, true)).data, big, '얼굴을 찾을 때는 큰 그림');
+  const head = Buffer.concat([b, jpeg]); head.writeUInt32LE(head.length, 8 + 2 + 36); fs.writeFileSync(f, Buffer.concat([head, ifd, big])); assert.deepEqual((await thumb(f)).data, jpeg); assert.deepEqual((await thumb(f, null, true)).data, big, '얼굴을 찾을 때는 큰 그림'); assert.deepEqual((await thumb(f, null, 800)).data, big, '크게 보는 목록에서도');
   fs.writeFileSync(f, b); await assert.rejects(preview(f), /range/, '잘린 파일'); fs.writeFileSync(f, 'II'); await assert.rejects(preview(f));
 });
 test('파일의 일부만 읽는다', async () => { const f = path.join(tmp, 'p.jpg'); fs.writeFileSync(f, '0123456789'); assert.equal((await part(f, 0, 4)).toString(), '0123'); assert.equal((await part(f, 8, 100)).toString(), '89'); assert.equal((await part(f, 50, 10)).length, 0); });

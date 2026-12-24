@@ -48,6 +48,7 @@
   <section id="gridView" aria-label="사진 목록">
     <div id="gridBar"><div><h2 id="gridTitle"></h2><p id="gridInfo" role="status"></p></div>
       <select id="gridSort" aria-label="정렬"><option value="new">최신순</option><option value="old">오래된순</option><option value="name">이름순</option><option value="star">별점순</option></select>
+      <div id="gridSize" role="group" aria-label="사진 크기"><button type="button" data-v="small">작게 보기</button><button type="button" data-v="mid">보통 크기</button><button type="button" data-v="fit">화면 맞춤</button></div>
       <button id="findBtn" type="button" aria-expanded="false" aria-controls="find">검색</button>
       <button id="gridTidy" type="button">정리</button><button id="gridAgain" type="button" title="폴더 다시 읽기">새로고침</button></div>
     <div id="find" role="search" hidden>
@@ -57,7 +58,7 @@
     <p id="gridMsg" role="status"></p>
     <div id="gridDo" hidden><span id="gridDoText" role="status"></span><button id="gridDoStop" type="button" hidden>멈춤</button></div>
     <div id="grid" class="photos"></div>
-    <div id="gridPick" hidden><span id="pickInfo" role="status"></span><div id="pickStars" class="stars" role="group" aria-label="고른 사진의 별점"></div><button data-do="move" type="button">이동</button><button data-do="trash" type="button" class="danger">삭제</button><button id="pickAll" type="button">모두 선택</button><button id="pickNone" type="button">선택 해제</button></div>
+    <div id="gridPick" hidden><button id="pickSync" type="button" class="main" title="한 사진의 보정을 고른 사진 모두에 붙여넣기 (Ctrl+Shift+V)">보정 동기화</button><span id="pickInfo" role="status"></span><div id="pickStars" class="stars" role="group" aria-label="고른 사진의 별점"></div><button data-do="move" type="button">이동</button><button data-do="trash" type="button" class="danger">삭제</button><button id="pickAll" type="button">모두 선택</button><button id="pickNone" type="button">선택 해제</button></div>
   </section>
   <p id="gridDrop" hidden></p>
   <section id="info" aria-label="상세 정보" hidden>
@@ -93,7 +94,8 @@
       <button id="eraseOk" class="main" disabled>지우기</button>
     </div>
   </section>
-  <div id="film" class="photos" aria-label="같은 폴더의 사진"></div>
+  <div id="strip"><div id="stripPick" hidden><button id="stripSync" type="button" class="main">보정 동기화</button><span id="stripInfo" role="status"></span><button id="stripAll" type="button">모두 선택</button></div>
+    <div id="stripRow"><button id="stripBtn" type="button" aria-pressed="false" title="여러 장 골라 보정 붙여넣기">선택</button><div id="film" class="photos" aria-label="같은 폴더의 사진"></div></div></div>
   </div>
   <aside>
     <canvas id="hist" width="512" height="120" role="img" aria-label="히스토그램"></canvas>
@@ -260,6 +262,14 @@
     <p id="partMsg" role="alert"></p>
     <div class="row"><button id="partNo" type="button">취소</button><button id="partGo" class="main"></button></div></form>
 </dialog>
+<dialog id="syncBox" aria-labelledby="syncTitle">
+  <form id="syncForm"><h2 id="syncTitle">보정 동기화</h2>
+    <label for="syncFrom">가져올 보정</label><select id="syncFrom"></select>
+    <div id="syncWhat"><h3>붙여넣을 항목 <button id="syncAll" type="button">모두 선택</button></h3><div id="syncList"></div></div>
+    <p id="syncNote" class="hint"></p><p id="syncMsg" role="alert"></p>
+    <div class="row"><button id="syncNo" type="button">취소</button><button id="syncGo" class="main"></button></div></form>
+</dialog>
+<div id="syncDone" role="status" hidden><span id="syncDoneText"></span><button id="syncBack" type="button" hidden>되돌리기</button><button id="syncHide" type="button" aria-label="알림 닫기">×</button></div>
 <dialog id="licBox" aria-labelledby="licTitle">
   <form method="dialog"><h2 id="licTitle">오픈소스 라이선스</h2><pre id="licText" tabindex="0"></pre><div class="row"><button class="main">닫기</button></div></form>
 </dialog>
@@ -355,6 +365,7 @@
 <script src="curve.js"></script>
 <script src="strength.js"></script>
 <script src="presets.js"></script>
+<script src="sync.js"></script>
 <script src="applied.js"></script>
 <script src="compare.js"></script>
 <script src="app.js"></script>

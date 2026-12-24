@@ -1,5 +1,5 @@
 // 사진 목록: 왼쪽 단추, 폴더 켜고 끄기, 별점, 상세 정보, 위치, 검색 조건
-const { fromGrid } = require('./applied-flow.js');
+const { fromGrid } = require('./applied-flow.js'), { sync } = require('./sync-flow.js');
 const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), { jpeg } = require('./exif-make.js');
 const photo = fs.readFileSync(path.join(__dirname, '../../web/sample.jpg')), A1 = { make: 'SONY', cam: 'ILCE-1M2', lens: 'FE 100mm F2.8 Macro GM OSS', sec: [1, 250], f: [28, 10], mm: [100, 1], mm35: 100, ev: [7, 10], meter: 5, wb: 0, flash: 16, iso: 3200 };
 const LUMIX = { make: 'Panasonic', cam: 'DMC-GX85', maker: 'LUMIX G 25/F1.7', sec: [1, 60], f: [17, 10], mm: [25, 1], ev: [0, 10], meter: 3, wb: 0, flash: 9, iso: 200 };
@@ -31,7 +31,7 @@ async function many(page, small, tile, shot) {
 }
 
 // 목록에 '봄'과 '겨울'이 든 작업 폴더 하나만 보일 때 시작한다. root: 그 폴더 이름
-async function search(page, root, shot) {
+async function search(page, root, shot, nasPhotos) {
   const small = await narrow(page), tile = n => page.locator('#grid button', { has: page.locator('b', { hasText: n }) }), folder = async () => { if (small) { await page.click('#rail [data-r=folder]'); await page.waitForTimeout(250); } }, back = async () => { if (small) await page.click('#rail [data-r=folder]'); };
   await text(page, 'gridInfo', '4장');
   // 폴더를 켜고 끈다. 위 폴더를 끄면 모두 사라지고, 하나만 다시 켤 수 있다
@@ -57,7 +57,7 @@ async function search(page, root, shot) {
   await k(page, 'f:date').click(); await k(page, 'o:2025년 12월').click(); await text(page, 'gridInfo', '찾은 사진 1장'); await k(page, 'date#0').fill('2026-03-02'); await k(page, 'date#1').fill('2026-03-02'); await k(page, 'date#1').press('Tab'); await page.waitForFunction(() => document.querySelectorAll('#grid button').length === 1 && document.querySelector('#grid b').textContent === '도마뱀.jpg'); await page.click('#findClear');
   await k(page, 'f:ext').click(); await k(page, 'o:JPG').click(); await text(page, 'gridInfo', '찾은 사진 4장'); await page.click('#findClear'); await k(page, 's:5').click(); await text(page, 'gridInfo', '찾은 사진 1장'); await page.click('#findClear'); await page.fill('#findText', 'macro 꽃'); await text(page, 'gridInfo', '찾은 사진 1장'); await page.click('#findClear'); await page.click('#findBtn'); await text(page, 'gridInfo', '4장');
   await page.selectOption('#gridSort', 'star'); { let l; for (let i = 0; i < 50 && (l = (await names(page)).slice(0, 2)).join() !== '도마뱀.jpg,꽃.jpg'; i++) await page.waitForTimeout(100); assert.deepEqual(l, ['도마뱀.jpg', '꽃.jpg']); } await page.selectOption('#gridSort', 'new');
-  await many(page, small, tile, shot);
+  await many(page, small, tile, shot); if (small || !nasPhotos) await sync(page, ['도마뱀.jpg', '꽃.jpg', '눈.jpg', '옛날.jpg'], shot);
   // 두 번 누르면 보정한다
   if (!small) { await tile('도마뱀').dblclick(); await page.waitForFunction(() => document.getElementById('fileName').textContent === '도마뱀.jpg' && !document.body.matches('.wait,.gridOn')); await page.click('#rail [data-r=grid]'); await page.waitForSelector('#grid', { state: 'visible' }); }
   await fromGrid(page, '꽃.jpg');
@@ -67,7 +67,7 @@ async function search(page, root, shot) {
 async function nas(page, s, shot, go) {
   const d = '/photo/검색'; for (const x of [d, d + '/봄', d + '/겨울']) s.dirs.add(x); for (const [n, b] of Object.entries(SET)) s.files.set(d + '/' + n, b); const small = await narrow(page);
   await page.click('#gridAgain'); await page.waitForTimeout(800); s.log.length = 0; await go('검색'); await page.waitForTimeout(500); if (small) assert.equal(s.log.filter(l => /Download/.test(l)).length, 0, '휴대폰에서는 미리 읽지 않는다');
-  await search(page, '검색', shot); assert.ok(s.sent <= 65536); for (const f of [...s.files.keys()]) if (f.startsWith(d + '/')) s.files.delete(f); for (const x of [d, d + '/봄', d + '/겨울']) s.dirs.delete(x); await page.click('#gridAgain'); }
+  await search(page, '검색', shot, true); assert.ok(s.sent <= 65536); for (const f of [...s.files.keys()]) if (f.startsWith(d + '/')) s.files.delete(f); for (const x of [d, d + '/봄', d + '/겨울']) s.dirs.delete(x); await page.click('#gridAgain'); }
 // PC 폴더: 다시 켜도 별점과 켜 둔 폴더가 남고, 지도는 눌렀을 때만 브라우저로 연다
 async function pc(page, app, tmp, shot) {
   const root = path.join(tmp, '검색'); for (const [n, b] of Object.entries(SET)) { const f = path.join(root, n); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, b); }

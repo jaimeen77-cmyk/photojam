@@ -34,12 +34,12 @@ self.PhotojamPresets=app=>{
     $('newName').value=m==='edit'?p.name:''; $('newGroup').value=m==='edit'?p.group:'내 사전 설정'; $('groupList').replaceChildren(...[...new Set(['내 사전 설정',...list.map(p=>p.group)])].map(g=>{ const o=document.createElement('option'); o.value=g; return o; }));
     $('partBox').showModal(); if(m!=='copy') $('newName').focus(); }
   // 고른 항목의 지금 값
-  function take(){ const P=app.P(), l=picked(), v=Object.fromEntries(l.flatMap(p=>p[2]).filter(k=>k!=='masks').map(k=>[k,structuredClone(P[k])])); return {v,masks:l.some(p=>p[0]==='mask')?strip(P.masks):null}; }
+  function take(P=app.P(),ks=picked().map(p=>p[0])){ const l=app.parts.filter(p=>ks.includes(p[0])), v=Object.fromEntries(l.flatMap(p=>p[2]).filter(k=>k!=='masks').map(k=>[k,structuredClone(P[k])])); return {v,masks:l.some(p=>p[0]==='mask')?strip(P.masks):null}; }
   $('partAll').onclick=()=>{ const on=picked().length<app.parts.length; for(const [k] of app.parts) $('part_'+k).checked=on; };
   $('partForm').onsubmit=e=>{ e.preventDefault(); const no=t=>{ $('partMsg').textContent=t; }, name=$('newName').value.trim(), group=$('newGroup').value.trim()||'내 사전 설정';
     if(mode!=='edit'&&!picked().length) return no('담을 항목을 하나 이상 골라 주세요.'); if(mode!=='copy'&&!name) return no('이름을 적어 주세요.');
     if(mode!=='copy'&&list.some(p=>p.name===name&&p.group===group&&(mode==='save'||p.id!==cur))) return no('이 묶음에 같은 이름이 있어요. 다른 이름을 적어 주세요.');
-    if(mode==='copy'){ remember(); clip=take(); app.store.put('clip',clip); sync(); app.say('보정을 복사했어요. 다른 사진을 열고 붙여넣기를 누르세요.',5000); }
+    if(mode==='copy'){ remember(); clip={...take(),from:app.name()}; app.store.put('clip',{...clip}); clip.fresh=true; sync(); app.say(document.body.classList.contains('filmOn')?'보정을 복사했어요. 아래 사진 띠에서 선택을 눌러 여러 장에 붙여넣거나, 다른 사진을 열고 붙여넣기를 누르세요.':'보정을 복사했어요. 다른 사진을 열고 붙여넣기를 누르세요.',6000); }
     else if(mode==='save'){ remember(); const t=take(), p={id:uid(),name,group,...t,masks:t.masks||[],note:[]}; list=[...list,p]; cur=p.id; save(); render(); app.say('‘'+name+'’ 사전 설정을 저장했어요.',4000); }
     else { Object.assign(find(cur),{name,group}); save(); render(); }
     $('partBox').close(); };
@@ -52,6 +52,8 @@ self.PhotojamPresets=app=>{
   $('presetDel').onclick=()=>{ if(!asking){ asking=true; $('presetDel').textContent='정말 삭제'; return; } list=list.filter(p=>p.id!==cur); cur=null; save(); render(); };
   const sync=()=>{ $('pasteBtn').disabled=!clip||!app.loaded(); };
   Promise.all([app.store.get('presets'),app.store.get('clip')]).then(([l,c])=>{ list=l||[]; clip=c||null; sync(); render(); });
-  return { load, paste, copy:()=>open('copy'), sync, opened(){ cur=null; info(); sync(); }, get cur(){ return find(cur); }, tiles:()=>[...mine.querySelectorAll('button')].map(b=>[b,find(b.dataset.id)]) };
+  // 복사한 보정에서 고른 묶음만 남긴다
+  const cut=({v,masks},ks)=>{ const keys=new Set(app.parts.filter(p=>ks.includes(p[0])).flatMap(p=>p[2])); return {v:Object.fromEntries(Object.entries(v).filter(([k])=>keys.has(k))),masks:ks.includes('mask')?masks:null}; };
+  return { take, cut, get clip(){ return clip; }, load, paste, copy:()=>open('copy'), sync, opened(){ cur=null; info(); sync(); }, get cur(){ return find(cur); }, tiles:()=>[...mine.querySelectorAll('button')].map(b=>[b,find(b.dataset.id)]) };
 };
 }

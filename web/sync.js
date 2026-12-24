@@ -1,0 +1,69 @@
+// 보정 동기화: 한 사진의 보정을 고른 여러 장에 한꺼번에 붙여넣는다. 사진 목록과 보정 화면 아래의 사진 띠에서 쓴다.
+// 사진을 하나씩 열지 않고 기억해 둔 보정값('edit:'+key)만 고친다. 원본 파일은 건드리지 않는다.
+//   was: 바꾸기 전의 보정값. 그 사진을 열면 실행 취소로 돌아갈 수 있다
+//   find: AI 마스크가 든 마스크들. 자리는 사진마다 달라서, 그 사진을 열 때 app.js가 찾아 넣는다
+//   rough: 작은 그림을 목록의 작은 그림으로 어림해서 만들었다는 표시. 그 사진을 열면 다시 만든다
+{
+const $=id=>document.getElementById(id);
+// app: {store, parts, zero, order, same, clip(): 복사한 보정, take(보정값, 묶음 이름들), live(): 지금 연 사진 {key,name,P}, apply(보정): 지금 연 사진에 붙이기, reset(보정값), edited(key,on), thumb(사진), say}
+self.PhotojamSync=app=>{
+  let list=[], from=[], last=null, turn=0, busy=false, hideT=0; const boxes=$('syncList'), box=k=>$('sync_'+k), on=()=>app.parts.map(p=>p[0]).filter(k=>box(k).checked), src=()=>from[+$('syncFrom').value];
+  for(const [k,label] of app.parts){ const l=document.createElement('label'); l.className='check'; l.innerHTML=`<input id="sync_${k}" type="checkbox">`; l.append(label); boxes.append(l); }
+  const has=(set,[k,,keys])=>k==='mask'?!!set.masks:keys.some(q=>q in set.v), saved=()=>{ try{ return localStorage.getItem('photojam-parts-sync')?.split(','); }catch{} };
+  function done(t,back=false){ clearTimeout(hideT); $('syncDoneText').textContent=t; $('syncBack').hidden=!back; $('syncDone').hidden=!t; if(t) hideT=setTimeout(()=>{ $('syncDone').hidden=true; },back?30000:7000); }
+  // 가져올 보정이 바뀌면 고를 수 있는 항목도 바뀐다. 복사한 보정에는 복사할 때 고른 항목만 있다
+  function pick(){ const s=src(), was=saved(); for(const p of app.parts){ const b=box(p[0]), ok=!s.set||has(s.set,p); b.disabled=!ok; b.checked=ok&&(s.set?true:was?was.includes(p[0]):p[3]); } count(); }
+  const targets=()=>list.filter(p=>p.key!==src().key);
+  function count(){ const l=targets(), n=l.filter(p=>p.had).length; $('syncGo').textContent=l.length+'장에 붙여넣기'; $('syncGo').disabled=!l.length||busy; $('syncNote').textContent=!l.length?'보정을 가져올 사진만 골랐어요. 붙여넣을 사진을 더 골라 주세요.':n?'이미 보정한 '+n+'장은 고른 항목이 새 값으로 바뀌어요.':''; }
+
+  // l: 붙여넣을 사진들, grid: 사진 목록에서 골랐는지
+  async function open(l,grid){
+    if(!l.length||busy||$('syncBox').open) return; const live=app.live(), clip=app.clip(), old=await Promise.all(l.map(p=>app.store.get('edit:'+p.key)));
+    list=l.map((p,i)=>({...p,had:old[i]?.size===p.size}));
+    const copied=clip&&{set:clip,label:'복사한 보정'+(clip.from?' ('+clip.from+')':'')}, now=live&&!app.same(live.P,app.zero())&&{key:live.key,name:live.name,label:'지금 연 사진 ('+live.name+')'}, mine=list.filter(p=>p.had&&p.key!==live?.key).map(p=>({key:p.key,label:p.name}));
+    // 방금 복사했으면 그것을, 목록에서 보정한 사진을 하나만 함께 골랐으면 그 사진을 먼저 권한다
+    const first=copied&&clip.fresh?copied:grid&&mine.length===1&&!list.some(p=>p.key===now?.key)?mine[0]:now||copied||mine[0]; if(!first) return done('붙여넣을 보정이 없어요. 사진 하나를 먼저 보정하거나 보정 복사를 눌러 주세요.');
+    from=[...new Set([first,copied,now,...mine])].filter(Boolean); $('syncFrom').replaceChildren(...from.map((s,i)=>new Option(s.label,i))); $('syncFrom').value=0; $('syncMsg').textContent=''; pick(); $('syncBox').showModal();
+  }
+  $('syncFrom').onchange=pick; $('syncNo').onclick=()=>$('syncBox').close();
+  $('syncAll').onclick=()=>{ const l=app.parts.map(p=>box(p[0])).filter(b=>!b.disabled), v=!l.every(b=>b.checked); for(const b of l) b.checked=v; };
+  $('syncForm').onsubmit=async e=>{ e.preventDefault(); const k=on(), s=src(), l=targets(); if(!l.length||busy) return; if(!k.length) return $('syncMsg').textContent='붙여넣을 항목을 하나 이상 골라 주세요.';
+    if(!s.set) try{ localStorage.setItem('photojam-parts-sync',k.join()); }catch{}
+    busy=true; $('syncGo').disabled=true;
+    try{ let set; if(s.set) set=app.cut(s.set,k); else { const live=app.live(), v=live?.key===s.key?{p:live.P}:await app.store.get('edit:'+s.key); if(!v) throw new Error('no edit'); set=app.take({...v.p,...(v.find&&{masks:[...v.find,...v.p.masks]})},k); }
+      $('syncBox').close(); await paste(l,set); }
+    catch(x){ console.error(x); $('syncBox').close(); done('보정을 붙여넣지 못했어요. 다시 해 주세요.'); } finally{ busy=false; } };
+
+  async function paste(l,{v,masks}){
+    const me=++turn, did=[], draw=[], ai=!!masks?.some(m=>m.parts.some(p=>p.kind==='ai')); let bad=0; last=null; done(l.length+'장에 붙여넣는 중이에요');
+    const live=app.live(), open=l.find(p=>p.key===live?.key);
+    for(const p of l){ if(p===open) continue; const old=await app.store.get('edit:'+p.key), had=old?.size===p.size?old:null, was={...app.zero(),...had?.p}, q={...was,...structuredClone(v),pre:null}; let find=had?.find||null;
+      if(masks){ find=ai?masks:null; q.masks=ai?[]:PhotojamMasks.copy(masks).map(m=>({...m,id:id(),parts:m.parts.map(p=>({...p,id:id()}))})); }
+      q.log=app.order(was.log,q); const none=!find&&app.same(q,app.zero());
+      if(none) await app.store.del('edit:'+p.key); else await app.store.put('edit:'+p.key,{p:q,size:p.size,img:null,was,find,rough:true});
+      did.push({p,old:had,q:none?null:q,find}); app.edited(p.key,!none); if(!none) draw.push({p,q}); }
+    // 지금 열려 있는 사진은 화면에서 바로 바꾼다. 실행 취소도 그대로 된다
+    if(open){ const old=await app.store.get('edit:'+open.key); if(await app.apply({v,masks})&&app.live()?.key===open.key) did.push({p:open,old,q:structuredClone(app.live().P)}); else bad++; }
+    if(!did.length) return done('보정을 붙여넣지 못했어요.');
+    last=did; done(did.length+'장에 보정을 붙여넣었어요.'+(bad?' 지금 연 사진에는 붙여넣지 못했어요.':'')+(ai&&draw.length?' AI 마스크는 사진을 열 때 자리를 찾아 넣어요.':''),true); thumbs(draw,me).catch(console.error);
+  }
+  const id=()=>Math.random().toString(36).slice(2,10);
+
+  // 목록의 작은 그림에 보정을 입힌다. 사진을 열지 않으므로 대강의 모습이다
+  async function thumbs(l,me){ if(!l.length) return; const E=new PhotoEngine(document.createElement('canvas'));
+    try{ for(const {p,q} of l){ if(me!==turn) return; try{
+        const b=await createImageBitmap(await app.thumb(p,800)); E.setImage(b); b.close(); const o=E.outSize(q), f=Math.min(1,800/Math.max(o.w,o.h)), w=Math.max(1,Math.round(o.w*f)), h=Math.max(1,Math.round(o.h*f)), c=document.createElement('canvas'); c.width=w; c.height=h;
+        c.getContext('2d').putImageData(new ImageData(E.read(q,w,h),w,h),0,0); const img=await new Promise(ok=>c.toBlob(ok,'image/jpeg',.85)), now=await app.store.get('edit:'+p.key);
+        if(me!==turn||!img||!now?.rough||!app.same(now.p,q)) continue; await app.store.put('edit:'+p.key,{...now,img}); app.edited(p.key,true); }catch(e){ console.warn('작은 그림',e); } await new Promise(r=>setTimeout(r)); } }
+    finally{ E.gl.getExtension('WEBGL_lose_context')?.loseContext(); } }
+
+  // 되돌리기. 붙여넣은 뒤에 따로 고친 사진은 건드리지 않는다
+  $('syncBack').onclick=async()=>{ const l=last; if(!l||busy) return; last=null; busy=true; turn++; let n=0, kept=0;
+    try{ for(const {p,old,q,find} of l){ const live=app.live(), here=live?.key===p.key, now=here?live.P:(await app.store.get('edit:'+p.key))?.p, core=x=>!x||app.same(x,app.zero())?null:{...x,...(find&&{masks:0,log:0})};
+        if(!app.same(core(now),core(q))){ kept++; continue; }
+        if(here) app.reset({...app.zero(),...old?.p}); else if(old) await app.store.put('edit:'+p.key,old); else await app.store.del('edit:'+p.key); app.edited(p.key,!!old); n++; }
+      done(n+'장을 붙여넣기 전으로 되돌렸어요.'+(kept?' 그 뒤에 고친 '+kept+'장은 그대로 두었어요.':'')); } finally{ busy=false; } };
+  $('syncHide').onclick=()=>done('');
+  return { open, close(){ if(!$('syncBox').open) return false; $('syncBox').close(); return true; } };
+};
+}

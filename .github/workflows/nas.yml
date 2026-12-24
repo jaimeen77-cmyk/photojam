@@ -33,6 +33,10 @@ jobs:
           sh desktop/test/spk-nginx.sh
       - name: 연결과 저장 확인
         run: CHROME=$(which google-chrome) node desktop/test/web.js
+      - name: 로그인과 기기의 폴더 확인
+        run: |
+          CHROME=$(which google-chrome) node desktop/test/web.js folders
+          CHROME=$(which google-chrome) node desktop/test/web.js folders plain
       - uses: actions/upload-artifact@v7
         with:
           path: dist-spk/photojam-nas-*.spk

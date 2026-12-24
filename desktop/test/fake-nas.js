@@ -5,7 +5,7 @@ const http = require('node:http'), https = require('node:https'), fs = require('
 const SITE = '/webman/3rdparty/photojam/', TYPES = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json' }; // 나머지는 DSM이 모르는 형식일 수 있어 일부러 알려 주지 않는다
 const CSP = "base-uri 'self'; default-src 'self' 'unsafe-eval' data: blob:; connect-src 'self' data: ws: wss: http: https:; font-src 'self' data:; form-action 'self'; frame-ancestors 'self'; img-src 'self' data: blob:; script-src 'self' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'";
 function fakeNas({ tls, photo, raw, otp = '', site }) {
-  const s = { missing: [], account: 'jam', password: 'p&w "1+1"=한글', otp, device: 'dev-1', sid: '', n: 0, logins: 0, log: [], tasks: new Map(), links: new Map(), bin: new Map(), albums: new Map(), files: new Map(), dirs: new Set(['/photo', '/photo/보정', '/photo/여행 2026', '/photo/#recycle', '/home']) };
+  const s = { missing: [], account: 'jam', password: 'p&w "1+1"=한글', otp, device: 'dev-1', sid: '', n: 0, logins: 0, thumbs: [], log: [], tasks: new Map(), links: new Map(), bin: new Map(), albums: new Map(), files: new Map(), dirs: new Set(['/photo', '/photo/보정', '/photo/여행 2026', '/photo/#recycle', '/home']) };
   s.files.set('/photo/보정/있던 사진_포토잼.jpg', Buffer.from('원래 있던 파일'));
   const api = {}; const add = (n, max, json = true) => { api[n] = { minVersion: 1, maxVersion: max, path: 'entry.cgi', ...(json && { requestFormat: 'JSON' }) }; };
   add('SYNO.API.Auth', 7); for (const t of ['SYNO.Foto', 'SYNO.FotoTeam']) for (const a of ['Browse.Folder', 'Browse.Item', 'Thumbnail', 'Download']) add(t + '.' + a, 2);
@@ -28,9 +28,9 @@ function fakeNas({ tls, photo, raw, otp = '', site }) {
     if (name === 'SYNO.API.Auth' && method === 'login') {
       s.logins++; if (p.account !== s.account || p.passwd !== s.password) return E(400);
       if (s.otp && p.device_id !== s.device) { if (!p.otp_code) return E(403); if (p.otp_code !== s.otp) return E(404); }
-      s.sid = 'sid-' + ++s.n; return O({ sid: s.sid, synotoken: 'tok-' + s.n, did: s.device });
+      s.sid = 'sid-' + ++s.n; s.token = 'tok-' + s.n; return O({ sid: s.sid, synotoken: s.token, did: s.device });
     }
-    if (!s.sid || p._sid !== s.sid) return E(119); if (p.SynoToken !== 'tok-' + s.n) return E(119);
+    if (!s.sid || p._sid !== s.sid) return E(119); if (p.SynoToken !== s.token) return E(119);
     if (name === 'SYNO.API.Auth') { s.sid = ''; return { success: true }; }
     if (name === 'SYNO.FileStation.Upload') {
       if (!file) return E(1802); if (!s.dirs.has(p.path)) return E(408); const f = p.path + '/' + file.name;
@@ -57,7 +57,7 @@ function fakeNas({ tls, photo, raw, otp = '', site }) {
       case 'Thumbnail.get': return v.cache_key === v.id + '_1700' && v.type === 'unit' ? photo : E(120);
       case 'Download.download': {
         const q = name.includes('Foto') ? photos.find(x => x.id === v.unit_id?.[0] && team && v.cache_key === x.id + '_1700')?.data : s.files.get(v.path?.[0]); return q || E(120); }
-      case 'Thumb.get': return !s.files.has(v.path) ? E(408) : v.path.includes('/얼굴/') && v.size === 'large' ? s.files.get(v.path) : photo; // 얼굴 시험에서만 진짜 그림을 준다
+      case 'Thumb.get': s.thumbs.push(v.size); return !s.files.has(v.path) ? E(408) : v.path.includes('/얼굴/') && v.size === 'large' ? s.files.get(v.path)  : s.sizes?.[v.size] || photo; // 얼굴 시험에서만 진짜 그림을 준다
       case 'List.list_share': return O({ offset: 0, total: 2, shares: [{ isdir: true, name: 'photo', path: '/photo' }, { isdir: true, name: 'home', path: '/home' }] });
       case 'List.list': {
         if (!s.dirs.has(v.folder_path)) return E(408);

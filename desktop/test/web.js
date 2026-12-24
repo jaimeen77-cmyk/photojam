@@ -38,9 +38,10 @@ async function folders(context, page, site, plain, host, bad) {
     // 새 탭이나 다른 브라우저로 들어온 사람은 로그인부터 한다
     const other = await context.newPage(); await other.goto(url); await other.waitForSelector('#nasId'); assert.ok(!await other.isVisible('#open')); await other.close();
     // 휴대폰: 사진을 골라 모은다. 또 고르면 더해지고, 같은 사진은 하나만 둔다
-    const c = await context.browser().newContext({ viewport: { width: 393, height: 760 }, userAgent: 'Mozilla/5.0 (Linux; Android 14) Mobile', hasTouch: true, isMobile: true, ignoreHTTPSErrors: true }), p = await c.newPage(); p.setDefaultTimeout(30000); p.on('pageerror', e => bad.push(e.message));
-    await p.goto(url); await login(p); const add = async l => { if (!await p.isVisible('#addPc')) await p.click('#treeBtn'); const [f] = await Promise.all([p.waitForEvent('filechooser'), p.click('#addPc')]); assert.ok(f.isMultiple()); await f.setFiles(l); };
-    await add([path.join(dir, '집.jpg')]); await text(p, 'gridInfo', '1장'); await p.waitForTimeout(400); await add([path.join(dir, '집.jpg'), path.join(sub, '섬.jpg')]); await text(p, 'gridInfo', '2장'); await tile(p, '고른 사진/섬.jpg').locator('img').waitFor();
+    const c = await context.browser().newContext({ viewport: { width: 393, height: 760 }, userAgent: 'Mozilla/5.0 (Linux; Android 14) Mobile', hasTouch: true, isMobile: true, ignoreHTTPSErrors: true }), p = await c.newPage(); p.setDefaultTimeout(30000); p.on('pageerror', e => bad.push(e.message)); p.on('console', m => { if (m.type() === 'error') bad.push('휴대폰 ' + m.text()); });
+    try { await p.goto(url); await login(p); const add = async l => { if (!await p.isVisible('#addPc')) await p.locator('#treeBtn:visible, #rail [data-r=folder]:visible').first().click(); const [f] = await Promise.all([p.waitForEvent('filechooser'), p.click('#addPc')]); assert.ok(f.isMultiple()); await f.setFiles(l); };
+    await add([path.join(dir, '집.jpg')]); await text(p, 'gridInfo', '1장'); await p.waitForTimeout(400); await add([path.join(dir, '집.jpg'), path.join(sub, '섬.jpg')]); await text(p, 'gridInfo', '2장'); await tile(p, '고른 사진/섬.jpg').locator('img').waitFor(); }
+    catch (e) { if (process.env.PHOTOJAM_SHOTS) await p.screenshot({ path: path.join(process.env.PHOTOJAM_SHOTS, 'fail-휴대폰.png') }); throw e; }
     if (process.env.PHOTOJAM_SHOTS) { await p.screenshot({ path: path.join(process.env.PHOTOJAM_SHOTS, 'w-휴대폰.png') }); await page.screenshot({ path: path.join(process.env.PHOTOJAM_SHOTS, 'w-PC.png') }); }
     await c.close(); assert.deepEqual(s.missing, []); console.log('로그인과 기기의 사진 확인 완료');
   } finally { nas.close(); fs.rmSync(dir, { recursive: true, force: true }); }
@@ -53,8 +54,8 @@ async function folders(context, page, site, plain, host, bad) {
   assert.ok(app[/dsmappname="(.+)"/.exec(info)[1]]); assert.match(info, /^version="\d+(\.\d+)*-\d+"$/m);
   // DSM 7은 메뉴의 주소를 맨 위(/)에서부터 푼다
   assert.equal(new URL(app['kr.photojam.app'].url, 'http://nas/').pathname, SITE + 'index.html');
-  // 이름으로 열면 http에서는 진짜 시놀로지처럼 안전하지 않은 곳으로 친다(127.0.0.1은 예외라 시험이 안 된다)
-  const host = plain ? 'nas.test' : '127.0.0.1', browser = await chromium.launch({ executablePath: process.env.CHROME || '/opt/pw-browsers/chromium', args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--host-resolver-rules=MAP nas.test 127.0.0.1'] });
+  // LC_ALL: 크롬이 한글 이름의 파일을 읽게 한다. 이름으로 열면 http에서는 진짜 시놀로지처럼 안전하지 않은 곳으로 친다(127.0.0.1은 예외라 시험이 안 된다)
+  const host = plain ? 'nas.test' : '127.0.0.1', browser = await chromium.launch({ env: { ...process.env, LC_ALL: 'C.UTF-8' }, executablePath: process.env.CHROME || '/opt/pw-browsers/chromium', args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--host-resolver-rules=MAP nas.test 127.0.0.1'] });
   const context = await browser.newContext({ viewport: { width: 1400, height: 900 }, ignoreHTTPSErrors: true }), page = await context.newPage(), bad = [];
   await context.addCookies([{ name: 'id', value: 'dsm-session', domain: host, path: '/' }]);
   page.setDefaultTimeout(30000); page.on('pageerror', e => bad.push(e.message)); page.on('console', m => m.type() === 'error' && bad.push(m.text()));
