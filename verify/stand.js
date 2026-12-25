@@ -10,15 +10,15 @@ const walk = (d, at = '') => fs.readdirSync(path.join(d, at), { withFileTypes: t
 async function stand({ kind, version, home, photos, ask, exe }) {
   if (process.platform === 'linux') process.env.LC_ALL = 'C.UTF-8'; // 크롬과 자바가 한글 이름의 파일을 읽게 한다
   const errors = [], watch = page => { page.setDefaultTimeout(60000); page.on('pageerror', e => errors.push('오류: ' + e.message)); page.on('console', m => { if (['error', 'warning'].includes(m.type())) /GL Driver Message/.test(m.text()) || errors.push(m.type() + ': ' + m.text()); }); page.on('response', r => { if (r.status() >= 400) errors.push(`${r.status()}: ${r.url()}`); }); };
-  const env = process.env, notes = [];
+  const env = process.env, notes = [], code = exe ? '' : build(kind, version), born = Date.now(); // born: 화면을 만드는 시간은 앱을 켜는 시간이 아니다
   const chrome = () => chromium.launch({ env, executablePath: process.env.CHROME || (fs.existsSync('/opt/pw-browsers/chromium') ? '/opt/pw-browsers/chromium' : undefined), args: ['--no-sandbox', ...GL] });
   const files = page => page.on('filechooser', async c => { const l = await ask({ kind: 'file', title: '파일 고르기', many: c.isMultiple() }); if (l) await c.setFiles(l).catch(e => errors.push('파일 고르기: ' + e.message)); });
   fs.mkdirSync(home, { recursive: true });
 
   if (kind === 'pc') {
-    const app0 = exe ? null : build('pc', version), data = path.join(home, 'data'), pics = path.join(home, '사진'); if (!fs.existsSync(pics)) fs.cpSync(photos, pics, { recursive: true });
+    const data = path.join(home, 'data'), pics = path.join(home, '사진'); if (!fs.existsSync(pics)) fs.cpSync(photos, pics, { recursive: true });
     const start = async () => {
-      const args = ['--user-data-dir=' + data, ...GL, ...(process.platform === 'linux' ? ['--no-sandbox'] : [])], app = await _electron.launch(exe ? { executablePath: exe, args, env } : { executablePath: need('electron'), args: [app0, ...args], env });
+      const args = ['--user-data-dir=' + data, ...GL, ...(process.platform === 'linux' ? ['--no-sandbox'] : [])], app = await _electron.launch(exe ? { executablePath: exe, args, env } : { executablePath: need('electron'), args: [code, ...args], env });
       const page = await app.firstWindow(); watch(page);
       await app.evaluate(({ app, dialog, shell }, pics) => { app.setPath('pictures', pics); shell.showItemInFolder = p => { global.asks.push({ kind: 'told', title: '탐색기가 열려 이 파일을 보여 줌: ' + p }); }; shell.openExternal = async u => { global.asks.push({ kind: 'told', title: '브라우저가 열림: ' + u }); };
         global.asks = []; global.n = 0; global.wait = {}; dialog.showOpenDialog = (w, o) => new Promise(ok => { const id = ++global.n; global.wait[id] = ok; global.asks.push({ id, kind: o.properties.includes('openDirectory') ? 'folder' : 'file', title: o.title, many: o.properties.includes('multiSelections') }); }); }, pics);
@@ -27,12 +27,12 @@ async function stand({ kind, version, home, photos, ask, exe }) {
       return { app, page, poll };
     };
     let now = await start(); const stop = async () => { clearInterval(now.poll); await now.app.close(); };
-    return { get page() { return now.page; }, get app() { return now.app; }, errors, notes, scale: 1, place: pics, saved: () => walk(pics).filter(f => !fs.existsSync(path.join(photos, f))).map(f => path.join(pics, f)),
+    return { get page() { return now.page; }, get app() { return now.app; }, born, errors, notes, scale: 1, place: pics, saved: () => walk(pics).filter(f => !fs.existsSync(path.join(photos, f))).map(f => path.join(pics, f)),
       restart: async () => { await stop(); now = await start(); }, close: stop };
   }
 
   const nasPhotos = Object.fromEntries(walk(photos).map(f => [f.startsWith('여행') ? '/photo/여행 2026/' + path.basename(f) : '/photo/' + f.split(path.sep).join('/'), fs.readFileSync(path.join(photos, f))])), { fakeNas, SITE } = require('../desktop/test/fake-nas.js');
-  const nas = await fakeNas({ photo: fs.readFileSync(path.join(ROOT, 'web/sample.jpg')), own: nasPhotos, site: kind === 'nas' ? build('nas', version) : undefined }); Object.assign(nas.state, LOGIN);
+  const nas = await fakeNas({ photo: fs.readFileSync(path.join(ROOT, 'web/sample.jpg')), own: nasPhotos, site: kind === 'nas' ? code : undefined }); Object.assign(nas.state, LOGIN);
   for (const f of Object.keys(nasPhotos)) for (let d = path.posix.dirname(f); d !== '/'; d = path.posix.dirname(d)) nas.state.dirs.add(d);
   const down = path.join(home, '받은 파일'); fs.mkdirSync(down, { recursive: true });
   // 앱이 시놀로지에 새로 넣은 사진은 받은 파일 폴더에 꺼내 볼 수 있게 한다
@@ -48,10 +48,10 @@ async function stand({ kind, version, home, photos, ask, exe }) {
       self.showDirectoryPicker = async () => { const p = await photojamPick(); if (!p) throw new DOMException('취소', 'AbortError'); const top = await (await navigator.storage.getDirectory()).getDirectoryHandle(p.name, { create: true });
         for (const { at, b } of p.files) { let d = top; for (const n of at.slice(0, -1)) d = await d.getDirectoryHandle(n, { create: true }); const w = await (await d.getFileHandle(at.at(-1), { create: true })).createWritable(); await w.write(await (await fetch('data:;base64,' + b)).blob()); await w.close(); } return top; }; });
   } else {
-    const www = build('phone', version), gallery = path.join(home, '갤러리/포토잼'), jobs = new Map(); let n = 0; fs.mkdirSync(gallery, { recursive: true });
+    const gallery = path.join(home, '갤러리/포토잼'), jobs = new Map(); let n = 0; fs.mkdirSync(gallery, { recursive: true });
     // PhotoSaverPlugin.java와 UpdaterPlugin.java 흉내
     const PhotoSaver = { begin: o => { let f = path.join(gallery, o.name); const { dir, name, ext } = path.parse(f); for (let i = 1; fs.existsSync(f); i++) f = path.join(dir, `${name} (${i})${ext}`); fs.writeFileSync(f, ''); jobs.set(String(++n), f); return { id: String(n) }; }, append: o => { fs.appendFileSync(jobs.get(o.id), Buffer.from(o.data, 'base64')); return {}; }, finish: () => ({}), cancel: o => { fs.rmSync(jobs.get(o.id), { force: true }); return {}; } };
-    const { phoneHost } = require('../desktop/test/phone-host.js'), tmp = path.join(home, 'phone'); fs.mkdirSync(tmp); host = await phoneHost(tmp, www, { PhotoSaver, Updater: { check: () => ({}) }, App: { minimizeApp: () => { notes.push('앱이 뒤로 물러나고 휴대폰의 첫 화면이 나옴'); return {}; } } });
+    const { phoneHost } = require('../desktop/test/phone-host.js'), tmp = path.join(home, 'phone'); fs.mkdirSync(tmp); host = await phoneHost(tmp, code, { PhotoSaver, Updater: { check: () => ({}) }, App: { minimizeApp: () => { notes.push('앱이 뒤로 물러나고 휴대폰의 첫 화면이 나옴'); return {}; } } });
     fs.cpSync(photos, host.real('primary/DCIM'), { recursive: true }); url = host.url;
     const { trash } = host.disk; Object.assign(host.disk, {
       pick: async () => { const l = await ask({ kind: 'folder', title: '안드로이드의 폴더 고르기' }); return l ? { tree: 'content://tree', dir: 'primary/DCIM' + (path.basename(l[0]) === 'DCIM' ? '' : '/' + path.relative(host.real('primary/DCIM'), l[0]).split(path.sep).join('/')) } : {}; },
@@ -61,7 +61,7 @@ async function stand({ kind, version, home, photos, ask, exe }) {
   }
   const start = async () => { const page = await context.newPage(); watch(page); files(page); page.on('download', async d => { const f = path.join(down, d.suggestedFilename()); await d.saveAs(f).catch(e => errors.push(e.message)); notes.push('브라우저가 파일을 받음: ' + d.suggestedFilename()); }); if (host) await host.attach(page); await page.goto(url); return page; };
   let page = await start();
-  return { get page() { return page; }, errors, notes, scale: kind === 'phone' ? 1.75 : 1, nas, login: { ...LOGIN, url: nas.url }, place: host ? host.real('primary/DCIM') : photos,
+  return { get page() { return page; }, born, errors, notes, scale: kind === 'phone' ? 1.75 : 1, nas, login: { ...LOGIN, url: nas.url }, place: host ? host.real('primary/DCIM') : photos,
     saved: () => [...walk(home).map(f => path.join(home, f)).filter(f => /갤러리|받은 파일|store/.test(f) && !f.includes('시놀로지/') && !(host && fs.existsSync(path.join(photos, path.relative(host.real('primary/DCIM'), f))))), ...onNas()],
     restart: async () => { await page.close(); page = await start(); }, back: () => page.evaluate(() => self.listeners?.['App.backButton']?.({ canGoBack: false })),
     close: async () => { await browser.close(); host?.close(); nas.close(); } };
