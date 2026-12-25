@@ -146,4 +146,18 @@ async function auto(page, app, tmp) {
   await page.evaluate(() => { self.rawLog.sizes = []; }); await tile(3).dblclick(); await shown(page, '3.dng'); assert.ok((await log()).sizes.includes(2400), '열 때는 원본 크기로 현상한다'); const quick = await values(); await fold.only(page, 'basic'); await page.click('#auto'); await page.waitForTimeout(300); const full = await values(); assert.ok(quick.some(v => v) && quick.every((v, i) => Math.abs(v - full[i]) <= (i ? 1 : .05) + 1e-9), `원본 크기로 잰 값과 같다: ${quick} / ${full}`);
   await page.evaluate(() => { self.Worker = self.plainWorker; }); await page.click('#libBtn'); console.log('RAW 여러 장 자동 보정 확인 완료');
 }
-module.exports = { dng, pc, phone, ahead, auto };
+// 한 번 현상한 RAW는 내보내기에서도 다시 현상하지 않는다. 앱을 다시 켜서 메모리에 둔 것을 비운 뒤에도 디스크 캐시의 것을 쓴다
+async function exported(page, app, tmp) {
+  const dir = path.join(tmp, 'RAW 내보내기'), out = path.join(tmp, 'RAW 내보낸 곳'), names = ['1', '2', '3', '4']; fs.mkdirSync(dir); fs.mkdirSync(out); names.forEach((n, i) => fs.writeFileSync(path.join(dir, n + '.dng'), dng(640 + i * 32, 440, 5)));
+  const pick = d => app.evaluate(({ dialog }, d) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [d] }); }, d), tile = f => page.locator(`#grid button[title*="RAW 내보내기/${f}.dng"]`), grid = async () => { if (!await page.isVisible('#grid')) await page.click('#libBtn'); await tile(1).waitFor(); };
+  await pick(dir); if (!await page.isVisible('#addPc')) await page.click('#libBtn'); await page.click('#addPc'); await tile(4).waitFor(); const n = counter(page);
+  // 모두 골라 내보내고, 그동안 나온 글을 돌려준다
+  const run = async () => { await grid(); if (await page.isVisible('#pickNone')) await page.click('#pickNone'); await tile(1).click(); for (const f of names.slice(1)) await tile(f).click({ modifiers: ['Control'] }); await page.click('#pickSave'); await page.selectOption('#target', 'pc'); await pick(out); await page.click('#dirPick'); await page.waitForFunction(d => document.getElementById('dir').textContent === d, out);
+    await page.evaluate(() => { self.said = []; const i = document.getElementById('saveInfo'); new MutationObserver(() => self.said.push(i.textContent)).observe(i, { childList: true }); }); await page.click('#saveGo'); await page.waitForFunction(() => /^4장을.*내보냈어요/.test(document.getElementById('saveInfo').textContent), null, { timeout: 90000 }); await page.click('#saveCancel'); return page.evaluate(() => self.said.some(t => /현상/.test(t))); };
+  // 1과 2는 잠깐씩만 보고 지나간다. 3은 미리 열어 둔 것이다
+  await tile(1).dblclick(); await shown(page, '1.dng'); await page.click('#film button[title*="RAW 내보내기/2.dng"]'); await shown(page, '2.dng'); await page.waitForTimeout(6000); const seen = n.n; assert.ok(seen >= 2 && seen <= 4, '본 사진: ' + seen);
+  await page.reload(); await page.waitForTimeout(1500); await page.waitForFunction(() => !document.body.classList.contains('wait')); await page.waitForTimeout(1500); const again = n.n; await run(); assert.ok(n.n <= 4, `한 장에 한 번만 현상한다: ${seen}, ${again}, ${n.n}`);
+  await page.waitForTimeout(4000); await page.reload(); await page.waitForTimeout(1500); await page.waitForFunction(() => !document.body.classList.contains('wait')); const was = n.n; assert.equal(was, 4); assert.equal(await run(), false, '현상한다는 글이 나오지 않는다'); assert.equal(n.n, was, '다시 내보내도 현상하지 않는다');
+  assert.equal(fs.readdirSync(out).length, 8); n.stop(); console.log('내보낼 때 다시 현상하지 않기 확인 완료');
+}
+module.exports = { dng, pc, phone, ahead, exported, auto };
