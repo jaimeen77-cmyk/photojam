@@ -15,7 +15,7 @@ self.PhotojamExport=({shots,edit,open,store,phone,decor})=>async(list,{fmt,size,
       catch(e){ if(c) c.width=c.height=0; if(e===HALT) break; if(!e.nas&&!e.say) console.error(e);
         if(STOP.includes(e.nas?.code)){ stop=e.message; break; }
         if(made) shut.add(key); bad.push({p,why:e.nas||e.say?e.message:made?'파일을 쓰지 못했어요. 쓰기 권한과 남은 공간을 확인해 주세요.':/memory|alloc|canvas/i.test(e.message)?'메모리가 부족해요. 크기를 줄여서 다시 해 보세요.':'사진을 만들지 못했어요.'}); }
-      await new Promise(r=>setTimeout(r)); } }
+      await PhotoEngine.rest(); } }
   finally{ tool?.close(); }
   return {done,bad,cut,stop,left:list.slice(i)}; };
 // 다 만든 그림을 파일로 바꾼다
