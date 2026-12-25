@@ -174,19 +174,23 @@ function rows(l){ $('linkList').replaceChildren(...l.map(x=>{ const li=document.
     add('공유 끊기',async b=>{ if(!await question({title:'이 링크를 끊을까요?',text:x.name+' 링크를 받은 사람이 더는 열 수 없어요. 사진과 파일은 그대로 있어요.',go:'끊기',stop:true})) return; const me=linking; b.disabled=true;
       try{ await ask(nas.unshare({kind:x.kind,id:x.id})); if(me!==linking) return; li.remove(); $('linkMsg').textContent=x.name+' 링크를 끊었어요.'; $('linkAll').hidden=true; }catch(e){ if(me!==linking) return; b.disabled=false; lost(e); } }).classList.add('danger');
     li.append(n,p,u,d); return li; })); }
-function lost(e){ if(!e.nas) console.error(e); if(LOST.includes(e.nas?.code)){ link.close(); return fail(e); } $('linkMsg').textContent=e.nas?e.message:'처리하지 못했어요.'; }
-$('nasShare').onclick=()=>{ const p=chosen(), f=folders(), items=[...p,...f].map(b=>b.item); if(!items.length) return; const album=items.filter(i=>!i.ref.path&&!i.folder).length, n=(album?1:0)+items.length-album;
+// 작업 폴더 목록에서 연 공유 창이면 시놀로지 창이 닫혀 있으므로, 로그인 화면을 보여 주려면 먼저 연다
+function lost(e){ if(!e.nas) console.error(e); if(LOST.includes(e.nas?.code)){ link.close(); if(!box.open){ title('open'); note(); box.showModal(); } return fail(e); } $('linkMsg').textContent=e.nas?e.message:'처리하지 못했어요.'; }
+$('nasShare').onclick=()=>{ const items=[...chosen(),...folders()].map(b=>b.item); if(items.length) share(items,$('nasCount').textContent.replace(' 선택','')+'을'); };
+// what: 무엇을 공유하는지 조사까지 붙여 적은 글, more: 덧붙일 글
+function share(items,what,more){ const album=items.filter(i=>!i.ref.path&&!i.folder).length, n=(album?1:0)+items.length-album;
   linkView('공유 링크 만들기',true); $('linkPw').value=''; $('linkDownRow').hidden=!album; $('linkDown').checked=true;
-  $('linkWhat').textContent=$('nasCount').textContent.replace(' 선택','')+(n===1?'을 링크 하나로 만들어요.':'을 링크 '+n+'개로 만들어요.')+(album?' 사진은 시놀로지 포토에 앨범으로 묶여요.':'')+(items.length>album?' 폴더와 파일은 내려받을 수 있어요.':'');
+  $('linkWhat').textContent=what+(n===1?' 링크 하나로 만들어요.':' 링크 '+n+'개로 만들어요.')+(album?' 사진은 시놀로지 포토에 앨범으로 묶여요.':'')+(more||(items.length>album?' 폴더와 파일은 내려받을 수 있어요.':''));
   $('linkGo').onclick=async()=>{ const days=+$('linkDays').value, d=new Date(); d.setDate(d.getDate()+days); const until=days?[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-'):'';
     const me=linking; $('linkGo').disabled=$('linkForm').inert=true; $('linkMsg').textContent='링크를 만드는 중이에요';
     try{ const r=await ask(nas.share(items.map(({name,size,folder,ref})=>({name,size,folder,ref})),{until,password:$('linkPw').value,download:$('linkDown').checked}));
       if(me!==linking) return; linkView(r.links.length?'공유 링크를 만들었어요':'공유 링크를 만들지 못했어요',false); rows(r.links); $('linkAll').hidden=r.links.length<2; $('linkAll').onclick=()=>copy(r.links.map(l=>l.url).join('\n'),$('linkAll'));
       $('linkMsg').textContent=(r.failed.map(f=>f.names[0]+(f.names.length>1?' 외 '+(f.names.length-1)+'장':'')+': '+message(f)).join(' ')+(r.links.some(l=>inside(l.url))?INSIDE:'')).trim(); if(r.links.length) select(false); }
-    catch(e){ if(me!==linking) return; $('linkGo').disabled=$('linkForm').inert=false; lost(e); } }; };
+    catch(e){ if(me!==linking) return; $('linkGo').disabled=$('linkForm').inert=false; lost(e); } }; }
 $('linkForm').onsubmit=e=>{ e.preventDefault(); if(!$('linkGo').disabled) $('linkGo').click(); };
-$('nasShares').onclick=async()=>{ const me=linkView('공유 목록',false); $('linkMsg').textContent='불러오는 중이에요';
-  try{ const l=await ask(nas.shares()); if(me!==linking) return; rows(l); $('linkMsg').textContent=l.length?'':'지금 열려 있는 공유 링크가 없어요.'; }catch(e){ if(me===linking) lost(e); } };
+$('nasShares').onclick=shares;
+async function shares(){ const me=linkView('공유 목록',false); $('linkMsg').textContent='불러오는 중이에요';
+  try{ const l=await ask(nas.shares()); if(me!==linking) return; rows(l); $('linkMsg').textContent=l.length?'':'지금 열려 있는 공유 링크가 없어요.'; }catch(e){ if(me===linking) lost(e); } }
 $('linkClose').onclick=()=>link.close(); link.onclose=()=>{ linking++; };
 
 let onInfo=null, onTidy=null;
@@ -200,8 +204,11 @@ return {
   info:()=>ask(nas.info()), target:(t,d)=>ask(nas.target(t,d)), read:p=>ask(nas.open(p.ref,p.name)), save:(n,d,to)=>ask(nas.save(n,d,to)),
   move:(p,d)=>ask(nas.move(p,d)), remove:p=>ask(nas.remove(p)), bin:l=>ask(nas.bin(l)), bring:(n,d,to,t)=>ask(nas.bring(n,d,to,t)), question, // web/arrange.js가 쓴다
   scan:d=>ask(nas.scan(d)), thumb:(r,big)=>ask(nas.thumb(r,big)), part:(p,at,n)=>ask(nas.part(p,at,n)), work:(d,a)=>ask(nas.work(d,a)), unwork:d=>ask(nas.unwork(d)),
+  // 작업 폴더 목록의 우클릭 메뉴: 폴더 하나를 밖으로 공유하는 창과, 열려 있는 링크 목록
+  async shareFolder(path,name){ info=await ask(nas.info()); share([{name,folder:true,ref:{path}}],'‘'+name+'’ 폴더를',' 받는 사람은 이 폴더와 그 안의 폴더에 든 사진과 파일을 모두 보고 내려받을 수 있어요.'); },
+  async shares(){ info=await ask(nas.info()); return shares(); },
   // 휴대폰의 뒤로 가기: 위 폴더로, 맨 위에서는 닫는다
-  back(){ if($('nasAsk').open){ $('nasAsk').close(); return true; } if(!box.open) return false; if(link.open) link.close(); else if(busy) return true; else if(picking) select(false); else if(mode==='move'&&!trail.length) unstash(); else if(box.dataset.view==='browse'&&trail.length) go(space,trail.slice(0,-1)); else box.close(); return true; },
+  back(){ if($('nasAsk').open){ $('nasAsk').close(); return true; } if(link.open){ link.close(); return true; } if(!box.open) return false; if(busy) return true; else if(picking) select(false); else if(mode==='move'&&!trail.length) unstash(); else if(box.dataset.view==='browse'&&trail.length) go(space,trail.slice(0,-1)); else box.close(); return true; },
   onChange:f=>{ onInfo=f; }, onTidy:f=>{ onTidy=f; }
 };
 };

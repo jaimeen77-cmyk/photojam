@@ -118,13 +118,15 @@ function refresh(){ clearTimeout(laterT); laterT=0; body.classList.toggle('works
 /* 작업 폴더들과, 지금 보는 작업 폴더의 폴더 나무 */
 const button=(cls,text,k,go)=>{ const b=document.createElement('button'); b.type='button'; b.className=cls; b.textContent=text; b.dataset.k=k; b.onclick=go; return b; };
 let held=false; $('tree').addEventListener('pointerdown',()=>{ held=true; }); for(const e of ['pointerup','pointercancel']) addEventListener(e,()=>{ held=false; },true); // 누르는 동안 단추를 갈아 끼우지 않는다
+// 시놀로지 폴더의 우클릭 메뉴. 휴대폰에서는 길게 누르면 나온다
+function folderMenu(e,o){ const go=f=>()=>f().then(()=>setup(),oops); app.folderMenu(e,o.name,[['외부 공유',go(()=>ns.shareFolder(o.path,o.name))],['공유 목록',go(()=>ns.shares())]]); }
 function tree(){
   if(held) return later();
   const t=$('tree'), focus=t.contains(document.activeElement)?document.activeElement.dataset.k:null, top=t.scrollTop, out=[];
   const row=o=>{ const r=document.createElement('div'), a=button('tw','›','>'+o.k,o.fold), c=document.createElement('input'), b=button('nm','',o.k,o.go), n=document.createElement('span'), s=document.createElement('small');
     r.className='d'+(o.now?' on':''); r.drop={onPc:o.onPc,dir:o.path,name:o.name}; r.style.paddingLeft=o.depth*14+'px'; if(o.fold){ a.setAttribute('aria-expanded',o.on); a.setAttribute('aria-label',o.name+' 폴더 '+(o.on?'접기':'펼치기')); } else a.style.visibility='hidden';
     c.type='checkbox'; c.dataset.k='#'+o.k; c.checked=shown(o.onPc,o.path); c.indeterminate=partly(o.onPc,o.path); c.title='이 폴더의 사진 '+(c.checked?'숨기기':'보이기'); c.setAttribute('aria-label',o.name+' 폴더의 사진 보이기'); c.onchange=()=>toggle(o.onPc,o.root,o.path,c.checked);
-    n.textContent=o.name; s.textContent=o.n||''; b.title=o.path; b.append(n,s); if(o.now) b.setAttribute('aria-current','true'); b.ondblclick=()=>o.fold?.(); r.append(a,c,b); out.push(r); return r; };
+    n.textContent=o.name; s.textContent=o.n||''; b.title=o.path; b.append(n,s); if(o.now) b.setAttribute('aria-current','true'); b.ondblclick=()=>o.fold?.(); r.append(a,c,b); if(!o.onPc){ hold(r,(x,y)=>folderMenu({clientX:x,clientY:y,target:r},o)); r.addEventListener('contextmenu',e=>{ if(e.pointerType==='touch'||r.held) return; e.preventDefault(); folderMenu(e,o); }); r.addEventListener('click',e=>{ if(r.held){ r.held=false; e.preventDefault(); e.stopPropagation(); } },true); } out.push(r); return r; };
   const node=(w,d,depth,name)=>{ const k=keyOf(w.onPc,d.path), on=open.has(k); const r=row({k,onPc:w.onPc,root:w.dir,path:d.path,name:name||d.name,n:d.n,depth,on,now:w.onPc===pcOn&&d.path===here&&w.dir===root,go:()=>only(w.onPc,w.dir,d.path),fold:d.kids.length?()=>{ on?open.delete(k):open.add(k); tree(); }:null}); return [r,()=>on&&d.kids.sort(byName).forEach(k=>node(w,k,depth+1)[1]())]; };
   for(const onPc of pc?[false,true]:[false]){ const place=onPc?pc.name:'시놀로지', h=document.createElement('div'), b=document.createElement('b'), add=button('','+ 추가','+'+onPc,()=>addRoot(onPc)); h.className='gh'; b.textContent=place; add.id=onPc?'addPc':'addNas'; add.setAttribute('aria-label',place+' 폴더 추가'); h.append(b,add); out.push(h);
     const l=group(onPc), names=l.map(w=>nameOf(onPc,w.dir));
@@ -226,7 +228,7 @@ function everything(){ if(!list.length) return; for(const p of list) picks.add(p
 function onlyOne(){ if(picks.size<2&&!many) return false; many=false; picks.clear(); if(sel) picks.add(sel); grid.draw(); count(); return true; }
 // 손가락으로는 길게 눌러 여러 장 고르기를 시작하고, 그 뒤로는 누를 때마다 더하거나 뺀다
 function hold(b,go){ let t=0, x=0, y=0; const stop=()=>{ clearTimeout(t); t=0; };
-  b.addEventListener('pointerdown',e=>{ b.held=false; if(e.pointerType==='mouse'||!e.isPrimary) return stop(); x=e.clientX; y=e.clientY; stop(); t=setTimeout(()=>{ b.held=true; last=null; go(); navigator.vibrate?.(15); },450); });
+  b.addEventListener('pointerdown',e=>{ b.held=false; if(e.pointerType==='mouse'||!e.isPrimary) return stop(); x=e.clientX; y=e.clientY; stop(); t=setTimeout(()=>{ b.held=true; last=null; go(x,y); navigator.vibrate?.(15); },450); });
   b.addEventListener('pointermove',e=>{ if(Math.hypot(e.clientX-x,e.clientY-y)>10) stop(); }); for(const n of ['pointerup','pointercancel','pointerleave']) b.addEventListener(n,stop);
   b.addEventListener('contextmenu',e=>{ if(t||b.held) e.preventDefault(); }); }
 // 우클릭: 고른 사진 위면 고른 사진 모두에, 고르지 않은 사진 위면 그 사진만 골라 메뉴를 연다. 손가락으로 길게 누르기는 여러 장 고르기에 쓴다
