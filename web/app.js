@@ -371,11 +371,11 @@ let worker, wasm, job=null, turn=0;
 // 화면 밖에 둘 현상 결과의 양. a1 II 한 장이 약 300MB(휴대폰은 절반 크기로 열어 약 75MB)다. deviceMemory는 GB
 const mem=navigator.deviceMemory||(phone?4:8), raws=PhotoRawCache(Math.min(phone?256:2048,mem*(phone?40:128))*1048576,!phone);
 // 같은 사진을 이미 현상하고 있으면 그 결과를 기다린다
-// early: 미리 해 두는 현상. 메모리가 모자라면 그만두고, 그 사진을 정말 고르면 그때 다시 한다
-function develop(id,f,half,fine,early=false){
-  if(job?.id===id&&job.half===half) return job.early&&!early?job.done.catch(()=>develop(id,f,half,fine)):job.done;
-  const me=job={id,half,early}; me.done=(async()=>{ try{ const my=++turn; let d=await disk.raw(id,half); if(!d) try{ if(my!==turn) throw new Error('old'); d=await decodeRaw(f,half,fine,my); }catch(e){ if(early||!raws.size||!/memory|alloc/i.test(e.message)) throw e; raws.clear(); d=await decodeRaw(f,half,fine); } // 메모리가 모자라면 갖고 있던 것을 비우고 다시 한다
-    raws.put(id,f,d); return d; } finally{ if(job===me) job=null; } })();
+// early: 미리 해 두는 현상. 메모리가 모자라면 그만두고, 그 사진을 정말 고르면 그때 다시 한다. told: 디스크 캐시에 없어서 정말로 현상할 때 부른다
+function develop(id,f,half,fine,early=false,told=()=>{}){
+  if(job?.id===id&&job.half===half){ if(job.hard) told(); else job.told.push(told); return job.early&&!early?job.done.catch(()=>develop(id,f,half,fine,false,told)):job.done; }
+  const me=job={id,half,early,told:[told]}; me.done=(async()=>{ try{ const my=++turn; let d=await disk.raw(id,half); if(!d) try{ if(my!==turn) throw new Error('old'); me.hard=true; for(const t of me.told) t(); d=await decodeRaw(f,half,fine,my); }catch(e){ if(early||!raws.size||!/memory|alloc/i.test(e.message)) throw e; raws.clear(); d=await decodeRaw(f,half,fine); } // 메모리가 모자라면 갖고 있던 것을 비우고 다시 한다
+    d.half=half; raws.put(id,f,d); keepRaw(id,d); return d; } finally{ if(job===me) job=null; } })();
   return me.done;
 }
 const rawTool=async()=>{ wasm??=fetch('vendor/libraw.wasm').then(r=>{ if(!r.ok) throw new Error('wasm'); return r.arrayBuffer(); }); try{ return await wasm; }catch(e){ wasm=null; throw new Error('raw-tool'); } };
@@ -393,8 +393,11 @@ const ahead=PhotojamAhead({read:p=>readPhoto(p),isRaw:f=>isRaw(f),has:at=>raws.h
   async develop(p,f,i,live){ const e=await get('edit:'+p.key), fine=+!!(e?.size===p.size&&e.p?.rd&&!phone), id=await raws.id(f)+(fine?'|fine':''); if(!live()) return;
     if(!raws.has(id)){ if(!raws.fits(i+2)) return; await develop(id,f,phone,fine,true); } raws.link(id,ahead.at(p)); }}); // 지금 사진까지 들어갈 자리가 있을 때만
 const planAhead=()=>ahead.plan(()=>body.classList.contains('gridOn')?[]:lib?.next(phone||mem<=4?1:2)||[]);
-// 현상한 RAW를 디스크 캐시에 둔다. 빨리 넘겨 보는 사진까지 쓰지 않도록 잠깐 머문 사진만 둔다
-let keepT=0; function keepRaw(id,half,d){ clearTimeout(keepT); if(!d.disk) keepT=setTimeout(()=>disk.keep(id,half,d).catch(()=>{}),3000); }
+// 한 번 현상한 RAW는 모두 디스크 캐시에 둔다. 사진을 넘기는 동안 느려지지 않게, 잠깐 멈췄을 때 그때까지의 것을 함께 쓴다
+let keepT=0, fresh=null; const unsaved=new Set(); // unsaved: 아직 쓰지 않은 것의 이름, fresh: 마지막 것. 앞의 것들은 메모리 한도를 지키려고 RAW 보관함에 남아 있을 때만 쓴다
+function keepRaw(id,d){ unsaved.add(id); fresh={id,d}; clearTimeout(keepT); keepT=setTimeout(saveRaws,3000); }
+function saveRaws(){ clearTimeout(keepT); const ids=[...unsaved], last=fresh; unsaved.clear(); fresh=null;
+  return (async()=>{ for(const id of ids){ const d=last?.id===id?last.d:raws.peek(id); if(d) await disk.keep(id,d.half,d).catch(()=>{}); } })(); }
 // 확장자가 없는 RAW도 알아보도록 TIFF 계열 머리글을 확인한다
 async function isRaw(f){
   if(RAW.test(f.name||'')) return true; if(/\.(jpe?g|png|webp|gif|heic|heif|avif|bmp|tiff?)$/i.test(f.name||'')) return false;
@@ -425,10 +428,10 @@ async function openFile(f,keep,params,from=null,again=null,was=null){
   if(!from&&(keep||params)){ mine=await ownKey(f); if(me!==seq) return; if(!params){ const e=await get('edit:'+mine); if(me!==seq) return; if(e?.size===f.size){ params=e.p; back=true; } } }
   const fine=+!!(params?.rd&&!phone); let cam='';
   try{
-    if(raw){ const id=await raws.id(f)+(fine?'|fine':''), old=raws.get(id); if(me!==seq) return; if(old) old.file=f; else say('RAW 파일을 현상하고 있어요'); let half=phone, d=old?old.d:await develop(id,f,half,fine); if(me!==seq) return; if(from?.at) raws.link(id,from.at);
+    if(raw){ const id=await raws.id(f)+(fine?'|fine':''), old=raws.get(id); if(me!==seq) return; if(old) old.file=f; let d=old?old.d:await develop(id,f,phone,fine,false,()=>{ if(me===seq) say('RAW 파일을 현상하고 있어요'); }); if(me!==seq) return; if(from?.at) raws.link(id,from.at);
       try{ E.setRaw16(d.px,d.w,d.h,d.lens,d.cam); if(E.gl.getError()===E.gl.OUT_OF_MEMORY) throw 0; }
-      catch(e){ if(half) throw new Error('memory'); half=true; d=await develop(id,f,true,0); if(me!==seq) return; E.setRaw16(d.px,d.w,d.h,d.lens,d.cam); }
-      await cams.load(d); if(me!==seq) return; cam=d.cam?await cams.first(d.camera):''; if(me!==seq) return; if(d.cam) PhotojamSettings.saw(d.camera); keepRaw(id,half,d);
+      catch(e){ if(d.half) throw new Error('memory'); d=await develop(id,f,true,0); if(me!==seq) return; E.setRaw16(d.px,d.w,d.h,d.lens,d.cam); }
+      await cams.load(d); if(me!==seq) return; cam=d.cam?await cams.first(d.camera):''; if(me!==seq) return; if(d.cam) PhotojamSettings.saw(d.camera); keepRaw(id,d);
       note=(d.camera?d.camera+' ':'')+'RAW, '+d.w+'×'+d.h+(d.halved?' (이 기기에 맞춰 가로세로 '+(d.part>2?'4분의 1':'절반')+' 크기로 열었어요)':'');
     } else { const b=await ahead.image(f)||await bitmap(f); if(me!==seq) return b.close?.(); E.setImage(b); b.close?.(); await cams.photo(f); if(me!==seq) return; if(E.shrunk) note='이 기기에서 다룰 수 있는 크기인 '+E.w+'×'+E.h+'로 줄여서 열었어요'; }
   }catch(e){ if(me!==seq) return; console.error(e);
@@ -467,8 +470,9 @@ const lib=ns?PhotojamLibrary(ns,folders,{open:openNas,peek:img=>waiting(img),men
 // 고른 사진으로 GIF, 영상 만들기 (make.js). 만든 파일은 첫 사진이 있는 폴더에 넣고 목록을 새로 고친다
 const folderOf=p=>p.ref.path.slice(0,p.ref.path.lastIndexOf('/'));
 const player=PhotojamPlayer({read:p=>readPhoto(p),store:{get,put}});
-const newShots=()=>PhotojamShots({get,aiGet,aiKey,read:readPhoto,thumb:(p,n)=>lib.thumb(p,n),isRaw,bitmap,zero:ZERO,same,phone,profiles:(E,d)=>cams.lend(E,d),first:c=>cams.first(c),
-  async develop(f,fine){ const id=await raws.id(f)+(fine?'|fine':''); return raws.get(id)?.d||develop(id,f,phone,fine); }});
+let saving=null; const newShots=()=>PhotojamShots({get,aiGet,aiKey,read:readPhoto,thumb:(p,n)=>lib.thumb(p,n),isRaw,bitmap,zero:ZERO,same,phone,profiles:(E,d)=>cams.lend(E,d),first:c=>cams.first(c),
+  // 내보내기와 만들기에서 현상한 것도 디스크 캐시에 둔다. 앞 사진을 다 쓴 뒤에 다음 사진을 현상해서 메모리에 쌓이지 않게 한다
+  async develop(f,fine,told){ await saving; const id=await raws.id(f)+(fine?'|fine':''), d=raws.get(id)?.d||await develop(id,f,phone,fine,false,told); keepRaw(id,d); saving=saveRaws(); return d; }});
 const maker=lib&&PhotojamMake({ read:readPhoto, head:p=>(p.ref.pc?folders:ns).part(p.ref.path,0,65536),
   shots:newShots,
   thumb:async p=>(await get('edit:'+p.key))?.img||lib.thumb(p), play:(b,n)=>player.show(b,n), folder:p=>{ const d=folderOf(p); return (p.ref.pc&&folders.label?folders.label(d):d).split('/').pop()||d; },
