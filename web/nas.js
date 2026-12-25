@@ -126,6 +126,8 @@ function question({title,text='',names=[],go,stop=false,swap=false,yes=false,nam
     $('askGo').disabled=swap; if(swap) setTimeout(()=>{ $('askGo').disabled=false; },800);
     d.showModal(); if(name!=null){ $('askName').focus(); $('askName').select(); } else $(yes?'askGo':'askNo').focus(); });
 }
+// 왼쪽, 오른쪽 화살표로 보이는 자리대로 두 단추를 오간다. 이름을 적는 중에는 글자 사이를 옮기게 둔다
+$('nasAsk').onkeydown=e=>{ const left=e.key==='ArrowLeft'; if(!left&&e.key!=='ArrowRight'||e.target===$('askName')||e.ctrlKey||e.metaKey||e.altKey) return; e.preventDefault(); e.stopPropagation(); $(left!==$('nasAsk').classList.contains('swap')?'askNo':'askGo').focus(); };
 const RENAMED='이름을 바꿨어요';
 // 한 장씩 차례로 한다. 창을 닫으면 하던 한 장까지만 하고 멈춘다
 async function each(list,doing,did,fn){
