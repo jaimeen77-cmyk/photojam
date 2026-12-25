@@ -166,6 +166,8 @@ self.PhotojamMasks=function(app){
 
   return {
     get on(){ return on; },
+    // 글쇠로 새 마스크 만들기. 아직 칠하지 않은 브러시가 있으면 그것을 쓴다
+    start(kind){ if(!app.loaded()||kind==='brush'&&brushing()&&!piece().strokes.length) return; asking=null; choose(kind); },
     show(v){ if(on===v) return; on=v; pending=asking=null; more=false; at=null; body.classList.toggle('masking',v); if(v&&!mask()&&list().length){ sel=list()[0].id; part=list()[0].parts.at(-1)?.id; see=!Object.values(list()[0].adj).some(Boolean); } render(); app.paint(); },
     sync(){ const m=mask(); if(!m) sel=part=null; else if(!piece()) part=m.parts.at(-1)?.id||null; if(on) render(); },
     reset(){ sel=part=pending=asking=null; more=false; first=live=null; if(on&&list().length){ sel=list()[0].id; see=false; } },

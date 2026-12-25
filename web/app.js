@@ -448,7 +448,7 @@ async function saveToGallery(b,n){
   catch(e){ await call('cancel',{id}).catch(()=>{}); throw e; }
 }
 // RAW 세부 정보: 색을 채우는 방법(디모자이크)을 더 세밀한 것으로 바꿔 다시 현상한다. 보정과 실행 취소 기록은 그대로 둔다
-let fineNow=0, going=0; // going: 다른 사진을 고른 횟수
+let fineNow=0, going=0, prior=null; // going: 다른 사진을 고른 횟수, prior: 바로 앞에 연 사진의 보정값
 const reopen=()=>loaded&&E.isRaw&&!phone&&(P.rd||0)!==fineNow;
 function redo(){ if(!reopen()||redo.on) return; redo.on=true; let again=true;
   (async()=>{
@@ -474,7 +474,7 @@ async function openFile(f,keep,params,from=null,again=null,was=null){
     const heic=/\.(heic|heif)$/i.test(f.name||'');
     say(e.message==='raw-tool'?'RAW 해석기를 불러오지 못했어요. 다시 열어 보세요.':heic?'이 브라우저는 HEIC 사진을 열지 못해요. Safari로 열거나 JPEG로 바꿔 주세요.':raw?'이 RAW 파일은 아직 열 수 없어요 ('+e.message+')':'이 파일은 사진으로 열 수 없어요.');
     if(again){ again.bad=true; P.rd=fineNow; commit(); } if(!E.src) loaded=false; return; }
-  if(back) note=(note?note+'. ':'')+'전에 하던 보정을 이어서 열었어요'; stamp(); if(!again) keepHist(); src=from; own=mine; opens++; lib?.opened(src?.key); file=f; name=f.name||'사진.jpg'; loaded=true; view={z:0,x:0,y:0}; ratio=0; loose={}; const h=from||loose; if(!again){ first=begun; if(!params||from?.fresh){ const r=onto(first,params?{p:params,find:from?.find,fresh:from?.fresh}:null); h.auto=!!r.find&&r.find===first.find; h.find=r.find; if(params){ params=r.p; from.fresh=false; if(was) was=base(); syncer.opened(from.key,params,r.find); } } }
+  if(loaded&&!again) prior=clone(P); if(back) note=(note?note+'. ':'')+'전에 하던 보정을 이어서 열었어요'; stamp(); if(!again) keepHist(); src=from; own=mine; opens++; lib?.opened(src?.key); file=f; name=f.name||'사진.jpg'; loaded=true; view={z:0,x:0,y:0}; ratio=0; loose={}; const h=from||loose; if(!again){ first=begun; if(!params||from?.fresh){ const r=onto(first,params?{p:params,find:from?.find,fresh:from?.fresh}:null); h.auto=!!r.find&&r.find===first.find; h.find=r.find; if(params){ params=r.p; from.fresh=false; if(was) was=base(); syncer.opened(from.key,params,r.find); } } }
   P=params?{...ZERO(),...params}:base(); P.log=applied.order(P.log,P); hist=[clone(P)]; at=0; if(past) [hist,at]=pastHist(past,was); fineNow=fine; if(again){ ({hist,at,view}=again); P=clone(again.p); } guide(false); lensInfo(); M.reset();
   $('fileName').textContent=name; say(note,note?6000:0); if(keep){ put('file',f); put('name',name); put('params',kept()); put('src',src); }
   presets.opened(clean()?P.pre?.key:null); for(const m of [retouch,sharp]) m.open(aiKey(src?.key||own||'file',fine),[f.name,f.size].join('|')+(fine?'|fine':'')); person.open([src?.key||'file',f.name,f.size].join('|')); tools(); sync(); drawPresets(); if(src) planAhead(); if(!again) finish(was);
@@ -626,17 +626,32 @@ $('saveGo').onclick=async()=>{ if(many) return many.length&&!running&&saveMany()
 };
 
 // 앱의 뒤로 가기: 열린 창, 자르기 순서로 닫고 마지막에는 앱을 내린다(작업은 남는다)
-cap?.addListener?.('App','backButton',()=>{ if(menu.back()) return; if($('autoBox').open) return $('autoStop').click(); if(ns?.back()||faces?.back()) return; if(setBox?.close()) return; if($('licBox').open) $('licBox').close(); else if($('partBox').open) $('partBox').close(); else if(player.close()||maker?.close()||syncer.close()) return; else if($('saveBox').open){ if(!halt()) $('saveBox').close(); } else if(applied?.close()||lib?.closeTree()||lib?.back()) return; else if(TOOLS.includes(body.dataset.tab)&&!body.classList.contains('gridOn')) go('edit'); else if(!body.classList.contains('gridOn')&&compare.close()) return; else if(lib?.show(true)) return; else cap.nativePromise('App','minimizeApp',{}); });
+cap?.addListener?.('App','backButton',()=>{ if(menu.back()) return; if($('autoBox').open) return $('autoStop').click(); if(ns?.back()||faces?.back()) return; if(setBox?.close()||help?.close()) return; if($('licBox').open) $('licBox').close(); else if($('partBox').open) $('partBox').close(); else if(player.close()||maker?.close()||syncer.close()) return; else if($('saveBox').open){ if(!halt()) $('saveBox').close(); } else if(applied?.close()||lib?.closeTree()||lib?.back()) return; else if(TOOLS.includes(body.dataset.tab)&&!body.classList.contains('gridOn')) go('edit'); else if(!body.classList.contains('gridOn')&&compare.close()) return; else if(lib?.show(true)) return; else cap.nativePromise('App','minimizeApp',{}); });
+// 라이트룸의 단축키 (keys.js)와 설명서 (help.js)
+let help=null;
+const keysOn=PhotojamKeys({lib,web:!pc&&!cap,ready:()=>loaded&&!body.classList.contains('wait'),go,aim:()=>panel?.aim,help:k=>help.open(k),
+  // 목록에서 고른 사진을 보정 화면에 열고 fn을 한다. 고른 사진이 없으면 연 사진으로 돌아간다
+  enter(fn){ const n=lib?.now(), p=n?.p; if(p&&PhotojamSynology.plays(p.name)){ if(!fn) player.open(p); return true; } if(!p&&!loaded) return false;
+    if(!p||loaded&&src?.key===p.key){ lib.show(false); fn?.(); return true; } openNas(p,n.img).then(()=>{ if(loaded&&src?.key===p.key&&!body.classList.contains('gridOn')) fn?.(); }); return true; },
+  zoom:d=>zoomTo(d?box.k*1.25**d:1,...mid()), guide:()=>guide(!guiding), mask(k){ if(body.dataset.tab!=='mask') go('mask'); M.start(k); },
+  // lock: 지금 비율로 고정하거나 풀기, turn: 가로와 세로 바꾸기, orig: 원본 비율
+  crop(how){ const now=P.crop.w/P.crop.h*pr(); if(how==='lock') ratio=ratio?0:now; else { const free=!ratio; ratio=how==='orig'?-1:1/now; fitRatio(); if(free&&how==='turn') ratio=0; } commit(); return !!ratio; },
+  previous(){ if(!prior) return false; applySet(presets.take(prior,PARTS.filter(p=>p[3]).map(p=>p[0])),true).catch(console.error); return true; }});
+help=PhotojamHelp(keysOn);
 const undo=()=>retouch?.back()||step(-1); // 칠해 두고 아직 안 지운 획이 있으면 그것부터 뺀다
 $('undo').onclick=undo; $('redo').onclick=()=>step(1);
 let tabbed=false; addEventListener('keydown',e=>{ if(e.key==='Tab') tabbed=true; },true); addEventListener('pointerdown',()=>{ tabbed=false; },true); // 초점을 Tab으로 옮겼는지
-addEventListener('keydown',e=>{ if(document.querySelector('dialog[open]')) return; const m=e.ctrlKey||e.metaKey, k=e.key.toLowerCase();
+// 위쪽 단추로 연 창을 닫으면 초점이 그 단추로 돌아와 화살표와 별점 글쇠를 가로챈다. Tab으로 고른 단추만 그대로 둔다
+document.addEventListener('close',()=>{ const f=document.activeElement; if(!tabbed&&f?.closest('body>header')) f.blur(); },true);
+addEventListener('keydown',e=>{ if(document.querySelector('dialog[open]')) return; const m=e.ctrlKey||e.metaKey, k=e.key.toLowerCase(), text=!!e.target.matches?.('textarea,input:not([type=range],[type=checkbox],[type=number])'), inGrid=body.classList.contains('gridOn');
+  if(m&&(k==='z'||k==='y')&&(text||inGrid)){ if(!text){ e.preventDefault(); keysOn.tip('실행 취소는 보정 화면에서 할 수 있어요'); } return; } // 목록에서는 보이지 않는 사진의 보정이 취소되지 않게 한다
   if(m&&k===','){ e.preventDefault(); setBox?.open(); } else if(m&&k==='z'){ e.preventDefault(); e.shiftKey?step(1):undo(); } else if(m&&k==='y'){ e.preventDefault(); step(1); }
   else if(m&&e.shiftKey&&e.code==='KeyC'){ e.preventDefault(); if(!body.classList.contains('gridOn')) presets.copy(); } else if(m&&e.shiftKey&&e.code==='KeyV'){ e.preventDefault(); if(!body.classList.contains('gridOn')) presets.paste(); else if(lib) syncer.open(lib.picked().filter(p=>!PhotojamSynology.movie(p.name)),true).catch(console.error); }
   else if(m&&k==='o'){ e.preventDefault(); $('open').click(); } else if(m&&k==='s'){ e.preventDefault(); $('save').click(); }
   // 자르기 완료. 방금 누른 단추나 막대에 초점이 남아 있어도 끝낸다. Tab으로 고른 단추만 그 단추를 누른다. 휴대폰 자판의 확인은 숫자만 정한다
   else if(e.key==='Enter'&&cropping&&!m&&!body.classList.contains('gridOn')&&!(tabbed&&e.target.tagName==='BUTTON')&&!(e.target.type==='number'&&matchMedia('(pointer:coarse)').matches)){ e.preventDefault(); if(e.repeat) return; document.activeElement?.blur(); go('edit'); }
-  else if(e.target.type==='number'||m) return;
+  else if(e.target.type==='number'&&!m&&(e.key==='Enter'||e.key==='Escape')) e.target.blur(); // 다음에 누른 글쇠가 숫자로 들어가지 않게 한다
+  else if(e.target.type==='number'||text||m) return;
   else if(!cropping&&!body.classList.contains('gridOn')&&retouch?.key(e)) e.preventDefault();
   else if(e.code==='KeyG'&&lib) $('libBtn').click(); else if(body.classList.contains('gridOn')) return;
   else if((e.key==='ArrowLeft'||e.key==='ArrowRight')&&!/^(INPUT|SELECT)$/.test(e.target.tagName)&&!cropping){ if(!PhotojamSettings.pass(e)) e.preventDefault(); else if(lib?.step(e.key==='ArrowLeft'?-1:1)) e.preventDefault(); }
