@@ -17,6 +17,10 @@ async function engine(page) {
     er.hide(true); out.hidden = diff(first, px()); er.hide(false); out.shown = diff(gone, px());
     await PhotoDenoise.run(E, (...a) => er.before('under', ...a), { tile: 256 }); E.touchRes(); er.layAll(); E.touchRes();
     const soft = px({ ai: 100 }); out.soft = [dev(soft, 210, 150), dev(soft, 120, 150)]; out.keep = at(soft, 120, 150).map((v, c) => v - at(gone, 120, 150)[c]); out.off = diff(gone, px({ ai: 0 }));
+    // 노이즈가 적고 어두운 조각: 모델을 그대로 쓰면 격자무늬가 생기던 밝기들. 어느 것이나 원본보다 거칠어지지 않고 밝기가 그대로여야 한다
+    { const w = 256, n = w * w, rough = v => { let t = 0; for (let c = 0; c < 3; c++) for (let y = 1; y < w; y++) for (let x = 1; x < w; x++) { const i = (c * w + y) * w + x; t += (v[i] - v[i - 1]) ** 2 + (v[i] - v[i - w]) ** 2; } return Math.sqrt(t / n) * 255; }; out.dark = [];
+      for (const lv of [2, 5, 10]) { const a = new Float32Array(n * 3); for (let i = 0; i < a.length; i++) a[i] = Math.max(0, Math.round(lv + g() * 2)) / 255; const d = await PhotoDenoise.tile(a, w, w), b = a.map((v, i) => v + d[i]); out.dark.push([rough(a), rough(b), d.reduce((s, v) => s + v, 0) / d.length * 255]); }
+      const real = photoAI.run; photoAI.run = async (k, { inp }) => ({ o: { data: inp.data.map((v, i) => v + (i & 1 ? 9 : -9)) } }); out.stuck = (await PhotoDenoise.tile(new Float32Array(n * 3), w, w)).every(v => v === 0); photoAI.run = real; }
     const blob = await PhotoDenoise.pack(E, (...a) => er.before('res', ...a)); await er.want([]); out.undone = diff(first, px()); const bare = px({ ai: 100 });
     await PhotoDenoise.unpack(E, blob); E.touchRes(); out.cache = diff(bare, px({ ai: 100 }));
     // 한 물체를 여러 번 칠하면 한 항목으로, 떨어진 곳은 따로. 붓 크기가 달라도 된다. 가까운 두 물체는 서로를 옮겨 오지 않는다
@@ -38,6 +42,7 @@ async function engine(page) {
   assert.ok(r.ball[0] - r.ball[2] > 60, '지우기 전에는 빨간 공이 있다'); r.hole.forEach((v, c) => assert.ok(Math.abs(v - r.near[c]) < 12, '주변 색으로 채운다'));
   assert.ok(r.grain[0] > r.grain[1] * .5 && r.grain[0] < r.grain[1] * 1.6, '채운 곳의 노이즈가 주변과 비슷하다'); assert.equal(r.far, 0, '다른 곳은 그대로다');
   assert.ok(r.hidden <= 1 && r.shown <= 1 && r.undone <= 1, '원본 비교와 실행 취소는 원본으로 돌아온다'); assert.ok(r.soft[0] < r.grain[1] * .5 && r.soft[1] < r.grain[1] * .5, '노이즈가 줄어든다');
+  r.dark.forEach(([was, now, by]) => assert.ok(now <= was && Math.abs(by) < 2, '어두운 조각에 무늬가 생기지 않는다 ' + [was, now, by])); assert.ok(r.stuck, '끝내 안 되면 원본 그대로 둔다');
   r.keep.forEach(v => assert.ok(Math.abs(v) < 3, '밝기와 색은 그대로다')); assert.ok(r.off <= 1); assert.ok(r.cache <= 1, '기억해 둔 결과가 같다'); assert.deepEqual(r.join, [['a', 4], ['far', 0]], '닿은 획만 묶는다'); r.many.forEach((v, c) => assert.ok(Math.abs(v - r.near[c]) < 12, '여러 획으로 칠한 공도 지워진다')); assert.equal(r.manyFar, 0); assert.ok(r.manyUndone <= 1); r.gen.forEach((v, c) => assert.ok(Math.abs(v - r.near[c]) < 16, '생성형 지우기로도 공이 지워진다')); assert.equal(r.genFar, 0); assert.ok(r.genUndone <= 1); assert.ok(r.cut, '생성형 지우기를 도중에 취소한다'); assert.ok(r.detail[0] > r.detail[1] * .8 && r.detail[0] < r.detail[1] * 1.2, '질감을 되살린다'); assert.equal(r.pair, 2); assert.equal(r.red, 0, '옆 물체를 옮겨 오지 않는다'); assert.equal(r.fail2, ''); assert.equal(r.gl, 0, 'WebGL 오류가 없다');
 }
 

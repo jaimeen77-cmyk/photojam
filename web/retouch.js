@@ -63,7 +63,7 @@ self.PhotoRetouch = ({E,get,edit,place,changed,say,store,phone,active,marked}) =
     me.done=(async()=>{
       show('준비하고 있어요',0); await opened; c.signal.throwIfAborted();
       const old=await store.get('ai:'+key); c.signal.throwIfAborted();
-      let ok=false; if(old?.sig===sig) try{ show('지난번 결과를 불러오고 있어요',0); await PhotoDenoise.unpack(E,old.blob); ok=true; }catch(e){ if(e.name==='AbortError') throw e; console.warn(e); }
+      let ok=false; if(old?.sig===PhotoDenoise.tag(sig)) try{ show('지난번 결과를 불러오고 있어요',0); await PhotoDenoise.unpack(E,old.blob); ok=true; }catch(e){ if(e.name==='AbortError') throw e; console.warn(e); }
       c.signal.throwIfAborted();
       if(!ok){ let t0=0; await PhotoDenoise.run(E,(x,y,w,h)=>eraser.before('under',x,y,w,h),{tile:phone?256:512,signal:c.signal,progress:p=>{ const t=performance.now(); if(!t0){ t0=t; me.p0=p; } show('노이즈를 지우고 있어요. '+Math.round(p*100)+'%'+(p>me.p0?', '+left((t-t0)/1e3/(p-me.p0)*(1-p)):''),p); }}); }
       E.touchRes(); eraser.layAll(); if(eraser.on.length) E.touchRes(); ai='ready'; changed();
@@ -75,7 +75,7 @@ self.PhotoRetouch = ({E,get,edit,place,changed,say,store,phone,active,marked}) =
   }
   async function saveAi(){ // 오래된 것은 디스크 캐시가 정리한다
     const k=key, s=sig, tex=E.res, blob=await PhotoDenoise.pack(E,(x,y,w,h)=>{ if(E.res!==tex) throw new Error('사진이 바뀌었어요'); return eraser.before('res',x,y,w,h); });
-    await store.put('ai:'+k,{sig:s,blob}); await store.kept('ai:'+k,blob.size);
+    await store.put('ai:'+k,{sig:PhotoDenoise.tag(s),blob}); await store.kept('ai:'+k,blob.size);
   }
   function stopAi(user){ if(!job) return; job.user=user; const j=job; j.c.abort(); photoAI.stop(); if(!user){ job=null; ai='none'; } }
   function note(){ const on=ai==='run'; $('aiGo').checked=on||get().ai>0; $('aiStop').hidden=!on; if(!on) show(ai==='ready'&&get().ai>0?'막대로 세기를 바꿀 수 있어요.':NOTE); }
