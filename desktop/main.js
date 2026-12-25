@@ -113,7 +113,8 @@ handle('start-file', () => { const p = photoArg(process.argv); return p ? readPh
 function createWindow() {
   const b = cfg.bounds || {};
   win = new BrowserWindow({ width: b.width || 1400, height: b.height || 900, minWidth: 760, minHeight: 560, show: false,
-    title: '포토잼', backgroundColor: '#1b1b1c', webPreferences: { preload: path.join(__dirname, 'preload.js'), spellcheck: false, sandbox: true, contextIsolation: true } });
+    title: '포토잼', backgroundColor: '#1b1b1c', webPreferences: { preload: path.join(__dirname, 'preload.js'), spellcheck: false, sandbox: true, contextIsolation: true,
+      backgroundThrottling: false } }); // 창을 내리거나 다른 창에 가려도 내보내기와 AI 계산이 제 속도로 이어지게 한다. 켜 두면 타이머가 1초, 5분 뒤에는 1분에 한 번만 돈다
   if (cfg.max) win.maximize();
   win.once('ready-to-show', () => win.show());
   win.on('close', () => setCfg({ bounds: win.getNormalBounds(), max: win.isMaximized() }));
