@@ -208,7 +208,7 @@ async function finish(was){ const s=src, shot=seq; if(was){ hist=[{...ZERO(),...
   catch(e){ console.error(e); if(shot===seq) say('붙여넣은 AI 마스크를 만들지 못했어요. 사진을 다시 열면 한 번 더 해 볼게요.',7000); } finally{ applying=false; } }
 const syncer=PhotojamSync({store:{get,put,del},parts:PARTS,zero:ZERO,same,order:(l,p)=>applied.order(l,p),clip:()=>presets.clip,take:(p,k)=>presets.take(p,k),cut:(c,k)=>presets.cut(c,k),
   live:()=>loaded&&src?{key:src.key,name,P,plain:same(P,base())}:null,apply:p=>applySet(p,true),reset(p){ P=p?clone({...ZERO(),...p}):base(); if(src) src.find=null; commit(); drawPresets(); },edited:(k,on)=>lib?.edited(k,on),thumb:(p,n)=>lib.thumb(p,n),
-  auto:()=>autoNow(),shots:()=>newShots()});
+  auto:()=>autoNow(),shots:()=>newShots(),many:()=>phone||mem<=4?1:Math.max(1,Math.min(3,(navigator.hardwareConcurrency||2)>>1))}); // many: 자동 보정에서 함께 현상할 장수. a1 II 한 장에 메모리를 400MB쯤 쓴다
 // 우클릭 메뉴(context.js): 사진 목록, 사진 띠, 보정 화면의 사진에서 똑같이 나온다. t: lib.targets()와 같은 모양, null이면 지금 연 사진
 // 사진 목록과 사진 띠에서는 만들기 창의 종류와 삭제도 바로 고른다. 만들기는 두 장부터 된다
 const MAKES=[['stack','초점 합성'],['gif','GIF 만들기'],['video','영상 만들기'],['pano','파노라마 만들기']];
@@ -382,8 +382,14 @@ async function decodeRaw(f,half,fine,me=++turn){
   const bin=await rawTool(), buf=await f.arrayBuffer(); if(me!==turn) throw new Error('old'); worker?.terminate(); // 그 사이 다른 사진을 열었으면 그 작업을 끊지 않는다
   return askRaw(worker=new Worker('raw-worker.js'),{wasm:bin,file:buf,half,fine});
 }
-// 센서 값 그대로. 픽셀시프트 합치기가 쓴다. 멈추면 stop 신호로 끝낸다
-async function sensorRaw(f,stop){ const bin=await rawTool(), buf=await f.arrayBuffer(); stop.throwIfAborted(); const w=new Worker('raw-worker.js'); return Promise.race([askRaw(w,{wasm:bin,file:buf,cfa:true}),new Promise((_,no)=>stop.addEventListener('abort',()=>{ w.terminate(); no(stop.reason); }))]); }
+// 화면에 여는 것과 따로 도는 현상. 여럿을 함께 해도 되고, 멈추면 stop 신호로 끝낸다
+async function apartRaw(f,o,stop){ const bin=await rawTool(), buf=await f.arrayBuffer(); stop?.throwIfAborted(); const w=new Worker('raw-worker.js'); let off;
+  try{ return await Promise.race([askRaw(w,{wasm:bin,file:buf,...o}),new Promise((_,no)=>{ off=()=>{ w.terminate(); no(stop.reason); }; stop?.addEventListener('abort',off); })]); } finally{ stop?.removeEventListener('abort',off); } }
+// 센서 값 그대로. 픽셀시프트 합치기가 쓴다
+const sensorRaw=(f,stop)=>apartRaw(f,{cfa:true},stop);
+// 자동 보정이 재는 데 쓸 현상. 절반 크기로 하되 목록의 그림(800px)보다 작아지지는 않게 한다. 원본 크기로 여는 것과 섞이지 않게 RAW 보관함에는 넣지 않는다
+async function quickRaw(f,stop){ const d=raws.get(await raws.id(f))?.d; if(d) return d; const go=()=>apartRaw(f,{half:phone||1000},stop);
+  try{ return await go(); }catch(e){ if(!raws.size||!/memory|alloc/i.test(e?.message)) throw e; raws.clear(); return go(); } }
 async function bitmap(f){ try{ return await createImageBitmap(f); }catch{ const u=URL.createObjectURL(f); try{ const i=new Image(); i.src=u; await i.decode(); const c=document.createElement('canvas'); c.width=i.naturalWidth; c.height=i.naturalHeight; c.getContext('2d').drawImage(i,0,0); return c; } finally{ URL.revokeObjectURL(u); } } }
 // 다음 사진 미리 열기: PC는 두 장, 휴대폰과 메모리가 적은 PC는 한 장. 아주 큰 사진은 파일만 읽어 둔다
 const ahead=PhotojamAhead({read:p=>readPhoto(p),isRaw:f=>isRaw(f),has:at=>raws.has(at),
@@ -465,7 +471,7 @@ const lib=ns?PhotojamLibrary(ns,folders,{open:openNas,peek:img=>waiting(img),men
 // 고른 사진으로 GIF, 영상 만들기 (make.js). 만든 파일은 첫 사진이 있는 폴더에 넣고 목록을 새로 고친다
 const folderOf=p=>p.ref.path.slice(0,p.ref.path.lastIndexOf('/'));
 const player=PhotojamPlayer({read:p=>readPhoto(p),store:{get,put}});
-const newShots=()=>PhotojamShots({get,aiGet,aiKey,read:readPhoto,thumb:(p,n)=>lib.thumb(p,n),isRaw,bitmap,zero:ZERO,same,phone,profiles:(E,d)=>cams.lend(E,d),first:c=>cams.first(c),
+const newShots=()=>PhotojamShots({quick:quickRaw,get,aiGet,aiKey,read:readPhoto,thumb:(p,n)=>lib.thumb(p,n),isRaw,bitmap,zero:ZERO,same,phone,profiles:(E,d)=>cams.lend(E,d),first:c=>cams.first(c),
   async develop(f,fine){ const id=await raws.id(f)+(fine?'|fine':''); return raws.get(id)?.d||develop(id,f,phone,fine); }});
 const maker=lib&&PhotojamMake({ read:readPhoto, head:p=>(p.ref.pc?folders:ns).part(p.ref.path,0,65536),
   shots:newShots,
