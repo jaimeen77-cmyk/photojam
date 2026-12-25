@@ -4,16 +4,19 @@ const http = require('node:http'), https = require('node:https'), fs = require('
 // site: 시놀로지에 까는 웹 버전의 화면 폴더(패키지의 ui). DSM처럼 같은 주소의 /webman/3rdparty/photojam/에서 내려준다
 const SITE = '/webman/3rdparty/photojam/', TYPES = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json' }; // 나머지는 DSM이 모르는 형식일 수 있어 일부러 알려 주지 않는다
 const CSP = "base-uri 'self'; default-src 'self' 'unsafe-eval' data: blob:; connect-src 'self' data: ws: wss: http: https:; font-src 'self' data:; form-action 'self'; frame-ancestors 'self'; img-src 'self' data: blob:; script-src 'self' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'";
-function fakeNas({ tls, photo, raw, otp = '', site }) {
+// own: {경로: 내용}을 주면 그 사진들만 들어 있고 작은 그림도 그 사진으로 준다(verify/app.js)
+function fakeNas({ tls, photo, raw, otp = '', site, own }) {
   const s = { missing: [], account: 'jam', password: 'p&w "1+1"=한글', otp, device: 'dev-1', sid: '', n: 0, logins: 0, thumbs: [], log: [], tasks: new Map(), links: new Map(), bin: new Map(), albums: new Map(), files: new Map(), dirs: new Set(['/photo', '/photo/보정', '/photo/여행 2026', '/photo/#recycle', '/home']) };
   s.files.set('/photo/보정/있던 사진_포토잼.jpg', Buffer.from('원래 있던 파일'));
   const api = {}; const add = (n, max, json = true) => { api[n] = { minVersion: 1, maxVersion: max, path: 'entry.cgi', ...(json && { requestFormat: 'JSON' }) }; };
   add('SYNO.API.Auth', 7); for (const t of ['SYNO.Foto', 'SYNO.FotoTeam']) for (const a of ['Browse.Folder', 'Browse.Item', 'Thumbnail', 'Download']) add(t + '.' + a, 2);
   add('SYNO.FileStation.Sharing', 3); add('SYNO.Foto.Browse.Album', 5); add('SYNO.Foto.Browse.NormalAlbum', 4); add('SYNO.Foto.Sharing.Passphrase', 1); add('SYNO.FileStation.CopyMove', 3); for (const a of ['List', 'CreateFolder', 'Upload', 'Download', 'Thumb', 'Rename', 'Delete']) add('SYNO.FileStation.' + a, 2);
   const photos = [{ id: 11, name: '있던 사진.jpg', data: photo }, ...(raw ? [{ id: 12, name: path.basename(raw), data: fs.readFileSync(raw) }] : [])];
-  for (let i = 0; i < 150; i++) photos.push({ id: 100 + i, name: `IMG_${String(i).padStart(4, '0')}.jpg`, data: photo });
+  if (own) photos.splice(0, photos.length, ...Object.entries(own).filter(([p]) => p.startsWith('/photo/여행 2026/')).map(([p, data], i) => ({ id: 11 + i, name: path.basename(p), data })));
+  else for (let i = 0; i < 150; i++) photos.push({ id: 100 + i, name: `IMG_${String(i).padStart(4, '0')}.jpg`, data: photo });
   // Synology Photos의 사진은 실제로는 /photo 아래의 파일이다. 파일이 바뀌어도 사진 목록은 늦게 따라오는 것까지 흉내 낸다
   for (const p of photos) s.files.set('/photo/여행 2026/' + p.name, p.data);
+  if (own) { s.files.clear(); for (const [p, data] of Object.entries(own)) s.files.set(p, data); }
   const start = fn => { const id = 'FileStation_' + ++s.n; s.tasks.set(id, { left: 2, fn }); return O({ taskid: id }); };
   const status = id => { const t = s.tasks.get(id); if (!t) return E(599); if (t.left--) return O({ finished: false, progress: 0.5 }); s.tasks.delete(id); return t.fn() || O({ finished: true, progress: 1 }); };
   const item = p => ({ id: p.id, filename: p.name, filesize: p.data.length, folder_id: 5, owner_user_id: 0, time: 1700000000, type: 'photo', additional: { thumbnail: { cache_key: p.id + '_1700', sm: 'ready', m: 'ready', xl: 'ready', unit_id: p.id } } });
@@ -54,10 +57,10 @@ function fakeNas({ tls, photo, raw, otp = '', site }) {
       case 'Sharing.list': return O({ total: s.links.size, offset: 0, links: [...s.links.values()].map(link) });
       case 'Sharing.delete': return s.links.delete(v.id) ? O(undefined) : E(2000);
       case 'Browse.Item.list': { if (!Array.isArray(v.additional)) return E(120); const l = v.album_id === 8 ? photos.slice(0, 2) : team && v.folder_id === 5 ? photos : []; return O({ list: l.slice(v.offset, v.offset + v.limit).map(item) }); }
-      case 'Thumbnail.get': return v.cache_key === v.id + '_1700' && v.type === 'unit' ? photo : E(120);
+      case 'Thumbnail.get': return v.cache_key === v.id + '_1700' && v.type === 'unit' ? own ? photos.find(p => p.id === v.id)?.data || E(120) : photo : E(120);
       case 'Download.download': {
         const q = name.includes('Foto') ? photos.find(x => x.id === v.unit_id?.[0] && team && v.cache_key === x.id + '_1700')?.data : s.files.get(v.path?.[0]); return q || E(120); }
-      case 'Thumb.get': s.thumbs.push(v.size); return !s.files.has(v.path) ? E(408) : v.path.includes('/얼굴/') && v.size === 'large' ? s.files.get(v.path)  : s.sizes?.[v.size] || photo; // 얼굴 시험에서만 진짜 그림을 준다
+      case 'Thumb.get': s.thumbs.push(v.size); return !s.files.has(v.path) ? E(408) : own ? /\.jpe?g$/i.test(v.path) ? s.files.get(v.path) : E(120) : v.path.includes('/얼굴/') && v.size === 'large' ? s.files.get(v.path)  : s.sizes?.[v.size] || photo; // 얼굴 시험에서만 진짜 그림을 준다
       case 'List.list_share': return O({ offset: 0, total: 2, shares: [{ isdir: true, name: 'photo', path: '/photo' }, { isdir: true, name: 'home', path: '/home' }] });
       case 'List.list': {
         if (!s.dirs.has(v.folder_path)) return E(408);
