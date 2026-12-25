@@ -12,6 +12,7 @@
 <header>
   <button id="treeBtn" class="icon" aria-label="폴더창" title="폴더창"><svg viewBox="0 0 24 24"><path d="M4 6.500h16M4 12h16M4 17.500h16"/></svg></button>
   <h1>포토잼<small></small></h1>
+  <button id="helpBtn" type="button" aria-label="설명서와 단축키" title="설명서와 단축키 (F1)"><span aria-hidden="true">!</span></button>
   <p id="fileName"></p>
   <button id="libBtn" hidden title="사진 목록 (G)"><svg viewBox="0 0 24 24"><path d="M4 4h6.500v6.500H4zM13.500 4H20v6.500h-6.500zM4 13.500h6.500V20H4zM13.500 13.500H20V20h-6.500z"/></svg><span>사진 목록</span></button>
   <button id="undo" class="icon" aria-label="실행 취소" title="실행 취소 (Ctrl+Z)"><svg viewBox="0 0 24 24"><path d="M9 5 4 10l5 5M4.500 10H14a5.500 5.500 0 0 1 0 11h-3"/></svg></button>
@@ -328,6 +329,17 @@
     <p id="gpuNow" class="hint"></p><button id="gpuAgain" type="button" class="main" hidden>다시 시작해서 적용하기</button></section>
   <div class="row"><button id="setClose" type="button">닫기</button></div>
 </dialog>
+<dialog id="helpBox" aria-labelledby="helpTitle">
+  <div id="helpTop"><h2 id="helpTitle" tabindex="-1" autofocus>포토잼 도움말</h2><div id="helpTabs" class="seg" role="group" aria-label="도움말"><button type="button" data-k="guide">설명서</button><button type="button" data-k="keys">단축키</button></div><button id="helpClose" type="button">닫기</button></div>
+  <div id="helpBody">
+    <div id="helpGuide"></div>
+    <div id="helpKeys" hidden><p class="hint">라이트룸 클래식(윈도우)의 단축키를 따랐어요. <small>포토잼</small> 표시는 라이트룸과 다른 것이에요.</p>
+      <input id="helpFind" type="search" placeholder="단축키 찾기 (예: 자르기, Ctrl)" aria-label="단축키 찾기" autocomplete="off" spellcheck="false">
+      <div id="helpList"></div><p id="helpNone" class="hint" hidden>찾는 단축키가 없어요.</p>
+      <details><summary>라이트룸에 있지만 넣지 않은 단축키</summary><div id="helpMissing"></div></details></div>
+  </div>
+</dialog>
+<p id="keyTip" role="status" hidden></p>
 <dialog id="licBox" aria-labelledby="licTitle">
   <form method="dialog"><h2 id="licTitle">오픈소스 라이선스</h2><pre id="licText" tabindex="0"></pre><div class="row"><button class="main">닫기</button></div></form>
 </dialog>
@@ -444,6 +456,8 @@
 <script src="pixel-shift.js"></script>
 <script src="shift.js"></script>
 <script src="player.js"></script>
+<script src="keys.js"></script>
+<script src="help.js"></script>
 <script src="app.js"></script>
 <script src="split.js"></script>
 <script src="update.js"></script>

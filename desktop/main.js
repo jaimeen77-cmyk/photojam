@@ -133,7 +133,7 @@ else {
   app.on('window-all-closed', () => app.quit());
   app.whenReady().then(() => {
     nativeTheme.themeSource = 'dark'; Menu.setApplicationMenu(null);
-    session.defaultSession.setPermissionRequestHandler((_, __, cb) => cb(false));
+    session.defaultSession.setPermissionRequestHandler((_, what, cb) => cb(what === 'fullscreen')); // F: 사진만 전체 화면으로
     protocol.handle('app', async req => {
       const p = path.normalize(path.join(WWW, decodeURIComponent(new URL(req.url).pathname)));
       if (!p.startsWith(WWW + path.sep)) return new Response('', { status: 403 });
