@@ -97,7 +97,7 @@ let was=null, laterT=0; const later=(ms=300)=>{ laterT||=setTimeout(refresh,ms);
 const byName=(a,b)=>a.name.localeCompare(b.name,'ko',{numeric:true});
 const day=(a,b)=>{ const x=info.day(a), y=info.day(b); return x<y?-1:x>y?1:0; };
 const SORT={new:(a,b)=>day(b,a)||byName(b,a),old:(a,b)=>day(a,b)||byName(a,b),name:byName,star:(a,b)=>info.stars(b)-info.stars(a)||day(b,a)||byName(b,a)};
-function refresh(){ clearTimeout(laterT); laterT=0;
+function refresh(){ clearTimeout(laterT); laterT=0; body.classList.toggle('works',works().length>0);
   const use=used().map(w=>book(w.onPc,w.dir)).filter(b=>b?.x), seen=new Set(), see=new Map(); let bad=0, wait=used().some(w=>book(w.onPc,w.dir)?.busy&&!book(w.onPc,w.dir).x?.done);
   all=[]; for(const b of use){ bad+=b.x.bad; for(const p of b.x.photos){ const k=keyOf(b.onPc,p.dir); let v=see.get(k); if(v===undefined) see.set(k,v=shown(b.onPc,p.dir)); if(v&&!seen.has(p.key)){ seen.add(p.key); all.push(p); } } }
   const some=search.active(); list=(some?all.filter(search.test):all.slice()).sort(SORT[$('gridSort').value]);
