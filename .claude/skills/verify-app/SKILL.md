@@ -4,6 +4,8 @@ description: 에이전트잼(마리아가 붙인 이름). 포토잼의 새 버�
 ---
 # 에이전트잼: 포토잼 배포 전 검증
 
+아래의 "마리아"는 이 일을 시킨 사람이다. 다른 사람의 프로젝트에서 돌릴 때는 그 사람에게 묻고 알린다.
+
 찾기만 하고 고치지 않는다. 마리아가 고른 것만 나중에 고친다. 문제가 없으면 바로 배포한다(6번).
 
 ## 1. 먼저 묻는다
@@ -39,6 +41,21 @@ python3 -I verify/photos.py /tmp/verify/photos
 | 6. 시놀로지 | `node desktop/test/web.js folders`와 `sh desktop/test/spk-nginx.sh`(1번의 자동 시험에 들어 있다), 그리고 에이전트 | 가짜 시놀로지. DSM의 설치 화면은 못 본다 |
 
 `verify.yml`은 검증할 브랜치로 시작한다: `gh api -X POST repos/jaimeen77-cmyk/photojam/actions/workflows/verify.yml/dispatches -f ref=브랜치`. 약 25분 걸린다. 결과는 작업 기록에서 읽는다: `gh api repos/jaimeen77-cmyk/photojam/actions/jobs/작업번호/logs | grep -E '됨|초 \|'`. 그림이 든 `verify-windows`, `verify-android` 파일은 클라우드에서 못 받을 수 있다(저장하는 주소가 막혀 있음). 그때는 실행 화면의 링크를 마리아에게 준다.
+
+### 앞 버전과 비교 (1~6번)
+
+`verify.yml`과 함께 돌린다. 앞 버전 때의 시험을 새 앱에 그대로 돌려, 되던 것이 안 되거나 모르게 바뀐 것을 찾는다. 자동 시험은 앱과 함께 고쳐지므로 1번의 자동 시험만으로는 이것을 놓칠 수 있다.
+
+```sh
+bash scripts/compare.sh start all 브랜치   # 공개된 앱이면 0.6.64처럼 버전, 비우면 최신. 한 앱이면 all 대신 synology, apk, windows
+bash scripts/compare.sh wait 번호          # 9분까지 기다린다. 75로 끝나면 다시 부른다. 모두 30분쯤
+bash scripts/compare.sh report 번호        # 결과, 성능, 오류, 화면 사진의 자리. 사진은 모두 열어 본다
+```
+
+- now와 before(앞 버전의 시험)가 모두 통과: 시험이 다루는 기존 기능은 그대로다.
+- now는 통과, before는 실패: 동작이 바뀌었다. 커밋 설명과 README에 그렇게 바꾼다고 적혀 있으면 일부러 바꾼 것, 없으면 모르게 바뀐 것이다.
+- now가 실패: 지금 안 되는 기능이다. 시험은 처음 실패한 곳에서 멈추므로 그 뒤는 확인하지 못한 것이다.
+- 기계가 느려 실패한 것 같으면 한 번만 다시 돌리고, 그 사실을 함께 알린다.
 
 ## 4. 앱을 모르는 에이전트
 
@@ -91,6 +108,7 @@ node verify/app.js open phone V /tmp/verify/phone /tmp/verify/photos   # nas, pc
 
 - 합칠 커밋의 자동 시험이 모두 통과했다
 - `verify.yml`의 windows와 android가 모두 통과했다
+- 앞 버전과 비교가 모두 통과했고, 실패가 있다면 모두 일부러 바꾼 것이다
 - 속도에 `느려짐`이 없다. `다시 재 보기`는 한 번 더 재서 정한다
 - 이번 버전에서 **새로 생긴** `막힘`이나 `큼`이 없다. 지금 공개된 버전에도 있던 것은 막지 않고 알리기만 한다
 - 검증한 커밋과 합칠 커밋이 같다. 그 뒤에 앱의 코드를 고쳤으면 바뀐 곳을 다시 검증한다
@@ -100,5 +118,11 @@ node verify/app.js open phone V /tmp/verify/phone /tmp/verify/photos   # nas, pc
 ## 7. 알리기
 
 맨 앞에 **공개했는지, 멈췄는지**를 한 줄로 말한다.
+
+공개했으면 **배포한 것과 버전**을 이어서 알린다. 윈도우, 안드로이드, 시놀로지를 한 줄씩, 이전 버전에서 어느 버전으로 바뀌었는지, 받는 주소, 이번에 바뀐 것을 적는다. 합쳤다고 공개된 것이 아니니, 아래로 세 앱이 정말 그 버전인지 읽고 적는다. 하나라도 다르면 배포가 끝난 것이 아니다.
+
+```sh
+bash scripts/compare.sh released
+```
 
 그다음 여섯 항목을 하나씩 `문제없음 / 발견 N개 / 확인 못 함`으로 적고, 발견은 심한 순서로 번호를 붙여 무엇이 불편한지 쉬운 말로 적는다. 확인하지 못한 것은 숨기지 않는다(진짜 삼성 휴대폰, 진짜 시놀로지의 패키지 센터, 진짜 카메라의 RAW). 가장 심한 것의 그림을 붙인다. 끝에 어느 번호를 고칠지 묻는다.

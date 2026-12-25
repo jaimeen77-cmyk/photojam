@@ -1,0 +1,331 @@
+# 앱을 실제로 깔고 써 보며, 앞 버전과 비교해 기존 기능이 바뀌거나 느려졌는지 확인한다. 시킬 때만 돈다.
+#   ref를 비우면 photojam-release에 공개된 파일을, ref를 주면 그 커밋이나 브랜치로 만든 배포 전의 앱을 확인한다.
+# 부르는 방법은 scripts/compare.sh, 결과를 읽는 법은 .claude/skills/verify-app에 있다. 아무것도 공개하지 않는다.
+name: 에이전트잼 비교
+run-name: 에이전트잼 비교 ${{ inputs.target }} ${{ inputs.ref || inputs.version || '최신' }} ${{ inputs.id }}
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 검증할 앱
+        type: choice
+        options: [all, synology, apk, windows]
+        default: all
+      version:
+        description: 공개된 버전 (예 0.6.64. 비우면 최신)
+        default: ''
+      ref:
+        description: 배포 전의 브랜치나 커밋 (주면 version은 쓰지 않음)
+        default: ''
+      id:
+        description: 실행을 찾는 표시 (비워도 됨)
+        default: ''
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+env:
+  RELEASES: jaimeen77-cmyk/photojam-release
+  CERT: dc010c4df73ea907ba0176ffa5ee82a6e62f0a179898cea4e9a65137cf75d3a6
+  ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+  REF: ${{ inputs.ref }}
+jobs:
+  find:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      prev: ${{ steps.v.outputs.prev }}
+      latest: ${{ steps.v.outputs.latest }}
+      commit: ${{ steps.v.outputs.commit }}
+      before: ${{ steps.v.outputs.before }}
+      tests: ${{ steps.v.outputs.tests }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: v
+        env:
+          WANT: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          all=$(gh api "repos/$RELEASES/releases?per_page=100" --jq '.[] | select(.draft or .prerelease | not) | .tag_name' | sed 's/^v//' | sort -V)
+          latest=$(gh api "repos/$RELEASES/releases/latest" --jq .tag_name | sed 's/^v//')
+          # 그 버전의 앱을 만든 커밋. 시험 코드를 앱과 같은 때의 것으로 쓴다
+          made() { git log --first-parent -m --format=%H -S"\"version\": \"$1\"" -- desktop/package.json | tail -1; }
+          if [ -n "$REF" ]; then
+            commit=$(git rev-parse --verify -q "origin/$REF^{commit}" || git rev-parse --verify -q "$REF^{commit}") || { echo "::error::브랜치나 커밋을 찾지 못했어요: $REF"; exit 1; }
+            v=$(git show "$commit:desktop/package.json" | jq -r .version); prev=$latest
+          else
+            v=${WANT#v}; v=${v:-$latest}
+            grep -qxF "$v" <<< "$all" || { echo "::error::공개된 버전이 아니에요: $v"; exit 1; }
+            prev=$(grep -xF -B1 "$v" <<< "$all" | head -1); [ "$prev" != "$v" ] || prev=
+            commit=$(made "$v"); [ -n "$commit" ] || { echo "::error::$v 버전을 만든 커밋을 찾지 못했어요"; exit 1; }
+          fi
+          before=; [ -z "$prev" ] || before=$(made "$prev")
+          echo "검증할 앱: $v $([ -n "$REF" ] && echo '(배포 전)' || echo '(공개됨)') $commit"; echo "비교할 앞 버전: ${prev:-없음} $before"
+          printf '%s\n' "version=$v" "prev=$prev" "latest=$([ -z "$REF" ] && [ "$v" = "$latest" ] && echo true || echo false)" "commit=$commit" "before=$before" \
+            "tests=$([ -n "$before" ] && echo '["now","before"]' || echo '["now"]')" >> "$GITHUB_OUTPUT"
+
+  synology:
+    needs: find
+    if: contains(fromJSON('["all","synology"]'), inputs.target)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      V: ${{ needs.find.outputs.version }}
+      PHOTOJAM_SHOTS: ${{ github.workspace }}/shots
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v7
+        with: { ref: '${{ needs.find.outputs.commit }}', path: src, persist-credentials: false }
+      - uses: actions/checkout@v7
+        if: needs.find.outputs.before != ''
+        with: { ref: '${{ needs.find.outputs.before }}', path: before, persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - name: 한글 글꼴
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-nanum > /dev/null
+      - run: mkdir -p shots src/dist-spk && npm ci --prefix src/desktop
+      - name: 공개된 패키지 받기
+        if: inputs.ref == ''
+        run: curl -fsSL --retry 3 -o "src/dist-spk/photojam-nas-$V.spk" "https://github.com/$RELEASES/releases/download/v$V/photojam-nas-$V.spk"
+      - name: 배포 전 패키지 만들기
+        if: inputs.ref != ''
+        run: cd src && npm ci && sh scripts/build-spk.sh
+      - name: 패키지 정보 확인
+        run: tar xOf "src/dist-spk/photojam-nas-$V.spk" INFO | tee INFO; grep -Eq "^version=\"$V-[0-9]+\"$" INFO
+      - name: 패키지 센터 목록과 같은지 확인
+        if: ${{ !cancelled() && needs.find.outputs.latest == 'true' }}
+        run: |
+          f="src/dist-spk/photojam-nas-$V.spk"; curl -fsSL "https://raw.githubusercontent.com/$RELEASES/main/synology.json" > list.json
+          jq -e --arg md5 "$(md5sum "$f" | cut -d' ' -f1)" --argjson size "$(stat -c %s "$f")" --arg v "$(sed -n 's/^version="\(.*\)"$/\1/p' INFO)" \
+            '.packages[0] | (.version == $v and .md5 == $md5 and .size == $size)' list.json
+      - name: 짧은 주소 확인
+        if: ${{ !cancelled() }}
+        run: |
+          which nginx || { sudo apt-get update && sudo apt-get install -y nginx-light; }
+          sh src/desktop/test/spk-nginx.sh
+      - name: 로그인, 열기, 저장, 정리, 공유 확인 (https)
+        if: ${{ !cancelled() }}
+        run: CHROME=$(which google-chrome) node src/desktop/test/web.js
+      - name: 로그인, 열기, 저장, 정리, 공유 확인 (http)
+        if: ${{ !cancelled() }}
+        run: CHROME=$(which google-chrome) node src/desktop/test/web.js plain
+      - name: 계정과 기기의 폴더 확인 (https)
+        if: ${{ !cancelled() }}
+        run: CHROME=$(which google-chrome) node src/desktop/test/web.js folders
+      - name: 계정과 기기의 폴더 확인 (http)
+        if: ${{ !cancelled() }}
+        run: CHROME=$(which google-chrome) node src/desktop/test/web.js folders plain
+      - name: 기존 기능 비교 - 앞 버전의 시험으로 확인
+        if: ${{ !cancelled() && needs.find.outputs.before != '' }}
+        run: |
+          mkdir -p before/dist-spk shots-before && cp src/dist-spk/*.spk before/dist-spk/ && npm ci --prefix before/desktop
+          export CHROME=$(which google-chrome) PHOTOJAM_SHOTS=$PWD/shots-before; bad=0
+          for a in '' plain folders 'folders plain'; do echo "== 앞 버전의 web.js $a"; node before/desktop/test/web.js $a || bad=1; done; exit $bad
+      - name: 화면 사진
+        if: ${{ !cancelled() }}
+        run: node scripts/verify-shots.js print shots fail fail-휴대폰 4-열림 6-저장 w-PC w-휴대폰
+
+  apk:
+    needs: find
+    if: contains(fromJSON('["all","apk"]'), inputs.target)
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      V: ${{ needs.find.outputs.version }}
+      PREV: ${{ needs.find.outputs.prev }}
+      LATEST: ${{ needs.find.outputs.latest }}
+      ANDROID_AVD_HOME: ${{ github.workspace }}/avd
+      SHOTS: ${{ github.workspace }}/shots
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v7
+        if: inputs.ref != ''
+        with: { ref: '${{ needs.find.outputs.commit }}', path: src, persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - name: 비교할 앞 버전 받기
+        run: |
+          mkdir -p shots new old avd
+          [ -z "$PREV" ] || curl -fsSL --retry 3 -o "old/photojam-$PREV.apk" "https://github.com/$RELEASES/releases/download/v$PREV/photojam-$PREV.apk"
+      - name: 공개된 APK 받기
+        if: inputs.ref == ''
+        run: |
+          for f in "photojam-$V.apk" android.json; do curl -fsSL --retry 3 -o "new/$f" "https://github.com/$RELEASES/releases/download/v$V/$f"; done
+          cat new/android.json; sh android/release-info.sh "new/photojam-$V.apk" "$V" | diff - new/android.json
+      # 진짜 서명 키는 배포할 때만 쓴다. 여기서는 한 번 쓰고 버리는 키로 서명하므로 앞 버전 위에는 깔 수 없다
+      - name: 배포 전 APK 만들기
+        if: inputs.ref != ''
+        run: |
+          (cd src && npm ci && npm run build && npx cap sync android && cd android && ./gradlew --console=plain -q assembleRelease && ./gradlew --stop)
+          keytool -genkeypair -keystore test.keystore -storepass photojam -alias test -keyalg RSA -keysize 2048 -validity 30 -dname CN=test
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          "$tools/apksigner" sign --ks test.keystore --ks-pass pass:photojam --out "new/photojam-$V.apk" src/android/app/build/outputs/apk/release/app-release-unsigned.apk
+      - name: 버전, 권한, 서명 확인
+        run: |
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1); f="new/photojam-$V.apk"
+          "$tools/aapt2" dump badging "$f" > badging; grep -E '^(package|minSdk|targetSdk|uses-permission|application-debuggable)' badging
+          grep -q "versionName='$V'" badging
+          ! grep -E 'application-debuggable|REQUEST_INSTALL_PACKAGES' badging
+          if [ -n "$PREV" ]; then "$tools/aapt2" dump badging "old/photojam-$PREV.apk" > badging-old; diff <(grep uses-permission badging-old | sort) <(grep uses-permission badging | sort) && echo '권한이 앞 버전과 같음' || echo '권한이 앞 버전과 다름(위의 차이를 볼 것)'; fi
+          "$tools/apksigner" verify --print-certs "$f" | tee cert
+          [ -n "$REF" ] || grep -q "SHA-256 digest: $CERT" cert
+      - name: 가상 휴대폰 켜기
+        if: ${{ !cancelled() }}
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"; echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          image='system-images;android-34;default;x86_64'
+          (yes || true) | sdkmanager --install emulator platform-tools "$image" > /dev/null
+          echo no | avdmanager create avd -n test -k "$image" -d pixel_5
+          sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+          # swiftshader_indirect로 켜면 가상 기기의 버그로 사진의 색이 깨져 보인다
+          nohup "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swangle_indirect -memory 4096 > emulator.log 2>&1 &
+          timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -50 emulator.log; exit 1; }
+          android/wait-home.sh
+      - name: 설치, 업데이트, 켜기, 갤러리 저장 확인
+        timeout-minutes: 15
+        run: pip install -q --break-system-packages pillow && python3 android/verify-release.py "new/photojam-$V.apk" "$V" ${PREV:+"old/photojam-$PREV.apk" "$PREV"}
+      - name: 화면 사진
+        if: ${{ !cancelled() }}
+        run: node scripts/verify-shots.js print shots fail 1-앞버전 2-실행 3-내보내기 4-저장 '5-내보낸 사진'
+
+  # 앱에 든 화면 파일을 휴대폰 크기의 크롬에서 열고 모든 기능을 써 본다. before: 앞 버전의 시험을 새 앱에 돌려 기존 기능이 바뀌었는지 본다
+  phone:
+    needs: find
+    if: contains(fromJSON('["all","apk"]'), inputs.target)
+    name: apk-phone-${{ matrix.tests }}
+    strategy:
+      fail-fast: false
+      matrix:
+        tests: ${{ fromJSON(needs.find.outputs.tests) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      V: ${{ needs.find.outputs.version }}
+      PHOTOJAM_SHOTS: ${{ github.workspace }}/shots
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v7
+        with: { ref: '${{ needs.find.outputs.commit }}', path: src, persist-credentials: false }
+      - uses: actions/checkout@v7
+        with: { ref: "${{ matrix.tests == 'now' && needs.find.outputs.commit || needs.find.outputs.before }}", path: tests, persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - name: 한글 글꼴
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-nanum > /dev/null
+      - name: 앱의 화면 파일 꺼내기
+        run: |
+          mkdir -p shots
+          if [ -n "$REF" ]; then (cd src && npm ci && npm run build); mv src/www tests/www
+          else curl -fsSL --retry 3 -o a.apk "https://github.com/$RELEASES/releases/download/v$V/photojam-$V.apk"; unzip -q a.apk 'assets/public/*' -d apk; mv apk/assets/public tests/www; fi
+          # 통신 코드도 새 앱의 것으로 확인한다
+          cp src/android/app/src/main/java/kr/photojam/app/NasHttp.java tests/android/app/src/main/java/kr/photojam/app/
+          npm ci --prefix tests/desktop
+      - name: 휴대폰 화면에서 모든 기능 확인
+        run: CHROME=$(which google-chrome) node tests/desktop/test/phone.js
+      - name: 화면 사진
+        if: ${{ !cancelled() && matrix.tests == 'now' }}
+        run: node scripts/verify-shots.js print shots 4-열림 6-저장 43-가로
+
+  windows:
+    needs: find
+    if: contains(fromJSON('["all","windows"]'), inputs.target)
+    name: windows-${{ matrix.tests }}
+    strategy:
+      fail-fast: false
+      matrix:
+        tests: ${{ fromJSON(needs.find.outputs.tests) }}
+    runs-on: windows-latest
+    timeout-minutes: 65
+    env:
+      V: ${{ needs.find.outputs.version }}
+      PREV: ${{ needs.find.outputs.prev }}
+      PHOTOJAM_SHOTS: ${{ github.workspace }}\shots
+      NODE_PATH: ${{ github.workspace }}\tests\desktop\node_modules
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v7
+        if: inputs.ref != ''
+        with: { ref: '${{ needs.find.outputs.commit }}', path: src, persist-credentials: false }
+      - uses: actions/checkout@v7
+        with: { ref: "${{ matrix.tests == 'now' && needs.find.outputs.commit || needs.find.outputs.before }}", path: tests, persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - run: |
+          mkdir -p shots new old && npm ci --prefix tests/desktop
+          echo "PHOTOJAM_EXE=$LOCALAPPDATA\\Programs\\photojam-desktop\\photojam.exe" >> "$GITHUB_ENV"
+      - name: 공개된 설치 파일 받기
+        if: inputs.ref == ''
+        run: |
+          for f in "photojam-setup-$V.exe" latest.yml; do curl -fsSL --retry 3 -o "new/$f" "https://github.com/$RELEASES/releases/download/v$V/$f"; done
+          cat new/latest.yml; grep -qx "version: $V" new/latest.yml
+          sum=$(node -p "require('crypto').createHash('sha512').update(require('fs').readFileSync('new/photojam-setup-$V.exe')).digest('base64')")
+          grep -qF "sha512: $sum" new/latest.yml
+      - name: 배포 전 설치 파일 만들기
+        if: inputs.ref != ''
+        run: cd src && npm ci && cd desktop && npm ci && npm run dist && mv dist/photojam-setup-$V.exe ../../new/
+      # now: 앞 버전을 쓰던 PC처럼. before: 처음 까는 PC처럼
+      - name: 앞 버전 설치하고 성능 재기
+        if: matrix.tests == 'now' && needs.find.outputs.prev != ''
+        run: |
+          curl -fsSL --retry 3 -o "old/photojam-setup-$PREV.exe" "https://github.com/$RELEASES/releases/download/v$PREV/photojam-setup-$PREV.exe"
+          pwsh -File scripts/verify-install.ps1 "old/photojam-setup-$PREV.exe" "$PREV"
+          node desktop/test/launch.js before
+      - name: 앱이 공개된 새 버전을 찾아 스스로 업데이트하는지 확인
+        if: matrix.tests == 'now' && needs.find.outputs.latest == 'true' && needs.find.outputs.prev != ''
+        timeout-minutes: 12
+        run: node desktop/test/update.test.js public "$V" "$PREV"
+      - name: 설치 확인
+        if: ${{ !cancelled() }}
+        run: pwsh -File scripts/verify-install.ps1 "new/photojam-setup-$V.exe" "$V"
+      - name: 켜기, 사진 넘기기, 메모리 비교
+        if: ${{ !cancelled() && matrix.tests == 'now' }}
+        run: node desktop/test/launch.js after
+      - name: 모든 기능 확인
+        if: ${{ !cancelled() }}
+        run: node tests/desktop/test/smoke.js
+        timeout-minutes: 35
+      - name: 화면 사진
+        if: ${{ !cancelled() && matrix.tests == 'now' }}
+        run: node scripts/verify-shots.js print shots 4-열림 6-저장
+
+  # 앱에 든 화면 파일끼리 같은 기계에서 번갈아 재서 앞 버전보다 느려졌는지 본다. 세 앱이 같은 파일을 쓴다
+  speed:
+    needs: find
+    if: needs.find.outputs.prev != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      V: ${{ needs.find.outputs.version }}
+      PREV: ${{ needs.find.outputs.prev }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v7
+        if: inputs.ref != ''
+        with: { ref: '${{ needs.find.outputs.commit }}', path: src, persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - name: 두 버전의 화면 파일 꺼내기
+        run: |
+          npm ci --prefix desktop
+          get() { curl -fsSL --retry 3 -o "$1.apk" "https://github.com/$RELEASES/releases/download/v$1/photojam-$1.apk"; unzip -q "$1.apk" 'assets/public/*' -d "$2"; }
+          get "$PREV" old
+          if [ -n "$REF" ]; then (cd src && npm ci && npm run build); mkdir -p new/assets; mv src/www new/assets/public; else get "$V" new; fi
+      - name: 성능 비교
+        run: CHROME=$(which google-chrome) node desktop/test/perf.js old/assets/public new/assets/public
