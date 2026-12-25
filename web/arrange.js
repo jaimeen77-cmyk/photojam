@@ -107,5 +107,5 @@ function carry(p,e,mouse){ if(busy||document.querySelector('dialog[open]')) retu
   for(const [n,f] of on) addEventListener(n,f,true); host.setPointerCapture(id); document.body.classList.add('dragging'); look(); }
 
 for(const b of document.querySelectorAll('[data-do]')) b.onclick=()=>b.dataset.do==='move'?move():trash();
-return { draw, drag, move, trash, over, drop, leave:()=>cover('') };
+return { draw, drag, move, trash, able:what=>!busy&&can(targets(),what), over, drop, leave:()=>cover('') };
 };

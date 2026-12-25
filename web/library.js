@@ -301,6 +301,8 @@ return { info:linked, facts:async p=>{ const m=await info.load(p); return {m,day
   back(){ if(!body.classList.contains('gridOn')) return false; if(body.classList.contains('picked')&&!body.classList.contains('infoOff')&&getComputedStyle($('info')).display!=='none'){ unselect(); return true; } if($('find').hidden) return false; $('findBtn').click(); return true; },
   onTarget:f=>{ target=f; },
   targets,
+  // 우클릭 메뉴에서 고른 여러 장에 할 일. make(종류), trash()이고, 지금 할 수 없으면 null이다. 사진 띠에서는 trash가 없다
+  many(){ const g=body.classList.contains('gridOn'), l=stills(g?picked():ticked()); return {make:l.length>1?k=>app.make(l,p=>info.day(p),k):null,...g&&{trash:arrange.able('trash')?arrange.trash:null}}; },
   // 다른 파일이 검색 조건을 더하는 곳 (photo-search.js의 FACETS 참고). f: {id,name,el,on(),test(사진),text(),clear()}
   addFilter:f=>search.add(f), filterChanged:()=>refresh(), photos:()=>stills(all), thumb:thumbOf,
   // 목록에 있는 RAW를 찍은 카메라들. RAW를 열 때 나오는 이름처럼 회사 이름을 앞에 붙이고, 회사를 모르는 것은 열어 본 뒤에 나온다
