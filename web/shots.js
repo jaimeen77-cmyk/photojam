@@ -29,7 +29,7 @@ async function draw(p,n,tell,like=n,exact=false){
   // 지우개, AI 노이즈 제거, AI 선명 효과: 보정할 때 기억해 둔 결과를 쓰고, 없으면 다시 계산한다
   const er=new PhotoErase(E,{small:phone,busy(){},done(){},fail(){}});
   if(P.erase.length){ tell('지운 곳을 채우는 중이에요'); const old=await aiGet('fix:'+id); if(old?.sig===sig) for(const [i,v] of old.m) er.fills.set(i,v); await er.want(P.erase); }
-  if(P.ai>0){ const old=await aiGet('ai:'+id); let ok=false; if(old?.sig===sig) try{ await PhotoDenoise.unpack(E,old.blob); ok=true; }catch(x){ console.warn(x); }
+  if(P.ai>0){ const old=await aiGet('ai:'+id); let ok=false; if(old?.sig===PhotoDenoise.tag(sig)) try{ await PhotoDenoise.unpack(E,old.blob); ok=true; }catch(x){ console.warn(x); }
     if(!ok) await PhotoDenoise.run(E,(...a)=>er.before('under',...a),{tile,progress:pct('노이즈를 지우는 중이에요')}); E.touchRes(); er.layAll(); if(er.on.length) E.touchRes(); }
   if(P.ais>0){ const old=await aiGet('ais:'+id), key=sig+'|'+JSON.stringify(P.erase), px=old?.sig===key&&new Uint8Array(await new Response(old.blob.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
     if(px&&px.length===E.w*E.h){ E.startSharp(); E.pokeSharp(0,0,E.w,E.h,px); } else await PhotoSharpen.run(E,{tile:phone?224:480,progress:pct('선명하게 하는 중이에요')}); E.touchSharp(); }
