@@ -91,6 +91,7 @@
 | `android/` | Capacitor 안드로이드 앱. 갤러리 저장은 `PhotoSaverPlugin.java` |
 | `desktop/` | Electron 윈도우 앱. 파일 열기와 폴더 저장은 `main.js`, `files.js`, 시놀로지 통신은 `synology.js` |
 | `assets/` | 앱에 넣는 로고 글꼴 (Jua, SIL OFL 1.1) |
+| `verify/` | 배포 전 검증 도구: 앱을 띄워 사람처럼 누르기(`app.js`), 두 버전의 속도 견주기(`speed.js`), 윈도우와 안드로이드에서 업데이트해 보기(`windows.js`, `android.js`). 앱에는 들어가지 않습니다 |
 | `scripts/build.sh`, `scripts/build-spk.sh` | 웹용과 앱용 파일 만들기, 시놀로지 패키지 만들기 |
 
 ## 시놀로지에 까는 웹 버전
@@ -154,7 +155,7 @@ GitHub에 올리면 `.github/workflows/build.yml`이 두 앱을 만들고 확인
 ## 새 버전 내기
 
 1. `desktop/package.json`과 `desktop/package-lock.json`의 버전을 올립니다. 안드로이드 앱도 이 버전을 씁니다. (`cd desktop && npm version 0.4.0 --no-git-tag-version`)
-2. 에이전트 잼의 검증을 할지 정합니다(아래 "에이전트 잼"). 안 해도 됩니다.
+2. 합치기 전에 검증 에이전트인 에이전트잼을 돌릴지 정합니다. Claude에게 "에이전트잼, 검증해 줘"라고 하거나 `/verify-app`을 쓰면, 앱을 처음 보는 에이전트가 세 앱을 눌러 보고 여섯 항목(기존 기능, 성능, 공통 기능, 윈도우, 안드로이드, 시놀로지)으로 결과를 냅니다. 순서는 `.claude/skills/verify-app/SKILL.md`, 도구는 `verify/`에 있습니다.
 3. 기본 브랜치에 합칩니다. `build.yml`이 두 앱을 만들고 업데이트까지 시험한 뒤, 아직 공개하지 않은 버전이면 [photojam-release](https://github.com/jaimeen77-cmyk/photojam-release/releases)에 올립니다.
 
 앱은 켜질 때 이 공개 저장소를 확인합니다. 윈도우 앱은 새 버전을 미리 받아 두고 앱을 닫을 때 설치하며, 안드로이드 앱은 새 버전을 알려 주고 누르면 브라우저로 설치 파일을 받습니다. 받은 파일은 직접 눌러 설치합니다. 앱이 직접 설치하는 권한(`REQUEST_INSTALL_PACKAGES`)은 Play 프로텍트가 앱을 막을 수 있어 쓰지 않습니다. 업데이트 기능은 0.3.0부터 있습니다.
@@ -166,9 +167,9 @@ GitHub에 올리면 `.github/workflows/build.yml`이 두 앱을 만들고 확인
 | `RELEASE_TOKEN` | `photojam-release`에만 Contents 읽기와 쓰기 권한이 있는 fine-grained 토큰 |
 | `ANDROID_SIGNING` | 안드로이드 서명 키. `keystore`, `alias`, `password` 파일을 묶은 것 (`tar cz keystore alias password \| base64 -w0`) |
 
-## 에이전트 잼 (검증)
+## 앞 버전과 비교
 
-시킬 때만 돕니다. 공개된 앱이나 배포 전의 브랜치를 GitHub의 깨끗한 기계에 깔아 써 보고 바로 앞 버전과 비교합니다. Claude에게 "에이전트 잼, 0.6.64 검증해 줘"처럼 말하면 `.claude/agents/agent-jam.md`가 `.github/workflows/verify.yml`을 돌리고 결과를 정리합니다. 한 앱만 시킬 수도 있습니다. 직접 돌리려면 `bash scripts/verify.sh`를 봅니다. 배포하기 전에는 이 검증을 할지 먼저 묻고, 하기로 했으면 문제가 없을 때 바로 배포합니다(`CLAUDE.md`).
+에이전트잼의 검증 가운데 기계가 하는 부분입니다. 시킬 때만 돕니다. 공개된 앱이나 배포 전의 브랜치를 GitHub의 깨끗한 기계에 깔아 써 보고 바로 앞 버전과 비교합니다: `bash scripts/compare.sh start all [버전 또는 브랜치]`(`.github/workflows/compare.yml`).
 
 | 항목 | 확인하는 것 |
 | --- | --- |

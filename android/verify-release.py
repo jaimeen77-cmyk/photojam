@@ -1,4 +1,4 @@
-"""켜져 있는 가상 휴대폰에서 배포용 APK를 사람처럼 눌러 보며 확인한다(.github/workflows/verify.yml).
+"""켜져 있는 가상 휴대폰에서 배포용 APK를 사람처럼 눌러 보며 확인한다(.github/workflows/compare.yml).
 사용법: verify-release.py 파일.apk 버전 [앞버전.apk 앞버전]
 배포용 앱은 디버그가 꺼져 있어 desktop/test/android.js로는 속을 볼 수 없다. 그래서 화면의 글자를 읽고 누른다.
 환경 변수 REF가 있으면 배포 전의 앱이라 서명이 달라, 덮어 깔지 않고 새로 깐다. LATEST=true면 앞 버전이 새 버전을 알아보는지도 본다.

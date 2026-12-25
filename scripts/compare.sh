@@ -1,10 +1,10 @@
 #!/bin/bash
-# 앱을 GitHub의 깨끗한 기계에서 검증한다(.github/workflows/verify.yml). gh로 로그인되어 있어야 한다.
-#   bash scripts/verify.sh start synology|apk|windows|all            공개된 최신 버전
-#   bash scripts/verify.sh start synology|apk|windows|all 0.6.64     공개된 그 버전
-#   bash scripts/verify.sh start synology|apk|windows|all 브랜치     배포 전의 앱(브랜치나 커밋)
-#   bash scripts/verify.sh wait 번호      끝날 때까지 9분까지만 기다린다. 덜 끝났으면 75로 끝나니 다시 부른다
-#   bash scripts/verify.sh report 번호    단계마다의 결과, 성능, 오류, 기록과 화면 사진의 자리
+# 앱을 GitHub의 깨끗한 기계에 깔아 앞 버전과 비교한다(.github/workflows/compare.yml). gh로 로그인되어 있어야 한다.
+#   bash scripts/compare.sh start synology|apk|windows|all            공개된 최신 버전
+#   bash scripts/compare.sh start synology|apk|windows|all 0.6.64     공개된 그 버전
+#   bash scripts/compare.sh start synology|apk|windows|all 브랜치     배포 전의 앱(브랜치나 커밋)
+#   bash scripts/compare.sh wait 번호      끝날 때까지 9분까지만 기다린다. 덜 끝났으면 75로 끝나니 다시 부른다
+#   bash scripts/compare.sh report 번호    단계마다의 결과, 성능, 오류, 기록과 화면 사진의 자리
 set -euo pipefail
 cd "$(dirname "$0")/.."
 REPO=jaimeen77-cmyk/photojam cmd=${1:-} arg=${2:-} what=${3:-}
@@ -14,11 +14,11 @@ case $cmd in
     [[ $arg =~ ^(synology|apk|windows|all)$ ]] || { echo "synology, apk, windows, all 가운데 하나" >&2; exit 2; }
     id=$(date +%s)$RANDOM version= ref=
     if [[ $what =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]]; then version=$what; else ref=$what; fi
-    gh api -X POST "repos/$REPO/actions/workflows/verify.yml/dispatches" -f ref="$(gh api "repos/$REPO" --jq .default_branch)" \
+    gh api -X POST "repos/$REPO/actions/workflows/compare.yml/dispatches" -f ref="$(gh api "repos/$REPO" --jq .default_branch)" \
       -f "inputs[target]=$arg" -f "inputs[version]=$version" -f "inputs[ref]=$ref" -f "inputs[id]=$id" > /dev/null
     for _ in $(seq 20); do
       sleep 3
-      run=$(gh api "repos/$REPO/actions/workflows/verify.yml/runs?per_page=20" --jq ".workflow_runs[] | select(.display_title | endswith(\"$id\")) | .id")
+      run=$(gh api "repos/$REPO/actions/workflows/compare.yml/runs?per_page=20" --jq ".workflow_runs[] | select(.display_title | endswith(\"$id\")) | .id")
       [ -z "$run" ] || { echo "실행 번호 $run"; echo "https://github.com/$REPO/actions/runs/$run"; exit 0; }
     done
     echo "시작한 실행을 찾지 못했어요. 표시: $id" >&2; exit 1 ;;
