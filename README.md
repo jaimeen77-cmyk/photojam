@@ -155,7 +155,7 @@ GitHub에 올리면 `.github/workflows/build.yml`이 두 앱을 만들고 확인
 ## 새 버전 내기
 
 1. `desktop/package.json`과 `desktop/package-lock.json`의 버전을 올립니다. 안드로이드 앱도 이 버전을 씁니다. (`cd desktop && npm version 0.4.0 --no-git-tag-version`)
-2. 합치기 전에 검증 에이전트를 돌릴지 정합니다. Claude에게 "검증해 줘"라고 하거나 `/verify-app`을 쓰면, 앱을 처음 보는 에이전트가 세 앱을 눌러 보고 여섯 항목(기존 기능, 성능, 공통 기능, 윈도우, 안드로이드, 시놀로지)으로 결과를 냅니다. 순서는 `.claude/skills/verify-app/SKILL.md`, 도구는 `verify/`에 있습니다.
+2. 합치기 전에 검증 에이전트인 에이전트잼을 돌릴지 정합니다. Claude에게 "에이전트잼, 검증해 줘"라고 하거나 `/verify-app`을 쓰면, 앱을 처음 보는 에이전트가 세 앱을 눌러 보고 여섯 항목(기존 기능, 성능, 공통 기능, 윈도우, 안드로이드, 시놀로지)으로 결과를 냅니다. 순서는 `.claude/skills/verify-app/SKILL.md`, 도구는 `verify/`에 있습니다.
 3. 기본 브랜치에 합칩니다. `build.yml`이 두 앱을 만들고 업데이트까지 시험한 뒤, 아직 공개하지 않은 버전이면 [photojam-release](https://github.com/jaimeen77-cmyk/photojam-release/releases)에 올립니다.
 
 앱은 켜질 때 이 공개 저장소를 확인합니다. 윈도우 앱은 새 버전을 미리 받아 두고 앱을 닫을 때 설치하며, 안드로이드 앱은 새 버전을 알려 주고 누르면 브라우저로 설치 파일을 받습니다. 받은 파일은 직접 눌러 설치합니다. 앱이 직접 설치하는 권한(`REQUEST_INSTALL_PACKAGES`)은 Play 프로텍트가 앱을 막을 수 있어 쓰지 않습니다. 업데이트 기능은 0.3.0부터 있습니다.
