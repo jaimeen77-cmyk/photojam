@@ -8,6 +8,12 @@ const B=32, wild=(a,d,w,h)=>{
       const p=a[i]-a[i-1], q=a[i]-a[i-w], r=p+d[i]-d[i-1], s=q+d[i]-d[i-w]; was+=p*p+q*q; now+=r*r+s*s; }
     if(!(Math.sqrt(now/m)<=Math.sqrt(was/m)+.1/255)) return true; }
   return false; };
+// 멀쩡한 결과에도 어두운 곳에는 모델이 남기는 4픽셀 간격의 옅은 줄이 있다. 4픽셀씩 떨어진 이웃 9x9개의 평균에서 그 자리 4x4의 평균을 빼면 줄만 남으므로, 그것을 덜어 낸다
+function smooth(d,w,h){
+  // 가로(step 1)나 세로(step w)로 평균을 낸다. gap 4: 같은 자리끼리 앞뒤 네 개씩, gap 1: 이어진 네 픽셀
+  const mean=(a,n,step,gap)=>{ const o=new Float32Array(a.length); for(let i=0;i<a.length;i++){ const x=step===1?i%w:(i/w|0)%h, from=gap===1?Math.max(0,Math.min(n-4,x-1)):Math.max(x%4,x-16), to=Math.min(n-1,gap===1?from+3:x+16); let s=0, m=0; for(let k=from,j=i+(from-x)*step;k<=to;k+=gap,j+=gap*step){ s+=a[j]; m++; } o[i]=s/m; } return o; };
+  const f=mean(mean(d,w,1,4),h,w,4), m=mean(mean(f,w,1,1),h,w,1); for(let i=0;i<d.length;i++) d[i]-=f[i]-m[i]; return d;
+}
 self.PhotoDenoise = {
   // 기억해 둔 결과의 이름표. 계산 방법을 바꾸면 숫자를 올린다. 0.6.72까지의 결과에는 격자무늬가 남아 있을 수 있어 다시 계산한다
   tag:sig=>sig+'|n2',
@@ -16,7 +22,7 @@ self.PhotoDenoise = {
     for(const g of [1,2,4,8]){
       const out=Object.values(await photoAI.run('denoise',{inp:{data:g>1?a.map(v=>Math.min(1,v*g)):a.slice(),dims:[1,3,h,w]}},{signal}))[0].data, d=new Float32Array(a.length); signal?.throwIfAborted();
       for(let i=0;i<d.length;i++) d[i]=(out[i]/g-a[i])*(g>1?Math.max(0,Math.min(1,(1-a[i]*g)*8)):1); // 밝게 해서 넘친 곳은 원본으로 서서히 넘어간다
-      if(!wild(a,d,w,h)) return d; }
+      if(!wild(a,d,w,h)) return smooth(d,w,h); }
     return new Float32Array(a.length);
   },
   SCALE:S,
