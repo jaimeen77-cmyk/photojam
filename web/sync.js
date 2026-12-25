@@ -2,11 +2,11 @@
 // 사진을 하나씩 열지 않고 기억해 둔 보정값('edit:'+key)만 고친다. 원본 파일은 건드리지 않는다.
 //   was: 바꾸기 전의 보정값. 그 사진을 열면 실행 취소로 돌아갈 수 있다
 //   find: AI 마스크가 든 마스크들. 자리는 사진마다 달라서, 그 사진을 열 때 app.js가 찾아 넣는다
-//   fresh: 아직 연 적이 없어 RAW 기본 프로필(settings.js)을 정하지 못했다는 표시. 열 때 app.js가 정한다
+//   fresh: 아직 연 적이 없는 사진이라는 표시이고, 붙여넣은 값들의 이름이다. 열 때 app.js가 RAW 기본 프리셋(settings.js) 위에 그 값들을 얹는다
 //   rough: 작은 그림을 목록의 작은 그림으로 어림해서 만들었다는 표시. 그 사진을 열면 다시 만든다
 {
 const $=id=>document.getElementById(id);
-// app: {store, parts, picks: 지난번에 고른 묶음, zero, order, same, clip(): 복사한 보정, take(보정값, 묶음 이름들), live(): 지금 연 사진 {key,name,P,plain: 처음 그대로인지}, apply(보정): 지금 연 사진에 붙이기, reset(보정값), edited(key,on), thumb(사진), auto(): 지금 연 사진 자동 보정, shots(): shots.js의 새 도구, say}
+// app: {store, parts, picks: 지난번에 고른 묶음, zero, order, same, clip(): 복사한 보정, take(보정값, 묶음 이름들), live(): 지금 연 사진 {key,name,P,plain: 처음 그대로인지}, apply(보정): 지금 연 사진에 붙이기, reset(보정값), edited(key,on), thumb(사진), auto(): 지금 연 사진 자동 보정, shots(): shots.js의 새 도구, starts(사진): RAW 기본 프리셋으로 시작하는 사진인지, say}
 self.PhotojamSync=app=>{
   let list=[], from=[], last=null, turn=0, busy=false, hideT=0; const boxes=$('syncList'), box=k=>$('sync_'+k), on=()=>app.parts.map(p=>p[0]).filter(k=>box(k).checked), src=()=>from[+$('syncFrom').value];
   for(const [k,label] of app.parts){ const l=document.createElement('label'); l.className='check'; l.innerHTML=`<input id="sync_${k}" type="checkbox">`; l.append(label); boxes.append(l); }
@@ -40,8 +40,9 @@ self.PhotojamSync=app=>{
     const live=app.live(), open=l.find(p=>p.key===live?.key);
     for(const p of l){ if(p===open) continue; const old=await app.store.get('edit:'+p.key), had=old?.size===p.size?old:null, was={...app.zero(),...had?.p}, q={...was,...structuredClone(v),pre:null}; let find=had?.find||null;
       if(masks){ find=ai?masks:null; q.masks=ai?[]:PhotojamMasks.copy(masks).map(m=>({...m,id:id(),parts:m.parts.map(p=>({...p,id:id()}))})); }
-      q.log=app.order(was.log,q); const none=!find&&app.same(q,app.zero());
-      if(none) await app.store.del('edit:'+p.key); else await app.store.put('edit:'+p.key,{p:q,size:p.size,img:null,was,find,rough:true,...((!had||had.fresh)&&!('cam' in v)&&{fresh:true})});
+      const Z=app.zero(), fresh=had&&!had.fresh?null:[...new Set([...Array.isArray(had?.fresh)?had.fresh:Object.keys(Z).filter(k=>!app.same(was[k],Z[k])),...Object.keys(v),...masks?['masks']:[]])];
+      q.log=app.order(was.log,q); const none=!find&&app.same(q,Z)&&!(fresh&&app.starts(p));
+      if(none) await app.store.del('edit:'+p.key); else await app.store.put('edit:'+p.key,{p:q,size:p.size,img:null,was,find,rough:true,...(fresh&&{fresh})});
       did.push({p,old:had,q:none?null:q,find}); app.edited(p.key,!none); if(!none) draw.push({p,q}); }
     // 지금 열려 있는 사진은 화면에서 바로 바꾼다. 실행 취소도 그대로 된다
     if(open){ const old=await app.store.get('edit:'+open.key); if(await app.apply({v,masks})&&app.live()?.key===open.key) did.push({p:open,old,q:structuredClone(app.live().P)}); else bad++; }
@@ -64,7 +65,7 @@ self.PhotojamSync=app=>{
     try{ for(;i<l.length;i++){ const p=l[i], say=t=>{ if(halt) throw HALT; $('autoInfo').textContent='('+(i+1)+'/'+l.length+') '+p.name+': '+t; $('autoBar').value=i/l.length; };
         try{ say('사진을 재는 중이에요'); const e=await app.store.get('edit:'+p.key), old=e?.size===p.size?e:null;
           if(app.live()?.key===p.key){ app.auto(); did.push({p,old,q:structuredClone(app.live().P)}); }
-          else { const was={...app.zero(),...old?.p}, fresh=!old||!!old.fresh, r=await (shots??=app.shots()).auto(p,was,say,fresh), q={...r.p,pre:null}, find=old?.find||null; say('넣는 중이에요'); q.log=app.order(was.log,q); await app.store.put('edit:'+p.key,{p:q,size:p.size,img:r.img,was,find,rough:true}); did.push({p,old,q,find}); app.edited(p.key,true); } }
+          else { const r=await (shots??=app.shots()).auto(p,old,say), was=r.was, q={...r.p,pre:null}, find=r.find; say('넣는 중이에요'); q.log=app.order(was.log,q); await app.store.put('edit:'+p.key,{p:q,size:p.size,img:r.img,was,find,rough:true}); did.push({p,old,q,find}); app.edited(p.key,true); } }
         catch(x){ if(x===HALT) break; if(!x.nas&&!x.say) console.error(x); bad.push(p); if(['auth','signed-out','cert','network','timeout'].includes(x.nas?.code)){ i++; break; } }
         await new Promise(r=>setTimeout(r)); } }
     finally{ busy=false; shots?.close(); $('autoBox').close(); }
@@ -77,6 +78,8 @@ self.PhotojamSync=app=>{
         if(here) app.reset(old?.p); else if(old) await app.store.put('edit:'+p.key,old); else await app.store.del('edit:'+p.key); app.edited(p.key,!!old); n++; }
       done(n+'장을 전으로 되돌렸어요.'+(kept?' 그 뒤에 고친 '+kept+'장은 그대로 두었어요.':'')); } finally{ busy=false; } };
   $('syncHide').onclick=()=>done('');
-  return { open, auto, close(){ if(!$('syncBox').open) return false; $('syncBox').close(); return true; } };
+  // 연 적이 없던 사진을 열면서 기본 프리셋을 얹었으면, 되돌릴 때 따로 고친 것으로 치지 않는다
+  const opened=(key,q,find)=>{ const d=last?.find(d=>d.p.key===key); if(d){ d.q=structuredClone(q); d.find=find; } };
+  return { open, auto, opened, close(){ if(!$('syncBox').open) return false; $('syncBox').close(); return true; } };
 };
 }
