@@ -22,7 +22,9 @@ const ALL=Object.values(DEF).flat(), GEO=['rot','flip','angle','crop','pv','ph',
 const KEEP=[...GEO,'lvig','ca','fp','fg','srad','sdet','smask','nl','nd','nc','ai','ais','sr','rd','cam','erase','eyes','person']; // 기본 사전 설정을 골라도 그대로 두는 값
 // 보정을 복사하거나 사전 설정으로 저장할 때 고르는 묶음: 이름, 표시, 값, 처음에 켤지
 const names=s=>DEF[s].map(d=>d[0]), PARTS=[['light','빛 (노출, 대비, 밝은 영역…)',['exp','con','hi','sh','wh','bl'],true],['curve','곡선',['curve',...names('curve')],true],['wb','색온도와 색조',['temp','tint'],true],
-  ['color','색 (생동감, 채도, 흑백, 색상 혼합, 색 보정)',['vib','sat','bw','cam','pts',...names('mix'),...names('grade'),...names('calib')],true],['effect','텍스처, 부분 대비, 디헤이즈와 효과',['tex','cla','dhz','sun',...names('effect')],true],['detail','세부 사항과 AI',['sr',...names('detail')],true],['optics','광학',['lens','ca',...names('optics')],true],['mask','마스크',['masks'],true],['crop','자르기와 수평',['rot','flip','angle','crop','pv','ph','pf'],false]];
+  ['color','색 (생동감, 채도, 흑백, 색상 혼합, 색 보정)',['vib','sat','bw','cam','pts',...names('mix'),...names('grade'),...names('calib')],true],['effect','텍스처, 부분 대비, 디헤이즈와 효과',['tex','cla','dhz','sun',...names('effect')],true],['detail','세부 사항 (선명하게, 노이즈 감소, AI 선명)',['sr',...names('detail').filter(k=>k!=='ai')],true],['ai','AI 노이즈 제거',['ai'],true],['optics','광학',['lens','ca',...names('optics')],true],['mask','마스크',['masks'],true],['crop','자르기와 수평',['rot','flip','angle','crop','pv','ph','pf'],false]];
+// 지난번에 고른 묶음. 0.6.71까지는 AI 노이즈 제거가 세부 사항에 들어 있었으므로, 그때 기억한 것은 세부 사항을 따른다
+const PICKS={get(m){ try{ const s=localStorage.getItem('photojam-parts-'+m); if(s===null) return null; const l=s.split(','); return l.includes('v2')||!l.includes('detail')?l:[...l,'ai']; }catch{ return null; } },put(m,l){ try{ localStorage.setItem('photojam-parts-'+m,[...l,'v2'].join()); }catch{} }};
 const ZERO=()=>({...Object.fromEntries(ALL.map(d=>[d[0],d[5]||0])),rot:0,flip:0,pf:0,lens:0,ca:0,bw:0,sr:0,rd:0,cam:'',curve:null,pts:[],sun:null,crop:{x:0,y:0,w:1,h:1},masks:[],erase:[],eyes:[],person:null,pre:null,log:[]}); // pre: 고른 프리셋과 적용 강도 (strength.js), log: 적용한 순서 (applied.js)
 const PRESETS=[['원본',{}],['선명한 풍경',{con:14,hi:-35,sh:28,vib:38,cla:28,shp:30}],['따뜻한 오후',{exp:.15,temp:28,tint:5,hi:-25,sh:15,vib:15,vig:-15}],
   ['맑고 투명',{exp:.35,con:-8,hi:-20,sh:30,wh:15,temp:-8,vib:18}],['필름',{con:-10,hi:-30,bl:35,temp:10,tint:-6,sat:-18,grain:35,vig:-12}],
@@ -197,7 +199,7 @@ async function applySet(p,whole){ if(applying||!loaded) return false; applying=t
     P.pre=whole?null:strength.start(was,v,r?P.masks.filter(m=>m.pre):[],p.id,p.name); commit(); if(g!==shape()) drawPresets();
     say((whole?'보정을 붙여넣었어요.':'')+(fail?' 마스크는 만들지 못했어요.':r?.lost.length?' 이 사진에서 찾지 못해 마스크를 뺐어요: '+r.lost.join(', ')+'.':'')+(far?' 자동 수평은 사진이 많이 바뀌어서 넣지 않았어요.':''),fail||far||r?.lost.length?7000:whole?2500:0); return true; }
   finally{ applying=false; } }
-const presets=PhotojamPresets({loaded:()=>loaded,P:()=>P,parts:PARTS,apply:applySet,store:{get,put},say,name:()=>name,mark:()=>markPresets(),drawn:()=>{ markPresets(); drawPresets(); },
+const presets=PhotojamPresets({loaded:()=>loaded,P:()=>P,parts:PARTS,picks:PICKS,apply:applySet,store:{get,put},say,name:()=>name,mark:()=>markPresets(),drawn:()=>{ markPresets(); drawPresets(); },
   fit:p=>{ for(const k in p.v) if(LIMIT[k]) p.v[k]=Math.max(LIMIT[k][0],Math.min(LIMIT[k][1],p.v[k])); return p; }});
 
 // 여러 장에 한꺼번에 붙여넣은 보정(sync.js)을 그 사진을 처음 열 때 마무리한다: 붙여넣기 전으로 실행 취소할 수 있게 하고, AI 마스크의 자리를 찾고, 작은 그림을 다시 만든다
@@ -206,7 +208,7 @@ async function finish(was){ const s=src, shot=seq; if(was){ hist=[{...ZERO(),...
   if(applying) return; applying=true;
   try{ const r=await refit(s.find); if(!r||shot!==seq) return; s.find=null; s.rough=false; P.masks=[...r.out,...P.masks].slice(0,16); P.log=applied.order(P.log,P); hist[at]=clone(P); remember(); put('src',s); sync(); say(r.lost.length?'이 사진에서 찾지 못해 마스크를 뺐어요: '+r.lost.join(', ')+'.':'',7000); }
   catch(e){ console.error(e); if(shot===seq) say('붙여넣은 AI 마스크를 만들지 못했어요. 사진을 다시 열면 한 번 더 해 볼게요.',7000); } finally{ applying=false; } }
-const syncer=PhotojamSync({store:{get,put,del},parts:PARTS,zero:ZERO,same,order:(l,p)=>applied.order(l,p),clip:()=>presets.clip,take:(p,k)=>presets.take(p,k),cut:(c,k)=>presets.cut(c,k),
+const syncer=PhotojamSync({store:{get,put,del},parts:PARTS,picks:PICKS,zero:ZERO,same,order:(l,p)=>applied.order(l,p),clip:()=>presets.clip,take:(p,k)=>presets.take(p,k),cut:(c,k)=>presets.cut(c,k),
   live:()=>loaded&&src?{key:src.key,name,P,plain:same(P,base())}:null,apply:p=>applySet(p,true),reset(p){ P=p?clone({...ZERO(),...p}):base(); if(src) src.find=null; commit(); drawPresets(); },edited:(k,on)=>lib?.edited(k,on),thumb:(p,n)=>lib.thumb(p,n),
   auto:()=>autoNow(),shots:()=>newShots()});
 // 우클릭 메뉴(context.js): 사진 목록, 사진 띠, 보정 화면의 사진에서 똑같이 나온다. t: lib.targets()와 같은 모양, null이면 지금 연 사진
@@ -369,11 +371,11 @@ let worker, wasm, job=null, turn=0;
 // 화면 밖에 둘 현상 결과의 양. a1 II 한 장이 약 300MB(휴대폰은 절반 크기로 열어 약 75MB)다. deviceMemory는 GB
 const mem=navigator.deviceMemory||(phone?4:8), raws=PhotoRawCache(Math.min(phone?256:2048,mem*(phone?40:128))*1048576,!phone);
 // 같은 사진을 이미 현상하고 있으면 그 결과를 기다린다
-// early: 미리 해 두는 현상. 메모리가 모자라면 그만두고, 그 사진을 정말 고르면 그때 다시 한다
-function develop(id,f,half,fine,early=false){
-  if(job?.id===id&&job.half===half) return job.early&&!early?job.done.catch(()=>develop(id,f,half,fine)):job.done;
-  const me=job={id,half,early}; me.done=(async()=>{ try{ const my=++turn; let d=await disk.raw(id,half); if(!d) try{ if(my!==turn) throw new Error('old'); d=await decodeRaw(f,half,fine,my); }catch(e){ if(early||!raws.size||!/memory|alloc/i.test(e.message)) throw e; raws.clear(); d=await decodeRaw(f,half,fine); } // 메모리가 모자라면 갖고 있던 것을 비우고 다시 한다
-    raws.put(id,f,d); return d; } finally{ if(job===me) job=null; } })();
+// early: 미리 해 두는 현상. 메모리가 모자라면 그만두고, 그 사진을 정말 고르면 그때 다시 한다. told: 디스크 캐시에 없어서 정말로 현상할 때 부른다
+function develop(id,f,half,fine,early=false,told=()=>{}){
+  if(job?.id===id&&job.half===half){ if(job.hard) told(); else job.told.push(told); return job.early&&!early?job.done.catch(()=>develop(id,f,half,fine,false,told)):job.done; }
+  const me=job={id,half,early,told:[told]}; me.done=(async()=>{ try{ const my=++turn; let d=await disk.raw(id,half); if(!d) try{ if(my!==turn) throw new Error('old'); me.hard=true; for(const t of me.told) t(); d=await decodeRaw(f,half,fine,my); }catch(e){ if(early||!raws.size||!/memory|alloc/i.test(e.message)) throw e; raws.clear(); d=await decodeRaw(f,half,fine); } // 메모리가 모자라면 갖고 있던 것을 비우고 다시 한다
+    d.half=half; raws.put(id,f,d); keepRaw(id,d); return d; } finally{ if(job===me) job=null; } })();
   return me.done;
 }
 const rawTool=async()=>{ wasm??=fetch('vendor/libraw.wasm').then(r=>{ if(!r.ok) throw new Error('wasm'); return r.arrayBuffer(); }); try{ return await wasm; }catch(e){ wasm=null; throw new Error('raw-tool'); } };
@@ -391,8 +393,11 @@ const ahead=PhotojamAhead({read:p=>readPhoto(p),isRaw:f=>isRaw(f),has:at=>raws.h
   async develop(p,f,i,live){ const e=await get('edit:'+p.key), fine=+!!(e?.size===p.size&&e.p?.rd&&!phone), id=await raws.id(f)+(fine?'|fine':''); if(!live()) return;
     if(!raws.has(id)){ if(!raws.fits(i+2)) return; await develop(id,f,phone,fine,true); } raws.link(id,ahead.at(p)); }}); // 지금 사진까지 들어갈 자리가 있을 때만
 const planAhead=()=>ahead.plan(()=>body.classList.contains('gridOn')?[]:lib?.next(phone||mem<=4?1:2)||[]);
-// 현상한 RAW를 디스크 캐시에 둔다. 빨리 넘겨 보는 사진까지 쓰지 않도록 잠깐 머문 사진만 둔다
-let keepT=0; function keepRaw(id,half,d){ clearTimeout(keepT); if(!d.disk) keepT=setTimeout(()=>disk.keep(id,half,d).catch(()=>{}),3000); }
+// 한 번 현상한 RAW는 모두 디스크 캐시에 둔다. 사진을 넘기는 동안 느려지지 않게, 잠깐 멈췄을 때 그때까지의 것을 함께 쓴다
+let keepT=0, fresh=null; const unsaved=new Set(); // unsaved: 아직 쓰지 않은 것의 이름, fresh: 마지막 것. 앞의 것들은 메모리 한도를 지키려고 RAW 보관함에 남아 있을 때만 쓴다
+function keepRaw(id,d){ unsaved.add(id); fresh={id,d}; clearTimeout(keepT); keepT=setTimeout(saveRaws,3000); }
+function saveRaws(){ clearTimeout(keepT); const ids=[...unsaved], last=fresh; unsaved.clear(); fresh=null;
+  return (async()=>{ for(const id of ids){ const d=last?.id===id?last.d:raws.peek(id); if(d) await disk.keep(id,d.half,d).catch(()=>{}); } })(); }
 // 확장자가 없는 RAW도 알아보도록 TIFF 계열 머리글을 확인한다
 async function isRaw(f){
   if(RAW.test(f.name||'')) return true; if(/\.(jpe?g|png|webp|gif|heic|heif|avif|bmp|tiff?)$/i.test(f.name||'')) return false;
@@ -423,10 +428,10 @@ async function openFile(f,keep,params,from=null,again=null,was=null){
   if(!from&&(keep||params)){ mine=await ownKey(f); if(me!==seq) return; if(!params){ const e=await get('edit:'+mine); if(me!==seq) return; if(e?.size===f.size){ params=e.p; back=true; } } }
   const fine=+!!(params?.rd&&!phone); let cam='';
   try{
-    if(raw){ const id=await raws.id(f)+(fine?'|fine':''), old=raws.get(id); if(me!==seq) return; if(old) old.file=f; else say('RAW 파일을 현상하고 있어요'); let half=phone, d=old?old.d:await develop(id,f,half,fine); if(me!==seq) return; if(from?.at) raws.link(id,from.at);
+    if(raw){ const id=await raws.id(f)+(fine?'|fine':''), old=raws.get(id); if(me!==seq) return; if(old) old.file=f; let d=old?old.d:await develop(id,f,phone,fine,false,()=>{ if(me===seq) say('RAW 파일을 현상하고 있어요'); }); if(me!==seq) return; if(from?.at) raws.link(id,from.at);
       try{ E.setRaw16(d.px,d.w,d.h,d.lens,d.cam); if(E.gl.getError()===E.gl.OUT_OF_MEMORY) throw 0; }
-      catch(e){ if(half) throw new Error('memory'); half=true; d=await develop(id,f,true,0); if(me!==seq) return; E.setRaw16(d.px,d.w,d.h,d.lens,d.cam); }
-      await cams.load(d); if(me!==seq) return; cam=d.cam?await cams.first(d.camera):''; if(me!==seq) return; if(d.cam) PhotojamSettings.saw(d.camera); keepRaw(id,half,d);
+      catch(e){ if(d.half) throw new Error('memory'); d=await develop(id,f,true,0); if(me!==seq) return; E.setRaw16(d.px,d.w,d.h,d.lens,d.cam); }
+      await cams.load(d); if(me!==seq) return; cam=d.cam?await cams.first(d.camera):''; if(me!==seq) return; if(d.cam) PhotojamSettings.saw(d.camera); keepRaw(id,d);
       note=(d.camera?d.camera+' ':'')+'RAW, '+d.w+'×'+d.h+(d.halved?' (이 기기에 맞춰 가로세로 '+(d.part>2?'4분의 1':'절반')+' 크기로 열었어요)':'');
     } else { const b=await ahead.image(f)||await bitmap(f); if(me!==seq) return b.close?.(); E.setImage(b); b.close?.(); await cams.photo(f); if(me!==seq) return; if(E.shrunk) note='이 기기에서 다룰 수 있는 크기인 '+E.w+'×'+E.h+'로 줄여서 열었어요'; }
   }catch(e){ if(me!==seq) return; console.error(e);
@@ -465,8 +470,9 @@ const lib=ns?PhotojamLibrary(ns,folders,{open:openNas,peek:img=>waiting(img),men
 // 고른 사진으로 GIF, 영상 만들기 (make.js). 만든 파일은 첫 사진이 있는 폴더에 넣고 목록을 새로 고친다
 const folderOf=p=>p.ref.path.slice(0,p.ref.path.lastIndexOf('/'));
 const player=PhotojamPlayer({read:p=>readPhoto(p),store:{get,put}});
-const newShots=()=>PhotojamShots({get,aiGet,aiKey,read:readPhoto,thumb:(p,n)=>lib.thumb(p,n),isRaw,bitmap,zero:ZERO,same,phone,profiles:(E,d)=>cams.lend(E,d),first:c=>cams.first(c),
-  async develop(f,fine){ const id=await raws.id(f)+(fine?'|fine':''); return raws.get(id)?.d||develop(id,f,phone,fine); }});
+let saving=null; const newShots=()=>PhotojamShots({get,aiGet,aiKey,read:readPhoto,thumb:(p,n)=>lib.thumb(p,n),isRaw,bitmap,zero:ZERO,same,phone,profiles:(E,d)=>cams.lend(E,d),first:c=>cams.first(c),
+  // 내보내기와 만들기에서 현상한 것도 디스크 캐시에 둔다. 앞 사진을 다 쓴 뒤에 다음 사진을 현상해서 메모리에 쌓이지 않게 한다
+  async develop(f,fine,told){ await saving; const id=await raws.id(f)+(fine?'|fine':''), d=raws.get(id)?.d||await develop(id,f,phone,fine,false,told); keepRaw(id,d); saving=saveRaws(); return d; }});
 const maker=lib&&PhotojamMake({ read:readPhoto, head:p=>(p.ref.pc?folders:ns).part(p.ref.path,0,65536),
   shots:newShots,
   thumb:async p=>(await get('edit:'+p.key))?.img||lib.thumb(p), play:(b,n)=>player.show(b,n), folder:p=>{ const d=folderOf(p); return (p.ref.pc&&folders.label?folders.label(d):d).split('/').pop()||d; },

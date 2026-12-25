@@ -681,6 +681,9 @@ function pack(px,w,h) { const o=[]; for(let i=0;i<px.length;){ let n=1; while(n<
   let s=''; for(let i=0;i<o.length;i+=8192) s+=String.fromCharCode(...o.slice(i,i+8192)); return {id:Math.random().toString(36).slice(2),w,h,z:btoa(s)}; }
 function unpack(d) { const s=atob(d.z), o=new Uint8Array(d.w*d.h); let j=0; for(let i=0;i<s.length;i+=2){ const n=s.charCodeAt(i+1); o.fill(s.charCodeAt(i),j,j+n); j+=n; } return o; }
 
+// 긴 일을 하다가 화면이 움직일 틈을 준다. setTimeout은 창이나 탭이 가려지면 1초에서 1분까지 늦춰져서 쓰지 않는다
+const gap=new MessageChannel(), queue=[]; gap.port1.onmessage=()=>queue.shift()?.();
+const rest=()=>new Promise(r=>{ queue.push(r); gap.port2.postMessage(0); });
 self.PhotoEngine = class {
   constructor(canvas) {
     this.canvas=canvas;
@@ -966,13 +969,13 @@ self.PhotoEngine = class {
       if(x){ x.fillStyle='#fff'; x.fillRect(W-1,H-1,1,1); try{ ok=x.getImageData(W-1,H-1,1,1).data[0]===255 }catch{} }
       if(ok){ const T=1024,n=Math.ceil(W/T)*Math.ceil(H/T); let i=0;
         for(let ty=0;ty<H;ty+=T) for(let tx=0;tx<W;tx+=T){ const tw=Math.min(T,W-tx),th=Math.min(T,H-ty);
-          x.putImageData(new ImageData(this.read(P,W,H,tx,ty,tw,th,i>0),tw,th),tx,ty); onProgress?.(++i/n); await new Promise(r=>setTimeout(r)); }
+          x.putImageData(new ImageData(this.read(P,W,H,tx,ty,tw,th,i>0),tw,th),tx,ty); onProgress?.(++i/n); await rest(); }
         return {canvas:c,reduced:!maxEdge&&f<1}; }
       if(W*H<1e6) throw new Error('canvas'); c.width=c.height=0; f*=.8;
     }
   }
 };
-self.PhotoEngine.tilt=tilt; self.PhotoEngine.F=F; // sRGB(0~1)를 OKLab으로
+self.PhotoEngine.tilt=tilt; self.PhotoEngine.rest=rest; self.PhotoEngine.F=F; // sRGB(0~1)를 OKLab으로
 const okLab=c=>{ const [R,G,B]=c.map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4), l=Math.cbrt(.4122214708*R+.5363325363*G+.0514459929*B), m=Math.cbrt(.2119034982*R+.6806995451*G+.1073969566*B), s=Math.cbrt(.0883024619*R+.2817188376*G+.6299787005*B); return [.2104542553*l+.793617785*m-.0040720468*s,1.9779984951*l-2.428592205*m+.4505937099*s,.0259040371*l+.7827717662*m-.808675766*s].map(v=>+v.toFixed(4)); };
 Object.assign(self.PhotoEngine,{spline,master,curved,EXTRA,FXOFF,FXON,POINTS,MFX,okLab});
 }
