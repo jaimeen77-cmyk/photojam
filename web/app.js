@@ -131,7 +131,9 @@ const MORE={basic:['bw'],detail:['sr','rd'],optics:['lens','ca'],effect:['sun']}
 
 // NAS에서 연 사진은 보정값과 작은 그림을 사진마다 기억해 두고, 다시 열면 이어서 한다. 원본 파일은 건드리지 않는다
 let src=null, stampT=0; // src: {key, path, size, img}
-function remember(){ put('params',P); if(!src) return; const s=src; clearTimeout(stampT); stampT=0;
+// "열기"로 연 사진은 자리를 모르므로 내용으로 만든 이름(file:…)으로 보정값만 기억한다
+let own=''; const ownKey=async f=>'file:'+await raws.id(f);
+function remember(){ put('params',P); if(!src){ if(own) same(P,base())?del('edit:'+own):put('edit:'+own,{p:clone(P),size:file.size}); return; } const s=src; clearTimeout(stampT); stampT=0;
   if(same(P,base())&&!s.find){ s.img=null; del('edit:'+s.key); lib?.edited(s.key,false); return; }
   put('edit:'+s.key,{p:clone(P),size:s.size,img:s.img,...(s.find&&{find:s.find})}); stampT=setTimeout(stamp,700); }
 function stamp(){ if(!stampT) return; clearTimeout(stampT); stampT=0; const s=src, p=clone(P), o=E.outSize(p), f=Math.min(1,1080/Math.max(o.w,o.h)), w=Math.max(1,Math.round(o.w*f)), h=Math.max(1,Math.round(o.h*f));
@@ -413,7 +415,9 @@ function redo(){ if(!reopen()||redo.on) return; redo.on=true; let again=true;
     const keep={hist,at,view,p:P}; await openFile(file,false,P,src,keep); again=keep.bad!==true;
   })().finally(()=>{ redo.on=false; if(again) redo(); }); }
 async function openFile(f,keep,params,from=null,again=null,was=null){
-  if(nasWeb&&!document.documentElement.classList.contains('in')) return; ahead.stop(); lib?.show(false); if(!from) waiting(null); const me=++seq, raw=await isRaw(f).catch(()=>false); if(me!==seq) return; stamp(); say('사진을 여는 중이에요'); note=''; const fine=+!!(params?.rd&&!phone); let cam='';
+  if(nasWeb&&!document.documentElement.classList.contains('in')) return; ahead.stop(); lib?.show(false); if(!from) waiting(null); const me=++seq, raw=await isRaw(f).catch(()=>false); if(me!==seq) return; stamp(); say('사진을 여는 중이에요'); note=''; let mine='', back=false;
+  if(!from&&(keep||params)){ mine=await ownKey(f); if(me!==seq) return; if(!params){ const e=await get('edit:'+mine); if(me!==seq) return; if(e?.size===f.size){ params=e.p; back=true; } } }
+  const fine=+!!(params?.rd&&!phone); let cam='';
   try{
     if(raw){ const id=await raws.id(f)+(fine?'|fine':''), old=raws.get(id); if(me!==seq) return; if(old) old.file=f; else say('RAW 파일을 현상하고 있어요'); let half=phone, d=old?old.d:await develop(id,f,half,fine); if(me!==seq) return; if(from?.at) raws.link(id,from.at);
       try{ E.setRaw16(d.px,d.w,d.h,d.lens,d.cam); if(E.gl.getError()===E.gl.OUT_OF_MEMORY) throw 0; }
@@ -425,9 +429,9 @@ async function openFile(f,keep,params,from=null,again=null,was=null){
     const heic=/\.(heic|heif)$/i.test(f.name||'');
     say(e.message==='raw-tool'?'RAW 해석기를 불러오지 못했어요. 다시 열어 보세요.':heic?'이 브라우저는 HEIC 사진을 열지 못해요. Safari로 열거나 JPEG로 바꿔 주세요.':raw?'이 RAW 파일은 아직 열 수 없어요 ('+e.message+')':'이 파일은 사진으로 열 수 없어요.');
     if(again){ again.bad=true; P.rd=fineNow; commit(); } if(!E.src) loaded=false; return; }
-  stamp(); src=from; opens++; lib?.opened(src?.key); file=f; name=f.name||'사진.jpg'; loaded=true; view={z:0,x:0,y:0}; ratio=0; firstCam=cam; if(from?.fresh){ from.fresh=false; params={...params,cam}; if(was) was={...was,cam}; } P=params?{...ZERO(),...params}:base(); P.log=applied.order(P.log,P); hist=[clone(P)]; at=0; fineNow=fine; if(again){ ({hist,at,view}=again); P=clone(again.p); } guide(false); lensInfo(); M.reset();
+  if(back) note=(note?note+'. ':'')+'전에 하던 보정을 이어서 열었어요'; stamp(); src=from; own=mine; opens++; lib?.opened(src?.key); file=f; name=f.name||'사진.jpg'; loaded=true; view={z:0,x:0,y:0}; ratio=0; firstCam=cam; if(from?.fresh){ from.fresh=false; params={...params,cam}; if(was) was={...was,cam}; } P=params?{...ZERO(),...params}:base(); P.log=applied.order(P.log,P); hist=[clone(P)]; at=0; fineNow=fine; if(again){ ({hist,at,view}=again); P=clone(again.p); } guide(false); lensInfo(); M.reset();
   $('fileName').textContent=name; say(note,note?6000:0); if(keep){ put('file',f); put('name',name); put('params',P); put('src',src); }
-  presets.opened(); for(const m of [retouch,sharp]) m.open(aiKey(src?.key||'file',fine),[f.name,f.size].join('|')+(fine?'|fine':'')); person.open([src?.key||'file',f.name,f.size].join('|')); tools(); sync(); drawPresets(); if(src){ planAhead(); if(!again) finish(was); }
+  presets.opened(); for(const m of [retouch,sharp]) m.open(aiKey(src?.key||own||'file',fine),[f.name,f.size].join('|')+(fine?'|fine':'')); person.open([src?.key||'file',f.name,f.size].join('|')); tools(); sync(); drawPresets(); if(src){ planAhead(); if(!again) finish(was); }
 }
 if(/Android/i.test(navigator.userAgent)) $('file').accept='*/*'; // 안드로이드 파일 선택기는 형식을 제한하면 RAW를 흐리게 막는다
 const openPC=f=>{ if(f) return openFile(new File([f.data],f.name),true); };
@@ -575,7 +579,7 @@ $('saveGo').onclick=async()=>{ if(many) return many.length&&!running&&saveMany()
 };
 
 // 앱의 뒤로 가기: 열린 창, 자르기 순서로 닫고 마지막에는 앱을 내린다(작업은 남는다)
-cap?.addListener?.('App','backButton',()=>{ if($('autoBox').open) return $('autoStop').click(); if(ns?.back()||faces?.back()) return; if(setBox?.close()) return; if($('licBox').open) $('licBox').close(); else if($('partBox').open) $('partBox').close(); else if(player.close()||maker?.close()||syncer.close()) return; else if($('saveBox').open){ if(!halt()) $('saveBox').close(); } else if(applied?.close()||lib?.closeTree()) return; else if(TOOLS.includes(body.dataset.tab)&&!body.classList.contains('gridOn')) go('edit'); else if(!body.classList.contains('gridOn')&&compare.close()) return; else if(lib?.show(true)) return; else cap.nativePromise('App','minimizeApp',{}); });
+cap?.addListener?.('App','backButton',()=>{ if($('autoBox').open) return $('autoStop').click(); if(ns?.back()||faces?.back()) return; if(setBox?.close()) return; if($('licBox').open) $('licBox').close(); else if($('partBox').open) $('partBox').close(); else if(player.close()||maker?.close()||syncer.close()) return; else if($('saveBox').open){ if(!halt()) $('saveBox').close(); } else if(applied?.close()||lib?.closeTree()||lib?.back()) return; else if(TOOLS.includes(body.dataset.tab)&&!body.classList.contains('gridOn')) go('edit'); else if(!body.classList.contains('gridOn')&&compare.close()) return; else if(lib?.show(true)) return; else cap.nativePromise('App','minimizeApp',{}); });
 const undo=()=>retouch?.back()||step(-1); // 칠해 두고 아직 안 지운 획이 있으면 그것부터 뺀다
 $('undo').onclick=undo; $('redo').onclick=()=>step(1);
 let tabbed=false; addEventListener('keydown',e=>{ if(e.key==='Tab') tabbed=true; },true); addEventListener('pointerdown',()=>{ tabbed=false; },true); // 초점을 Tab으로 옮겼는지
@@ -604,6 +608,7 @@ addEventListener('keyup',e=>{ if(e.key==='\\'||e.key==='₩') hold(false); });
   const start=await pc?.startFile().catch(()=>null); if(start){ await openPC(start); if(loaded) return; }
   const f=await get('file'), p=await get('params'), n=await get('name'), s=await get('src'); if(seq) return;
   const home=!!lib&&await lib.start(); if(seq) return; // 작업 폴더가 있으면 사진 목록에서 시작한다
+  if(f&&!s){ const k=await ownKey(f); for(const x of [0,1]){ const old='fix:'+aiKey('file',x), to='fix:'+aiKey(k,x), v=await get(old); if(v){ if(!await get(to)) await put(to,v); await del(old); } } if(seq) return; } // 0.6.64까지는 "열기"로 연 사진의 채운 그림을 한 자리에 두었다
   if(f){ await openFile(f instanceof File?f:new File([f],n||'사진.jpg'),false,p,s||null); if(home&&seq===1&&!fetching) lib.show(true); if(loaded) return; }
   if(home) return;
   try{ const r=await fetch('sample.jpg'); if(!r.ok) throw 0; const b=await r.blob(); if(!seq||!loaded) await openFile(new File([b],'예시 사진.jpg',{type:'image/jpeg'}),false); }

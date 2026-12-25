@@ -17,9 +17,12 @@ async function objects(E,zero){
     const far=Math.hypot(x/n/W-.5,y/n/H-.5)/.71, a=n/m.length; out.push({c,p,a,m,k:Math.sqrt(a)*p*(1-.5*far)*(PLACE.has(c)?.3:1)}); }
   return {list:out,W,H};
 }
+// 사진 끝에 닿은 물체는 모델이 맨 끝 세 칸을 자신 없어 해서 가장자리에 띠가 남는다. 끝에서 둘째 칸까지 물체면 그 안쪽 값을 끝까지 잇는다
+function reach(m,W,H){ const o=m.slice(), line=(a,d)=>{ if(o[a+d]>0) for(let i=0;i<3;i++) o[a+i*d]=Math.max(o[a+i*d],o[a+3*d]); };
+  for(let x=0;x<W;x++){ line(x,W); line((H-1)*W+x,-W); } for(let y=0;y<H;y++){ line(y*W,1); line(y*W+W-1,-1); } return o; }
 // 고른 물체들을 하나로 합치며 두 배로 키운다. 시그모이드 전 값에서 키워야 윤곽이 뭉개지지 않는다
 function join(list,W,H){ const w=W*2, h=H*2, o=new Float32Array(w*h).fill(-99);
-  for(const {m} of list) for(let y=0;y<h;y++){ const v=Math.max(0,(y+.5)/2-.5), y0=v|0, y1=Math.min(H-1,y0+1), f=v-y0;
+  for(const m of list.map(l=>reach(l.m,W,H))) for(let y=0;y<h;y++){ const v=Math.max(0,(y+.5)/2-.5), y0=v|0, y1=Math.min(H-1,y0+1), f=v-y0;
     for(let x=0;x<w;x++){ const u=Math.max(0,(x+.5)/2-.5), x0=u|0, x1=Math.min(W-1,x0+1), g=u-x0, r=(m[y0*W+x0]*(1-g)+m[y0*W+x1]*g)*(1-f)+(m[y1*W+x0]*(1-g)+m[y1*W+x1]*g)*f; if(r>o[y*w+x]) o[y*w+x]=r; } }
   return {a:o.map(sig),w,h}; }
 // 하늘에서 따로 떨어진 작은 얼룩을 지운다. 가장 큰 덩어리의 part배보다 작은 것이 얼룩이다
