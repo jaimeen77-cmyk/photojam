@@ -39,8 +39,9 @@ function look(wait=0){ clearTimeout(lookT); const me=++turn, live=()=>me===turn&
   lookT=setTimeout(()=>Promise.resolve(now.preview([...list],{canvas:$('makeView'),live,head,read,say:t=>{ if(live()) $($('makeCard').hidden?'makeSay':'makeWhy').textContent=t; },show:()=>{ shown=true; card(''); },frame:(p,n,like)=>shots().frame(p,n,undefined,like)})).catch(e=>{ if(!live()) return; if(!e.say&&!e.nas) console.error(e); failed(e.say||e.nas?e.message:why(e)||'미리보기를 만들지 못했어요. 창을 닫고 다시 해 보세요.'); }),wait); }
 function choose(k){ now=k; kept=null; shown=false; $('makeMsg').textContent=''; try{ localStorage.setItem('photojam-make',k.id); }catch{} const c=$('makeView'); c.width=300; c.height=200; for(const h of $('makeSet').children) h.hidden=h.dataset.k!==k.id; draw(); look(); }
 
-async function open(l,when){ if(box.open||!l.length||!kinds.size) return; day=when; list=[...l].sort(ORDER.old); cur=null; kept=null; $('makeSort').value='old'; $('makeDir').textContent=folder(l[0]); let id=''; try{ id=localStorage.getItem('photojam-make'); }catch{}
-  note(''); box.showModal(); strip(); choose(kinds.get(id)||[...kinds.values()][0]);
+async function open(l,when,kind){ // kind: 처음에 고를 종류. 없으면 마지막에 쓴 종류
+  if(box.open||!l.length||!kinds.size) return; day=when; list=[...l].sort(ORDER.old); cur=null; kept=null; $('makeSort').value='old'; $('makeDir').textContent=folder(l[0]); let id=''; try{ id=localStorage.getItem('photojam-make'); }catch{}
+  note(''); box.showModal(); strip(); choose(kinds.get(kind)||kinds.get(id)||[...kinds.values()][0]);
   for(const p of l){ if(!box.open) return; if(urls.has(p.key)) continue; try{ const b=await thumb(p); if(!box.open) return; urls.set(p.key,URL.createObjectURL(b)); strip(); }catch{} } }
 shots=(make=>()=>tool??=make())(shots);
 box.onclose=()=>{ turn++; work=0; kept=null; for(const k of kinds.values()) k.close?.(); tool?.close(); tool=null; for(const u of urls.values()) URL.revokeObjectURL(u); urls.clear(); const c=$('makeView'); c.width=c.height=0; };
