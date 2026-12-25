@@ -44,5 +44,8 @@ async function grid(page) {
   // 고른 사진을 열어 바로 자르기로
   await press(page, 'Home', 'r'); await until(page, () => !document.body.matches('.gridOn,.wait') && document.body.dataset.tab === 'crop'); await press(page, 'Enter', 'g'); await until(page, () => document.body.classList.contains('gridOn'));
 }
-async function phone(page) { await page.tap('#helpBtn'); await until(page, () => document.getElementById('helpBox').open); await shot(page, '92-휴대폰 설명서'); await page.tap('#helpTabs [data-k=keys]'); assert.ok(await page.evaluate(() => document.getElementById('helpBody').scrollWidth <= innerWidth)); await shot(page, '93-휴대폰 단축키'); await page.tap('#helpClose'); }
+const toGrid = async page => { if (!await page.evaluate(() => document.body.classList.contains('gridOn'))) await page.tap('#libBtn'); };
+async function phone(page) {
+  await toGrid(page); assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('body>header button')].filter(b => b.offsetWidth && b.scrollWidth > b.clientWidth).map(b => b.id)), [], '위쪽 단추의 글이 잘리지 않는다');
+  await page.tap('#helpBtn'); await until(page, () => document.getElementById('helpBox').open); await shot(page, '92-휴대폰 설명서'); await page.tap('#helpTabs [data-k=keys]'); assert.ok(await page.evaluate(() => document.getElementById('helpBody').scrollWidth <= innerWidth)); await shot(page, '93-휴대폰 단축키'); await page.tap('#helpClose'); }
 module.exports = { pc, grid, phone };

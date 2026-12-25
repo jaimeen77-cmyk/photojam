@@ -72,7 +72,7 @@ self.PhotojamKeys=app=>{
     ['사진 목록',[
       ['E','한 장씩 크게 보기 (화면 맞춤)','g',()=>loupe(true),{free:1}], [['Space','Z'],'크게 보기와 여러 장 보기 오가기','g',(e,i)=>i?loupe():space(loupe)(e),{free:1}],
       [['=','-'],'사진 크게, 작게','g',(e,i)=>scale(i?-1:1)(),{free:1}],
-      ['Shift+←, Shift+→','범위로 고르기','g'], ['Ctrl+A','모두 고르기','g'], ['Ctrl+D','고르기 해제','g',()=>press('pickNone'),{free:1}], ['Ctrl+Shift+D','지금 사진만 남기기','g',()=>lib.only(),{free:1}], ['Esc','지금 사진만 남기기','g',null,{own:1}], ['/','지금 사진을 고른 것에서 빼기','g',()=>lib.drop(),{free:1}],
+      ['Shift+←, Shift+→','범위로 고르기','g'], ['Ctrl+A','모두 고르기','g'], ['Ctrl+D','고르기 해제','g',()=>press('pickNone'),{free:1}], ['Ctrl+Shift+D','지금 사진만 남기기','g',()=>lib.only(),{free:1}], ['Esc','지금 사진만 남기기','g',null,{own:1}], ['/','지금 사진을 고른 것에서 빼기','g',()=>lib.unpick(),{free:1}],
       [['Home','End'],'첫 사진, 마지막 사진','g',(e,i)=>lib.leap(i?'last':'first'),{free:1}], [['PageUp','PageDown'],'한 화면씩 넘기기','g',(e,i)=>page(i?1:-1)(),{free:1,again:1}],
       [['Ctrl+F','\\'],'검색 열기','g',(e,i)=>i?$('findBtn').click():find(),{free:1}], ['I','상세 정보 숨기기','g',info,{free:1}],
       ['Delete','휴지통으로 (먼저 물어봄)','g'], ['Backspace','휴지통으로 (먼저 물어봄)','g',()=>{ const b=document.querySelector('#infoDo [data-do=trash]'); if(!b.hidden&&!b.disabled) b.click(); },{free:1}],
