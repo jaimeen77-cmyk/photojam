@@ -154,7 +154,8 @@ GitHub에 올리면 `.github/workflows/build.yml`이 두 앱을 만들고 확인
 ## 새 버전 내기
 
 1. `desktop/package.json`과 `desktop/package-lock.json`의 버전을 올립니다. 안드로이드 앱도 이 버전을 씁니다. (`cd desktop && npm version 0.4.0 --no-git-tag-version`)
-2. 기본 브랜치에 합칩니다. `build.yml`이 두 앱을 만들고 업데이트까지 시험한 뒤, 아직 공개하지 않은 버전이면 [photojam-release](https://github.com/jaimeen77-cmyk/photojam-release/releases)에 올립니다.
+2. 에이전트 잼의 검증을 할지 정합니다(아래 "에이전트 잼"). 안 해도 됩니다.
+3. 기본 브랜치에 합칩니다. `build.yml`이 두 앱을 만들고 업데이트까지 시험한 뒤, 아직 공개하지 않은 버전이면 [photojam-release](https://github.com/jaimeen77-cmyk/photojam-release/releases)에 올립니다.
 
 앱은 켜질 때 이 공개 저장소를 확인합니다. 윈도우 앱은 새 버전을 미리 받아 두고 앱을 닫을 때 설치하며, 안드로이드 앱은 새 버전을 알려 주고 누르면 브라우저로 설치 파일을 받습니다. 받은 파일은 직접 눌러 설치합니다. 앱이 직접 설치하는 권한(`REQUEST_INSTALL_PACKAGES`)은 Play 프로텍트가 앱을 막을 수 있어 쓰지 않습니다. 업데이트 기능은 0.3.0부터 있습니다.
 
@@ -164,6 +165,21 @@ GitHub에 올리면 `.github/workflows/build.yml`이 두 앱을 만들고 확인
 | --- | --- |
 | `RELEASE_TOKEN` | `photojam-release`에만 Contents 읽기와 쓰기 권한이 있는 fine-grained 토큰 |
 | `ANDROID_SIGNING` | 안드로이드 서명 키. `keystore`, `alias`, `password` 파일을 묶은 것 (`tar cz keystore alias password \| base64 -w0`) |
+
+## 에이전트 잼 (검증)
+
+시킬 때만 돕니다. 공개된 앱이나 배포 전의 브랜치를 GitHub의 깨끗한 기계에 깔아 써 보고 바로 앞 버전과 비교합니다. Claude에게 "에이전트 잼, 0.6.64 검증해 줘"처럼 말하면 `.claude/agents/agent-jam.md`가 `.github/workflows/verify.yml`을 돌리고 결과를 정리합니다. 한 앱만 시킬 수도 있습니다. 직접 돌리려면 `bash scripts/verify.sh`를 봅니다. 배포하기 전에는 이 검증을 할지 먼저 묻고, 하기로 했으면 문제가 없을 때 바로 배포합니다(`CLAUDE.md`).
+
+| 항목 | 확인하는 것 |
+| --- | --- |
+| 1. 기존 기능 | 앞 버전 때의 시험을 새 앱에 그대로 돌려, 되던 것이 안 되거나 달라졌는지 |
+| 2. 성능 | 앱 켜기, JPG와 RAW 열기, 사진 넘기기, 보정 막대, 내보내기 시간과 메모리(윈도우)를 앞 버전과 비교 |
+| 3. 공통 기능 | RAW와 JPG 열기, 보정 탭의 기능들, 프리셋, 마스크, 지우개, 인물수정, 내보내기 |
+| 4. 윈도우 앱 | 새로 설치, 앞 버전 위에 설치, 스스로 업데이트, 고른 폴더에 저장 |
+| 5. 안드로이드 APK | 서명과 권한, 설치, 앞 버전 위에 업데이트, 업데이트 알림, 휴대폰 화면에서 누르기, 갤러리 저장 |
+| 6. 시놀로지 | 패키지 정보, 짧은 주소, 로그인, 사진 불러오기, 저장, 정리, 공유 링크 |
+
+확인하지 못하는 것: 진짜 DSM에 설치하기와 진짜 NAS의 사진, 실제 휴대폰과 Play 프로텍트 경고, 그래픽 카드를 쓸 때의 속도, 진짜 카메라의 RAW. 배포 전의 앱은 진짜 키로 서명하지 않아 휴대폰에서 덮어 설치되는지와, 공개된 뒤에야 되는 업데이트 알림도 확인하지 못합니다.
 
 ## 시놀로지 연결
 
