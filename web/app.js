@@ -53,7 +53,7 @@ const disk=PhotojamDisk({get,put,del,limit:()=>PhotojamSettings.disk*2**30}); le
 let queued=false, histT;
 const paint=()=>{ if(!queued){ queued=true; requestAnimationFrame(()=>{ queued=false; draw(); }); } };
 // 지금 연 사진의 처음 모습. RAW는 설정에서 정한 기본 프리셋을 적용한 채로 시작한다(rawStart). find: 아직 사진에서 자리를 찾지 못한 프리셋의 마스크
-let first={p:ZERO(),find:null}; const base=()=>clone(first.p), clean=()=>same({...P,log:0},{...base(),log:0}); // clean: 처음 그대로인지. 적용한 순서는 달라도 된다
+let first={p:ZERO(),find:null}; const base=()=>clone(first.p), alike=(a,b)=>same({...a,log:0},{...b,log:0}), clean=()=>alike(P,base()); // clean: 처음 그대로인지. 적용한 순서는 달라도 된다
 const plain=()=>{ const z=ZERO(); for(const k of GEO) z[k]=P[k]; return z; }, shown=()=>before?plain():P;
 const compare=PhotoCompare({stage:$('stage'),view:$('view'),paint});
 function draw(){
@@ -107,7 +107,7 @@ function sync(){
 }
 const shape=()=>JSON.stringify(GEO.map(k=>P[k]));
 function commit(){ if(P.pre&&!strength.any(P)) P.pre=null; if(applied) P.log=applied.order(hist[at].log,P); if(!same(P,hist[at])){ hist=hist.slice(Math.max(0,at-99),at+1); hist.push(clone(P)); at=hist.length-1; remember(); } sync(); }
-function step(d){ const n=at+d; if(n<0||n>=hist.length) return; const g=shape(); at=n; P=clone(hist[at]); remember(); sync(); if(g!==shape()) drawPresets(); }
+function step(d){ const n=at+d; if(n<0||n>=hist.length) return; const g=shape(); at=n; P=clone(hist[at]); remember(); sync(); if(g!==shape()) drawPresets(); if(clean()) seek(); }
 
 // 지우개와 AI 노이즈 제거 (retouch.js)
 let retouch=null, eyes=null, person=null, sharp=null, panel=null, applied=null;
@@ -135,8 +135,17 @@ const MORE={basic:['bw'],detail:['sr','rd'],optics:['lens','ca'],effect:['sun']}
 let src=null, stampT=0; // src: {key, path, size, img}
 // "열기"로 연 사진은 자리를 모르므로 내용으로 만든 이름(file:…)으로 보정값만 기억한다
 let own=''; const ownKey=async f=>'file:'+await raws.id(f);
+// 실행 취소 기록도 사진마다 기억해서, 다른 사진에 갔다 오거나 앱을 다시 켜도 되돌릴 수 있게 한다. 최근에 고친 300장의 것만 둔다
+let histSaveT=0, histLine=Promise.resolve();
+function keepHist(){ if(!histSaveT) return; clearTimeout(histSaveT); histSaveT=0; const k=src?.key||own; if(!k||!file) return; put('hist:'+k,{size:src?src.size:file.size,list:hist,at,start:base()});
+  histLine=histLine.then(async()=>{ const l=[k,...(await get('hists')||[]).filter(x=>x!==k)]; for(const x of l.splice(300)) await del('hist:'+x); await put('hists',l); }); }
+addEventListener('pagehide',keepHist); document.addEventListener('visibilitychange',()=>{ if(document.hidden) keepHist(); });
+// 기억해 둔 기록을 지금 보정값(P)에 잇는다. 그 사이 밖에서 바뀌었으면(여러 장에 붙여넣기 등) 바뀌기 전의 기록 뒤에 지금 값을 한 단계로 더한다. was: 붙여넣기 전의 값
+// 기록 속의 처음 모습(start)은 지금의 처음 모습으로 바꾼다. RAW 기본 프리셋을 바꿨거나 그 AI 마스크를 다시 찾아야 할 수 있다
+function pastHist(h,was){ const s={...ZERO(),...h.start}, l=h.list.map(p=>({...ZERO(),...p})).map(p=>alike(p,s)?base():p); if(alike(l[h.at],P)){ l[h.at]=clone(P); return [l,h.at]; }
+  const out=l.slice(0,h.at+1), w=was&&{...ZERO(),...was}; if(w&&!alike(out.at(-1),w)) out.push(w); out.push(clone(P)); return [out,out.length-1]; }
 const kept=()=>clean()&&(!src?.find||src.auto)?null:P; // null: 처음 그대로. 다시 켰을 때 그때의 처음 모습으로 연다
-function remember(){ put('params',kept()); if(!src){ if(own) clean()?del('edit:'+own):put('edit:'+own,{p:clone(P),size:file.size}); return; } const s=src; clearTimeout(stampT); stampT=0;
+function remember(){ put('params',kept()); clearTimeout(histSaveT); histSaveT=setTimeout(keepHist,1000); if(!src){ if(own) clean()?del('edit:'+own):put('edit:'+own,{p:clone(P),size:file.size}); return; } const s=src; clearTimeout(stampT); stampT=0;
   if(clean()&&(!s.find||s.auto)){ s.img=null; del('edit:'+s.key); lib?.edited(s.key,false); return; }
   put('edit:'+s.key,{p:clone(P),size:s.size,img:s.img,...(s.find&&{find:s.find})}); stampT=setTimeout(stamp,700); }
 function stamp(){ if(!stampT) return; clearTimeout(stampT); stampT=0; const s=src, p=clone(P), o=E.outSize(p), f=Math.min(1,1080/Math.max(o.w,o.h)), w=Math.max(1,Math.round(o.w*f)), h=Math.max(1,Math.round(o.h*f));
@@ -208,10 +217,10 @@ const presets=PhotojamPresets({loaded:()=>loaded,P:()=>P,parts:PARTS,picks:PICKS
 const low=async b=>{ const i=b&&await createImageBitmap(b).catch(()=>null); if(!i) return false; const r=Math.max(i.width,i.height)<=320; i.close(); return r; }; // 0.6.32까지는 목록의 그림을 320px로 남겼다. 다시 열면 선명한 것으로 바꾼다
 // auto: 설정의 RAW 기본 프리셋에 든 마스크라는 표시. 찾은 것을 사진의 처음 모습에도 넣고, 보정한 것으로 치지 않는다
 let loose={}; // "열기"로 연 사진은 src가 없어서 여기에 둔다
-async function finish(was){ const s=src||loose, shot=seq; if(was){ hist=[{...ZERO(),...was},clone(P)]; at=1; sync(); } if(!s.find){ if(!src) return; if(s.rough||await low(s.img)){ if(src!==s) return; s.rough=false; stampT=setTimeout(stamp,700); } return; }
+async function finish(was){ const s=src||loose, shot=seq; if(was&&!at){ hist=[{...ZERO(),...was},clone(P)]; at=1; sync(); } if(!s.find){ if(!src) return; if(s.rough||await low(s.img)){ if(src!==s) return; s.rough=false; stampT=setTimeout(stamp,700); } return; }
   if(applying) return; applying=true;
   try{ const r=await refit(s.find); if(!r||shot!==seq) return; s.find=null; s.rough=false; if(s.auto){ s.auto=false; const was=base(), out=r.out.map(m=>({...m,pre:true})), {id,name}=first, add=p=>{ const q={...p,masks:[...PhotojamMasks.copy(out),...p.masks].slice(0,16)}; if(out.length&&(!p.pre||p.pre.key===id)) q.pre={key:id,name,amt:100,from:{},to:{},...p.pre,masks:Object.fromEntries(out.map(m=>[m.id,m.amt]))}; q.log=applied.order(p.log,q); return q; };
-      hist=hist.map((h,i)=>i===at||same(h,was)?add(h):h); P=clone(hist[at]); first={...first,p:add(was),find:null}; if(!clean()) remember(); }
+      hist=hist.map((h,i)=>i===at||alike(h,was)?add(h):h); P=clone(hist[at]); first={...first,p:add(was),find:null}; if(!clean()) remember(); }
     else { P.masks=[...r.out,...P.masks].slice(0,16); P.log=applied.order(P.log,P); hist[at]=clone(P); remember(); } if(src) put('src',s); sync(); say(r.lost.length?'이 사진에서 찾지 못해 마스크를 뺐어요: '+r.lost.join(', ')+'.':'',7000); }
   catch(e){ console.error(e); if(shot===seq) say('붙여넣은 AI 마스크를 만들지 못했어요. 사진을 다시 열면 한 번 더 해 볼게요.',7000); } finally{ applying=false; } }
 /* RAW 기본 프리셋 (settings.js): 아직 보정하지 않은 RAW는 고른 프리셋을 적용한 상태로 시작한다 */
@@ -227,8 +236,8 @@ function onto(s,e){ if(!e) return {p:clone(s.p),find:s.find}; const Z=ZERO(), l=
 // 처음 모습으로 돌아갔는데 프리셋의 마스크를 아직 찾지 않았으면 찾는다
 function seek(){ if(!first.find) return; Object.assign(src||loose,{find:first.find,auto:true}); finish(); }
 // 설정에서 프리셋을 바꾸면, 지금 연 RAW가 처음 그대로일 때 바로 새 프리셋으로 바꾼다
-async function restart(){ if(!loaded||!E.isRaw) return; const shot=seq, me=restart.turn=(restart.turn||0)+1, s=await rawStart(E,first.camera); if(shot!==seq||me!==restart.turn) return; const same0=clean(); first=s; if(!same0) return;
-  P=base(); hist=[clone(P)]; at=0; ratio=0; const h=src||loose; h.find=null; h.auto=false; put('params',null); presets.opened(P.pre?.key); sync(); drawPresets(); seek(); }
+async function restart(){ if(!loaded||!E.isRaw) return; const shot=seq, me=restart.turn=(restart.turn||0)+1, s=await rawStart(E,first.camera); if(shot!==seq||me!==restart.turn) return; const same0=clean(), old=base(); first=s; hist=hist.map(h=>alike(h,old)?base():h); if(!same0) return;
+  P=base(); hist[at]=clone(P); ratio=0; const h=src||loose; h.find=null; h.auto=false; put('params',null); presets.opened(P.pre?.key); sync(); drawPresets(); seek(); }
 
 const syncer=PhotojamSync({store:{get,put,del},parts:PARTS,picks:PICKS,zero:ZERO,same,order:(l,p)=>applied.order(l,p),clip:()=>presets.clip,take:(p,k)=>presets.take(p,k),cut:(c,k)=>presets.cut(c,k),
   live:()=>loaded&&src?{key:src.key,name,P,plain:clean()}:null,apply:p=>applySet(p,true),starts:p=>starts(p),reset(p){ P=p?clone({...ZERO(),...p}):base(); if(src) src.find=null; commit(); drawPresets(); if(!p) seek(); },edited:(k,on)=>lib?.edited(k,on),thumb:(p,n)=>lib.thumb(p,n),
@@ -446,7 +455,8 @@ function redo(){ if(!reopen()||redo.on) return; redo.on=true; let again=true;
 async function openFile(f,keep,params,from=null,again=null,was=null){
   if(nasWeb&&!document.documentElement.classList.contains('in')) return; ahead.stop(); lib?.show(false); if(!from) waiting(null); const me=++seq, raw=await isRaw(f).catch(()=>false); if(me!==seq) return; stamp(); say('사진을 여는 중이에요'); note=''; let mine='', back=false;
   if(!from&&(keep||params!==undefined)){ mine=await ownKey(f); if(me!==seq) return; if(!params){ const e=await get('edit:'+mine); if(me!==seq) return; if(e?.size===f.size){ params=e.p; back=true; } } }
-  const fine=+!!(params?.rd&&!phone); let begun={p:ZERO(),find:null};
+  const fine=+!!(params?.rd&&!phone), histKey=from?.key||mine; let begun={p:ZERO(),find:null}, past=null;
+  if(!again&&histKey){ keepHist(); past=await get('hist:'+histKey); if(me!==seq) return; if(past?.size!==(from?from.size:f.size)||!past.list?.[past.at]) past=null; }
   try{
     if(raw){ const id=await raws.id(f)+(fine?'|fine':''), old=raws.get(id); if(me!==seq) return; if(old) old.file=f; let d=old?old.d:await develop(id,f,phone,fine,false,()=>{ if(me===seq) say('RAW 파일을 현상하고 있어요'); }); if(me!==seq) return; if(from?.at) raws.link(id,from.at);
       try{ E.setRaw16(d.px,d.w,d.h,d.lens,d.cam); if(E.gl.getError()===E.gl.OUT_OF_MEMORY) throw 0; }
@@ -458,8 +468,8 @@ async function openFile(f,keep,params,from=null,again=null,was=null){
     const heic=/\.(heic|heif)$/i.test(f.name||'');
     say(e.message==='raw-tool'?'RAW 해석기를 불러오지 못했어요. 다시 열어 보세요.':heic?'이 브라우저는 HEIC 사진을 열지 못해요. Safari로 열거나 JPEG로 바꿔 주세요.':raw?'이 RAW 파일은 아직 열 수 없어요 ('+e.message+')':'이 파일은 사진으로 열 수 없어요.');
     if(again){ again.bad=true; P.rd=fineNow; commit(); } if(!E.src) loaded=false; return; }
-  if(back) note=(note?note+'. ':'')+'전에 하던 보정을 이어서 열었어요'; stamp(); src=from; own=mine; opens++; lib?.opened(src?.key); file=f; name=f.name||'사진.jpg'; loaded=true; view={z:0,x:0,y:0}; ratio=0; loose={}; const h=from||loose; if(!again){ first=begun; if(!params||from?.fresh){ const r=onto(first,params?{p:params,find:from?.find,fresh:from?.fresh}:null); h.auto=!!r.find&&r.find===first.find; h.find=r.find; if(params){ params=r.p; from.fresh=false; if(was) was=base(); syncer.opened(from.key,params,r.find); } } }
-  P=params?{...ZERO(),...params}:base(); P.log=applied.order(P.log,P); hist=[clone(P)]; at=0; fineNow=fine; if(again){ ({hist,at,view}=again); P=clone(again.p); } guide(false); lensInfo(); M.reset();
+  if(back) note=(note?note+'. ':'')+'전에 하던 보정을 이어서 열었어요'; stamp(); if(!again) keepHist(); src=from; own=mine; opens++; lib?.opened(src?.key); file=f; name=f.name||'사진.jpg'; loaded=true; view={z:0,x:0,y:0}; ratio=0; loose={}; const h=from||loose; if(!again){ first=begun; if(!params||from?.fresh){ const r=onto(first,params?{p:params,find:from?.find,fresh:from?.fresh}:null); h.auto=!!r.find&&r.find===first.find; h.find=r.find; if(params){ params=r.p; from.fresh=false; if(was) was=base(); syncer.opened(from.key,params,r.find); } } }
+  P=params?{...ZERO(),...params}:base(); P.log=applied.order(P.log,P); hist=[clone(P)]; at=0; if(past) [hist,at]=pastHist(past,was); fineNow=fine; if(again){ ({hist,at,view}=again); P=clone(again.p); } guide(false); lensInfo(); M.reset();
   $('fileName').textContent=name; say(note,note?6000:0); if(keep){ put('file',f); put('name',name); put('params',kept()); put('src',src); }
   presets.opened(clean()?P.pre?.key:null); for(const m of [retouch,sharp]) m.open(aiKey(src?.key||own||'file',fine),[f.name,f.size].join('|')+(fine?'|fine':'')); person.open([src?.key||'file',f.name,f.size].join('|')); tools(); sync(); drawPresets(); if(src) planAhead(); if(!again) finish(was);
 }
@@ -485,7 +495,7 @@ async function openNas(p,img=''){
 const ns=nasApi?PhotojamNas(nasApi,p=>{ lib.closeTree(); openNas(p); }):null; // 휴대폰에서 폴더창이 연 사진을 가리지 않게 접는다
 const lib=ns?PhotojamLibrary(ns,folders,{open:openNas,peek:img=>waiting(img),menu:(e,t)=>menuAt(e,t),sync:(l,grid)=>syncer.open(l,grid).catch(console.error),work:on=>applied?.open(on),ready:p=>ahead.ready(p),make:(l,day,kind)=>{ ahead.stop(); maker.open(l,day,kind).catch(console.error); },save:()=>$('save').click(), play:p=>player.open(p),poster:p=>player.poster(p),picture:async k=>(await get('edit:'+k))?.img,
   // 옮긴 사진의 보정값과 지우개로 채운 그림을 새 자리로 옮긴다
-  async moved(a,b,path,onPc,left){ if(src?.key===a&&!left){ src.key=b; src.path=path; src.pc=onPc; put('src',src); showTarget(); } for(const [t,fine] of [['edit:'],['fix:'],['fix:',1],['poster:']]){ const x=t+aiKey(a,fine), y=t+aiKey(b,fine), v=await get(x); await(v?put(y,v):del(y)); if(!left) await del(x); } },
+  async moved(a,b,path,onPc,left){ keepHist(); if(src?.key===a&&!left){ src.key=b; src.path=path; src.pc=onPc; put('src',src); showTarget(); } for(const [t,fine] of [['edit:'],['hist:'],['fix:'],['fix:',1],['poster:']]){ const x=t+aiKey(a,fine), y=t+aiKey(b,fine), v=await get(x); await(v?put(y,v):del(y)); if(!left) await del(x); } },
   phone:phone||!!cap,
   map:(...a)=>pc?pc.map(...a).catch(e=>{ console.error(e); say('지도를 열지 못했어요.',5000); }):open(PhotojamMapUrl(...a),'_blank')}):null;
 // 고른 사진으로 GIF, 영상 만들기 (make.js). 만든 파일은 첫 사진이 있는 폴더에 넣고 목록을 새로 고친다
