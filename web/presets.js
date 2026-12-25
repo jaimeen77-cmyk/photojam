@@ -4,7 +4,7 @@
 const $=id=>document.getElementById(id), uid=()=>Math.random().toString(36).slice(2,10), byName=(a,b)=>a.localeCompare(b,'ko',{numeric:true});
 const strip=l=>PhotojamMasks.copy(l).map(({pre,...m})=>({...m,parts:m.parts.map(({data,...p})=>p)})); // AI가 고른 자리는 사진마다 다시 찾는다
 
-// app: {loaded, P, parts: [[이름, 표시, 값들, 처음에 켤지]], apply(값, 붙이기인지), store, say, tile(단추 만들기), drawn}
+// app: {loaded, P, parts: [[이름, 표시, 값들, 처음에 켤지]], picks: 지난번에 고른 묶음, apply(값, 붙이기인지), store, say, tile(단추 만들기), drawn}
 self.PhotojamPresets=app=>{
   let list=[], cur=null, clip=null, mode='', asking=false; const mine=$('mine');
   const save=()=>app.store.put('presets',list);
@@ -27,9 +27,9 @@ self.PhotojamPresets=app=>{
   /* 무엇을 담을지 고르는 창: copy 보정 복사, save 새 사전 설정, edit 이름 바꾸기 */
   const boxes=$('partList'), picked=()=>app.parts.filter(([k])=>$('part_'+k).checked);
   for(const [k,label] of app.parts){ const l=document.createElement('label'); l.className='check'; l.innerHTML=`<input id="part_${k}" type="checkbox">`; l.append(label); boxes.append(l); }
-  const remember=()=>{ try{ localStorage.setItem('photojam-parts-'+mode,picked().map(p=>p[0]).join()); }catch{} };
-  function open(m){ if(!app.loaded()&&m!=='edit') return; mode=m; const p=find(cur); let was=null; try{ was=localStorage.getItem('photojam-parts-'+m); }catch{}
-    for(const [k,,,on] of app.parts) $('part_'+k).checked=was===null?on:was.split(',').includes(k);
+  const remember=()=>app.picks.put(mode,picked().map(p=>p[0]));
+  function open(m){ if(!app.loaded()&&m!=='edit') return; mode=m; const p=find(cur); const was=app.picks.get(m);
+    for(const [k,,,on] of app.parts) $('part_'+k).checked=was?was.includes(k):on;
     $('partTitle').textContent={copy:'보정 복사',save:'사전 설정으로 저장',edit:'사전 설정 이름 바꾸기'}[m]; $('partGo').textContent=m==='copy'?'복사':'저장'; $('partNames').hidden=m==='copy'; $('partWhat').hidden=m==='edit'; $('partMsg').textContent='';
     $('newName').value=m==='edit'?p.name:''; $('newGroup').value=m==='edit'?p.group:'내 사전 설정'; $('groupList').replaceChildren(...[...new Set(['내 사전 설정',...list.map(p=>p.group)])].map(g=>{ const o=document.createElement('option'); o.value=g; return o; }));
     $('partBox').showModal(); if(m!=='copy') $('newName').focus(); }
