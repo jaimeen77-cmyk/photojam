@@ -217,7 +217,7 @@ option{background:#1f1f20;color:var(--ink)} /* 윈도우는 배경이 투명한 
 .d .tw{width:24px;flex:none;color:var(--dim);font-size:18px;line-height:1}.d .tw[aria-expanded=true]{transform:rotate(90deg)}
 .d .nm{flex:1;display:flex;align-items:center;gap:8px;padding-right:8px;text-align:left}.d .nm span{flex:1;overflow:hidden;text-overflow:ellipsis}.d small{color:var(--dim);font-size:12px;font-variant-numeric:tabular-nums}
 .gridOn #libBtn svg{display:none}
-.gridOn #gridView{display:flex;flex-direction:column;flex:1;min-height:0;background:var(--stage)}#info{display:none}.gridOn #work,.gridOn aside,.gridOn #undo,.gridOn #redo,.gridOn #save,.gridOn #fileName{display:none}.gridOn h1{margin-right:auto}
+.gridOn #gridView{display:flex;flex-direction:column;flex:1;min-height:0;background:var(--stage)}#info{display:none}.gridOn #work,.gridOn aside,.gridOn #undo,.gridOn #redo,.gridOn #save,.gridOn #fileName{display:none}.gridOn #helpBtn{margin-right:auto}
 #gridBar{display:flex;align-items:center;gap:8px;padding:10px 16px;flex:none}#gridBar>div:first-child{flex:1;min-width:0}#gridBar h2{display:block;min-height:0;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#gridInfo{margin:0;font-size:13px;color:var(--dim)}#gridBar select{width:auto}#findBtn{position:relative}#findBtn[aria-expanded=true]{background:#f0f0f0;color:#111}#findBtn.has::after{content:"";position:absolute;right:5px;top:5px;width:8px;height:8px;border-radius:50%;background:var(--jam)}
 #find{flex:none;padding:0 16px 10px}#findTop{display:flex;align-items:center;gap:10px}#findText{flex:1;max-width:420px;height:40px;border:1px solid #555;border-radius:8px;background:#1f1f20;padding:0 10px;font-size:15px}
 .stars{display:flex}.stars button{min-height:40px;padding:0 4px;background:none;color:#5c5c60;font-size:22px;line-height:1}.stars button:hover{color:#c9a94a}.stars .on{color:#ffc83d}
@@ -284,7 +284,7 @@ option{background:#1f1f20;color:var(--ink)} /* 윈도우는 배경이 투명한 
 #split{display:none}
 @media(max-width:699px){
   main{flex-direction:column}
-  header{padding:6px 10px 6px 16px;gap:4px}#fileName{display:none}h1{margin-right:auto}body>header button{padding:0 11px}body>header .icon{width:40px;padding:0}#nasBtn .long{display:none}#nasBtn .short{display:inline}
+  header{padding:6px 10px 6px 16px;gap:4px}#fileName{display:none}#helpBtn{margin-right:auto}body>header button{padding:0 11px}body>header .icon{width:40px;padding:0}#nasBtn .long{display:none}#nasBtn .short{display:inline}
   /* 사진과 아래 칸의 경계(split.js). 보정 화면에서는 사진 아래의 빈 자리에 겹쳐 두어 자리를 차지하지 않는다. --editH, --infoH: 직접 정한 높이. 손가락으로 잡는 곳은 아래로 조금 더 넓다 */
   #split{display:block;position:relative;z-index:1;flex:none;height:18px;margin-top:-18px;cursor:row-resize;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}#split::before{content:"";position:absolute;inset:0 0 -10px}#split::after{content:"";position:absolute;left:50%;top:7px;width:44px;height:5px;margin-left:-22px;border-radius:3px;background:#8a8a8f}#split.drag::after{background:#fff}#split:focus-visible{outline-offset:-2px}
   #tools{bottom:18px}.gridOn #split{order:1;margin:0;background:var(--bg);border-top:1px solid var(--line)}.gridOn:not(.picked) #split,.gridOn.infoOff #split{display:none}
@@ -301,7 +301,7 @@ option{background:#1f1f20;color:var(--ink)} /* 윈도우는 배경이 투명한 
   #ratios,#upright{grid-template-columns:repeat(6,1fr)}
   /* 사진은 보이게 두고 아래의 보정 칸을 덮는다. 지우면 사진이 바로 바뀌는 것을 볼 수 있다 */
   #applied,.lib #applied,.filmOn #applied{left:0;right:0;bottom:0;width:auto;height:max(var(--editH,min(50%,390px)),190px);max-height:none;padding:4px 0 var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px));border-width:1px 0 0;border-radius:0}#tools button{padding:0 11px}
-  .lib:not(.gridOn) h1,body:not(.gridOn) #libBtn span,.filmOn.crop #strip{display:none!important}
+  .lib:not(.gridOn) :is(h1,#helpBtn),body:not(.gridOn) #libBtn span,.filmOn.crop #strip{display:none!important}
   /* 보정 화면의 맨 밑에 사진 띠를 둔다. 자리는 사진에서 덜어 내고 보정 막대는 그대로 둔다 */
   .filmOn #film,#gridFilm{height:62px;padding:5px 8px}.filmOn:not(.crop) #applied{height:calc(max(var(--editH,min(50%,390px)),190px) + 63px)}#strip{padding-bottom:var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))}.filmOn:not(.crop) #tabs{padding-bottom:0}#stripPick{padding-top:6px;flex-wrap:wrap;gap:4px 8px}#stripInfo{order:-1;flex:1 0 100%}#stripPick button{flex:1 0 auto}
   /* 상세 정보가 닫혀 있으면 마지막에 연 사진의 테두리도 보이지 않게 한다. 고르지 않은 사진이 고른 것처럼 보인다 */
@@ -370,3 +370,21 @@ option{background:#1f1f20;color:var(--ink)} /* 윈도우는 배경이 투명한 
 /* 설정 창 (settings.js) */
 #setBox{width:min(520px,calc(100vw - 24px));scrollbar-width:thin}#setBox section{padding:12px 0 14px;border-top:1px solid var(--line)}#setTitle{outline:none}#setBox h3{margin:0 0 6px;color:var(--ink);font-size:15px;font-weight:600}#setBox label{margin:0}
 #setBox .line{flex-wrap:wrap}#setBox .line label{flex:0 1 44%;overflow-wrap:anywhere}#setBox .line .hint{flex:1 0 100%;margin:-4px 0 4px}#setBox .line p:not(.hint){flex:1;margin:0;font-size:14px;color:var(--dim)}#setBox select{border-color:#555;background:#1f1f20}#gpuNow:empty,#setXmpSay:empty{display:none}#setXmp{width:100%;margin-top:8px}#gpuAgain{width:100%;margin-top:10px}
+/* 설명서와 단축키 (help.js) */
+#helpBtn{flex:none;width:36px;min-height:36px;padding:0;margin-left:-6px;background:none}#helpBtn span{display:grid;place-items:center;width:22px;height:22px;margin:auto;border:1.5px solid var(--dim);border-radius:50%;color:var(--dim);font-size:13px;font-weight:600;line-height:1}#helpBtn:hover span{border-color:#fff;color:#fff}
+#helpBox{width:min(860px,calc(100vw - 24px));height:min(820px,calc(100dvh - 32px));max-height:none;padding:0}#helpBox[open]{display:flex;flex-direction:column}
+#helpTop{display:flex;align-items:center;gap:12px;flex:none;padding:14px 20px;border-bottom:1px solid var(--line)}#helpTitle{flex:1;margin:0;outline:none}#helpTabs{flex:0 1 240px;margin:0}
+#helpBody{flex:1;min-height:0;overflow-y:auto;padding:6px 20px 24px;scrollbar-width:thin;overscroll-behavior:contain}
+#helpBox details{border-bottom:1px solid var(--line)}#helpBox summary{padding:13px 0;font-weight:600;cursor:pointer}#helpBox ul{margin:0 0 14px;padding-left:20px}#helpBox li{margin:5px 0}
+#helpKeys small{padding:1px 6px;border-radius:4px;background:var(--ctl);color:var(--dim);font-size:11px}#helpFind{width:100%;height:42px;padding:0 12px;border:1px solid #555;border-radius:8px;background:#1f1f20;font-size:15px}
+#helpList{columns:2;column-gap:28px;margin-bottom:8px}#helpList section{padding-top:4px;break-inside:avoid}#helpList h3{margin:14px 0 4px;color:var(--ink);font-size:15px;font-weight:600;break-after:avoid}#helpList dl{margin:0}
+#helpList dl div{display:flex;align-items:baseline;gap:12px;padding:6px 0;border-top:1px solid #39393b;break-inside:avoid}#helpList dt{flex:0 0 44%;display:flex;flex-wrap:wrap;align-items:center;gap:4px;color:var(--dim)}#helpList dd{flex:1;margin:0;font-size:14px}#helpList small{margin-left:6px;white-space:nowrap}
+kbd{padding:1px 6px;border:1px solid #58585c;border-bottom-width:2px;border-radius:5px;background:#1f1f20;color:var(--ink);font:500 12px/1.5 inherit;font-family:inherit;white-space:nowrap}
+@media(max-width:699px){#helpBox{width:100vw;max-width:none;height:100dvh;margin:0;border-radius:0}#helpTop{padding:calc(8px + var(--safe-area-inset-top,env(safe-area-inset-top,0px))) 12px 8px;gap:8px}#helpTitle{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}#helpTabs{flex:1}#helpBody{padding:4px 16px calc(20px + var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))}#helpList{columns:1}}
+/* 글쇠로 숨기는 칸과 불 끄기 (keys.js) */
+#keyTip{position:fixed;z-index:70;left:50%;top:76px;transform:translateX(-50%);margin:0;padding:9px 16px;border-radius:8px;background:#111e;box-shadow:0 4px 16px #0008;max-width:calc(100vw - 32px);width:max-content;text-align:center;pointer-events:none}
+:is(.offTop,.solo)>:is(header,#update),:is(.offFilm,.solo) :is(#strip,#gridFilm),:is(.offLeft,.solo):not(.treeOn) :is(#rail,#lib,#applied),:is(.offRight,.solo) :is(aside,#split),:is(.offRight,.solo) #info:not([hidden]),:is(.offTools,.solo) #tools,.solo :is(#gridBar,#gridPick,#find,#gridRead),.noHist #hist{display:none!important}
+.dim1 :is(header,#rail,#lib,#applied,aside,#info,#strip,#tools,#gridBar){opacity:.2}.dim2 :is(header,#rail,#lib,#applied,aside,#info,#strip,#tools,#gridBar){opacity:0}.dim2,.dim2 :is(#stage,#gridView){background:#000}
+.noPins #maskLayer :is(g,path){display:none}
+/* 좁은 휴대폰에서는 버전을 이름 아래에 적어 ! 단추의 자리를 낸다 */
+@media(max-width:430px){h1{display:grid;gap:3px;font-size:23px}h1 small{margin-left:1px;font-size:10px}body>header #helpBtn{width:32px;padding:0;margin-left:-4px}.gridOn>header button{padding:0 9px}}

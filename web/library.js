@@ -322,6 +322,10 @@ return { info:linked, facts:async p=>{ const m=await info.load(p); return {m,day
   // 목록 위에 열린 상세 정보나 검색 칸을 하나 닫는다. 검색 조건은 그대로 둔다
   back(){ if(!body.classList.contains('gridOn')) return false; if(body.classList.contains('picked')&&!body.classList.contains('infoOff')&&getComputedStyle($('info')).display!=='none'){ unselect(); return true; } if($('find').hidden) return false; $('findBtn').click(); return true; },
   onTarget:f=>{ target=f; },
+  // 글쇠(keys.js)가 하는 일. now: 고른(보정 화면에서는 연) 사진과 작은 그림, star: 별점(수나 '+', '-')을 매기고 매긴 별을 돌려주기, leap: 앞뒤나 처음, 끝의 사진 고르기
+  now(){ const p=chosen(); return p&&{p,img:link(p.key)}; }, see(){ const i=where(sel); if(i>=0) grid.reveal(i,true); }, only:onlyOne, unpick(){ const p=chosen(); if(p&&picks.size>1) add(p); },
+  star(n,next){ const p=chosen(), g=body.classList.contains('gridOn'); if(!p) return; const s=Math.max(0,Math.min(5,n==='+'?info.stars(p)+1:n==='-'?info.stars(p)-1:n)), i=where(p.key); g?rate(p,s):rateAll([p],s); if(next) g?i===where(p.key)&&this.leap(1):step(1); return s; },
+  leap(d){ const i=d==='first'?0:d==='last'?list.length-1:(view==='fit'&&grid.top()>=0?grid.top():where(sel))+d, p=list[i]; if(!p) return; last=null; select(p); grid.reveal(i); },
   targets,
   trash,
   // 우클릭 메뉴에서 사진들(l)에 할 일. make(종류), trash()이고, 지금 할 수 없으면 null이다
