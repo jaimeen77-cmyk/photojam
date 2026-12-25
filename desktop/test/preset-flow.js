@@ -96,4 +96,4 @@ async function phone(page) {
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '옆으로 넘치지 않는다');
   await page.tap('#tabs [data-t=preset]'); await page.tap('#presetDel'); await page.tap('#presetDel'); await page.tap('#presets button:first-child'); await folds.only(page, 'basic'); assert.equal(await value(page, 'exp'), '0'); await page.evaluate(() => document.getElementById('resetAll').click());
 }
-module.exports = { engine, pc, strength, phone };
+module.exports = { engine, pc, strength, phone, FULL, MASK, files };

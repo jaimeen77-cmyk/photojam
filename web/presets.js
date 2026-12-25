@@ -22,7 +22,7 @@ self.PhotojamPresets=app=>{
     const bad=[], got=[]; for(const f of files){ try{ if(f.size>4e6) throw new Error('too-large'); got.push(await PhotoXmp(await f.text(),f.name)); }catch(e){ console.warn(f.name,e); bad.push(f.name); } }
     if(got.length){ const ids=new Set(got.map(p=>p.id)); list=[...list.filter(p=>!ids.has(p.id)),...new Map(got.map(p=>[p.id,app.fit(p)])).values()]; if(ids.has(cur)) cur=null; save(); render(); }
     const part=got.filter(p=>p.note.length).length;
-    app.say((got.length?'사전 설정 '+got.length+'개를 불러왔어요.'+(part?' 그중 '+part+'개는 라이트룸과 조금 다를 수 있어요. 고르면 무엇이 다른지 보여요.':''):'')+(bad.length?' 사전 설정으로 읽을 수 없는 파일: '+bad.slice(0,3).join(', ')+(bad.length>3?' 외 '+(bad.length-3)+'개':''):''),bad.length||part?9000:4000); }
+    const text=(got.length?'사전 설정 '+got.length+'개를 불러왔어요.'+(part?' 그중 '+part+'개는 라이트룸과 조금 다를 수 있어요. 고르면 무엇이 다른지 보여요.':''):'')+(bad.length?' 사전 설정으로 읽을 수 없는 파일: '+bad.slice(0,3).join(', ')+(bad.length>3?' 외 '+(bad.length-3)+'개':''):''); app.say(text,bad.length||part?9000:4000); return {got,text}; }
 
   /* 무엇을 담을지 고르는 창: copy 보정 복사, save 새 사전 설정, edit 이름 바꾸기 */
   const boxes=$('partList'), picked=()=>app.parts.filter(([k])=>$('part_'+k).checked);
@@ -51,9 +51,11 @@ self.PhotojamPresets=app=>{
   if(/Android/i.test(navigator.userAgent)) $('xmpFile').accept='*/*'; // 안드로이드 파일 선택기는 .xmp를 몰라서 흐리게 막는다
   $('presetDel').onclick=()=>{ if(!asking){ asking=true; $('presetDel').textContent='정말 삭제'; return; } list=list.filter(p=>p.id!==cur); cur=null; save(); render(); };
   const sync=()=>{ $('pasteBtn').disabled=!clip||!app.loaded(); };
-  Promise.all([app.store.get('presets'),app.store.get('clip')]).then(([l,c])=>{ list=l||[]; clip=c||null; sync(); render(); });
+  const ready=Promise.all([app.store.get('presets'),app.store.get('clip')]).then(([l,c])=>{ list=l||[]; clip=c||null; sync(); render(); });
   // 복사한 보정에서 고른 묶음만 남긴다
   const cut=({v,masks},ks)=>{ const keys=new Set(app.parts.filter(p=>ks.includes(p[0])).flatMap(p=>p[2])); return {v:Object.fromEntries(Object.entries(v).filter(([k])=>keys.has(k))),masks:ks.includes('mask')?masks:null}; };
-  return { take, cut, get clip(){ return clip; }, load, paste, copy:()=>open('copy'), sync, opened(){ cur=null; info(); sync(); }, get cur(){ return find(cur); }, tiles:()=>[...mine.querySelectorAll('button')].map(b=>[b,find(b.dataset.id)]) };
+  // 설정의 RAW 기본 프리셋(settings.js)에서 고를 것들과, id로 찾기
+  const all=async()=>{ await ready; return [...app.basic,...[...list].sort((a,b)=>byName(a.group,b.group)||byName(a.name,b.name))]; };
+  return { all, at:async id=>id?(await all()).find(p=>p.id===id)||null:null, take, cut, get clip(){ return clip; }, load, paste, copy:()=>open('copy'), sync, opened(id=null){ cur=find(id)?id:null; info(); sync(); }, get cur(){ return find(cur); }, tiles:()=>[...mine.querySelectorAll('button')].map(b=>[b,find(b.dataset.id)]) };
 };
 }
