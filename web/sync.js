@@ -6,14 +6,14 @@
 //   rough: 작은 그림을 목록의 작은 그림으로 어림해서 만들었다는 표시. 그 사진을 열면 다시 만든다
 {
 const $=id=>document.getElementById(id);
-// app: {store, parts, zero, order, same, clip(): 복사한 보정, take(보정값, 묶음 이름들), live(): 지금 연 사진 {key,name,P,plain: 처음 그대로인지}, apply(보정): 지금 연 사진에 붙이기, reset(보정값), edited(key,on), thumb(사진), auto(): 지금 연 사진 자동 보정, shots(): shots.js의 새 도구, starts(사진): RAW 기본 프리셋으로 시작하는 사진인지, say}
+// app: {store, parts, picks: 지난번에 고른 묶음, zero, order, same, clip(): 복사한 보정, take(보정값, 묶음 이름들), live(): 지금 연 사진 {key,name,P,plain: 처음 그대로인지}, apply(보정): 지금 연 사진에 붙이기, reset(보정값), edited(key,on), thumb(사진), auto(): 지금 연 사진 자동 보정, shots(): shots.js의 새 도구, starts(사진): RAW 기본 프리셋으로 시작하는 사진인지, say}
 self.PhotojamSync=app=>{
   let list=[], from=[], last=null, turn=0, busy=false, hideT=0; const boxes=$('syncList'), box=k=>$('sync_'+k), on=()=>app.parts.map(p=>p[0]).filter(k=>box(k).checked), src=()=>from[+$('syncFrom').value];
   for(const [k,label] of app.parts){ const l=document.createElement('label'); l.className='check'; l.innerHTML=`<input id="sync_${k}" type="checkbox">`; l.append(label); boxes.append(l); }
-  const has=(set,[k,,keys])=>k==='mask'?!!set.masks:keys.some(q=>q in set.v), saved=()=>{ try{ return localStorage.getItem('photojam-parts-sync')?.split(','); }catch{} };
+  const has=(set,[k,,keys])=>k==='mask'?!!set.masks:keys.some(q=>q in set.v);
   function done(t,back=false){ clearTimeout(hideT); $('syncDoneText').textContent=t; $('syncBack').hidden=!back; $('syncDone').hidden=!t; if(t) hideT=setTimeout(()=>{ $('syncDone').hidden=true; },back?30000:7000); }
   // 가져올 보정이 바뀌면 고를 수 있는 항목도 바뀐다. 복사한 보정에는 복사할 때 고른 항목만 있다
-  function pick(){ const s=src(), was=saved(); for(const p of app.parts){ const b=box(p[0]), ok=!s.set||has(s.set,p); b.disabled=!ok; b.checked=ok&&(s.set?true:was?was.includes(p[0]):p[3]); } count(); }
+  function pick(){ const s=src(), was=app.picks.get('sync'); for(const p of app.parts){ const b=box(p[0]), ok=!s.set||has(s.set,p); b.disabled=!ok; b.checked=ok&&(s.set?true:was?was.includes(p[0]):p[3]); } count(); }
   const targets=()=>list.filter(p=>p.key!==src().key);
   function count(){ const l=targets(), n=l.filter(p=>p.had).length; $('syncGo').textContent=l.length+'장에 붙여넣기'; $('syncGo').disabled=!l.length||busy; $('syncNote').textContent=!l.length?'보정을 가져올 사진만 골랐어요. 붙여넣을 사진을 더 골라 주세요.':n?'이미 보정한 '+n+'장은 고른 항목이 새 값으로 바뀌어요.':''; }
 
@@ -29,7 +29,7 @@ self.PhotojamSync=app=>{
   $('syncFrom').onchange=pick; $('syncNo').onclick=()=>$('syncBox').close();
   $('syncAll').onclick=()=>{ const l=app.parts.map(p=>box(p[0])).filter(b=>!b.disabled), v=!l.every(b=>b.checked); for(const b of l) b.checked=v; };
   $('syncForm').onsubmit=async e=>{ e.preventDefault(); const k=on(), s=src(), l=targets(); if(!l.length||busy) return; if(!k.length) return $('syncMsg').textContent='붙여넣을 항목을 하나 이상 골라 주세요.';
-    if(!s.set) try{ localStorage.setItem('photojam-parts-sync',k.join()); }catch{}
+    if(!s.set) app.picks.put('sync',k);
     busy=true; $('syncGo').disabled=true;
     try{ let set; if(s.set) set=app.cut(s.set,k); else { const live=app.live(), v=live?.key===s.key?{p:live.P}:await app.store.get('edit:'+s.key); if(!v) throw new Error('no edit'); set=app.take({...v.p,...(v.find&&{masks:[...v.find,...v.p.masks]})},k); }
       $('syncBox').close(); await paste(l,set); }
@@ -47,7 +47,7 @@ self.PhotojamSync=app=>{
     // 지금 열려 있는 사진은 화면에서 바로 바꾼다. 실행 취소도 그대로 된다
     if(open){ const old=await app.store.get('edit:'+open.key); if(await app.apply({v,masks})&&app.live()?.key===open.key) did.push({p:open,old,q:structuredClone(app.live().P)}); else bad++; }
     if(!did.length) return done('보정을 붙여넣지 못했어요.');
-    last=did; done(did.length+'장에 보정을 붙여넣었어요.'+(bad?' 지금 연 사진에는 붙여넣지 못했어요.':'')+(ai&&draw.length?' AI 마스크는 사진을 열 때 자리를 찾아 넣어요.':''),true); thumbs(draw,me).catch(console.error);
+    last=did; done(did.length+'장에 보정을 붙여넣었어요.'+(bad?' 지금 연 사진에는 붙여넣지 못했어요.':'')+(ai&&draw.length?' AI 마스크는 사진을 열 때 자리를 찾아 넣어요.':'')+(v.ai>0&&draw.length?' AI 노이즈 제거는 사진마다 열거나 내보낼 때 계산해요.':''),true); thumbs(draw,me).catch(console.error);
   }
   const id=()=>Math.random().toString(36).slice(2,10);
 

@@ -8,6 +8,7 @@ self.PhotoRawCache=(limit,fileCost=true)=>{ // limit: 바이트. fileCost: 원�
     async id(f){ if(!self.crypto?.subtle) return [f.name,f.size,f.lastModified].join('|'); const N=65536, parts=[0,.3,.5,.7,1].map(q=>Math.max(0,Math.floor((f.size-N)*q))).map(o=>f.slice(o,o+N));
       const h=await crypto.subtle.digest('SHA-256',await new Blob(parts).arrayBuffer()); return f.size+':'+[...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,'0')).join(''); },
     get(id){ const e=find(id); if(!e) return null; list.splice(list.indexOf(e),1); list.push(e); return e; },
+    peek:id=>find(id)?.d, // 순서를 바꾸지 않고 본다
     put(id,file,d){ const old=find(id); if(old) list.splice(list.indexOf(old),1); list.push({ids:old?.ids||new Set([id]),file,d}); trim(); },
     // 폴더에 있는 자리로도 찾게 한다. 그러면 파일을 다시 읽거나 받지 않아도 된다
     link(id,also){ for(const e of list) e.ids.delete(also); find(id)?.ids.add(also); },

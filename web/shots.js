@@ -1,7 +1,7 @@
 // 사진을 화면에 열지 않고, 보정한 모습을 원하는 크기의 캔버스로 꺼낸다. 만들기(make.js)의 GIF, 영상, 초점 합성, 파노라마가 함께 쓴다
 //   const shots=PhotojamShots({...}); const c=await shots.frame(사진, 긴 변 픽셀 또는 0=원본 크기, 글=>…); … c.width=c.height=0; shots.close()
 // 한 번에 한 장씩만 연다. 메모리를 아끼려고 다 쓴 캔버스는 부른 쪽이 비우고, 다 끝나면 close()로 그래픽 메모리를 돌려준다
-//   get: 기억해 둔 값, aiGet, aiKey: 기억해 둔 AI 결과와 그 이름, read(사진): 원본 파일, thumb(사진,크기): 목록의 그림, isRaw, bitmap, develop(파일,세밀하게): RAW 현상, profiles(E,파일이나 현상 결과): 카메라 프로필, begin(E,카메라,기억해 둔 값): 연 적이 없는 RAW의 처음 보정값 {p,find}, starts(사진): RAW 기본 프리셋으로 시작하는 사진인지, zero, same, phone
+//   get: 기억해 둔 값, aiGet, aiKey: 기억해 둔 AI 결과와 그 이름, read(사진): 원본 파일, thumb(사진,크기): 목록의 그림, isRaw, bitmap, develop(파일,세밀하게,알림): RAW 현상. 현상해 둔 것이 없을 때만 알림을 부른다, profiles(E,파일이나 현상 결과): 카메라 프로필, begin(E,카메라,기억해 둔 값): 연 적이 없는 RAW의 처음 보정값 {p,find}, starts(사진): RAW 기본 프리셋으로 시작하는 사진인지, zero, same, phone
 self.PhotojamShots=({get,aiGet,aiKey,read,thumb,isRaw,bitmap,develop,profiles,begin,starts,zero,same,phone})=>{
 let E=null, last=Promise.resolve();
 const size=(w,h,n)=>{ const f=n?Math.min(1,n/Math.max(w,h)):1; return [Math.max(1,Math.round(w*f)),Math.max(1,Math.round(h*f))]; };
@@ -20,7 +20,8 @@ async function draw(p,n,tell,like=n,exact=false){
   // 보정하지 않은 RAW는 카메라가 넣어 둔 그림이 넉넉하면 그것을 쓴다. 현상보다 훨씬 빠르다
   if(!exact&&plain&&n){ const b=await thumb(p,like).then(createImageBitmap).catch(()=>null); if(b&&long(b)>=like*.8) return shrink(b,n); b?.close(); }
   E??=new PhotoEngine(document.createElement('canvas')); const fine=+!!(P.rd&&!phone); let d=null;
-  if(raw){ tell('RAW 파일을 현상하는 중이에요'); d=await develop(f,fine); E.setRaw16(d.px,d.w,d.h,d.lens,d.cam); } else { const b=await bitmap(f); E.setImage(b); b.close?.(); }
+  if(raw){ tell('RAW 파일을 여는 중이에요'); d=await develop(f,fine,()=>{ try{ tell('RAW 파일을 현상하는 중이에요'); }catch{} }); // 멈춤은 다음 글에서 알아챈다
+    E.setRaw16(d.px,d.w,d.h,d.lens,d.cam); } else { const b=await bitmap(f); E.setImage(b); b.close?.(); }
   const cut=!!(d?d.halved&&!phone:E.shrunk), finish=async()=>{ const r=await E.render(P,n); r.canvas.reduced=r.reduced||cut&&!n; return r.canvas; };
   if(raw&&fresh){ await profiles(E,d); ({p:P,find}=await begin(E,d.camera,e)); } else if(P.cam) await profiles(E,d||f);
   if(plain) return finish();
@@ -28,7 +29,7 @@ async function draw(p,n,tell,like=n,exact=false){
   // 지우개, AI 노이즈 제거, AI 선명 효과: 보정할 때 기억해 둔 결과를 쓰고, 없으면 다시 계산한다
   const er=new PhotoErase(E,{small:phone,busy(){},done(){},fail(){}});
   if(P.erase.length){ tell('지운 곳을 채우는 중이에요'); const old=await aiGet('fix:'+id); if(old?.sig===sig) for(const [i,v] of old.m) er.fills.set(i,v); await er.want(P.erase); }
-  if(P.ai>0){ const old=await aiGet('ai:'+id); let ok=false; if(old?.sig===sig) try{ await PhotoDenoise.unpack(E,old.blob); ok=true; }catch(x){ console.warn(x); }
+  if(P.ai>0){ const old=await aiGet('ai:'+id); let ok=false; if(old?.sig===PhotoDenoise.tag(sig)) try{ await PhotoDenoise.unpack(E,old.blob); ok=true; }catch(x){ console.warn(x); }
     if(!ok) await PhotoDenoise.run(E,(...a)=>er.before('under',...a),{tile,progress:pct('노이즈를 지우는 중이에요')}); E.touchRes(); er.layAll(); if(er.on.length) E.touchRes(); }
   if(P.ais>0){ const old=await aiGet('ais:'+id), key=sig+'|'+JSON.stringify(P.erase), px=old?.sig===key&&new Uint8Array(await new Response(old.blob.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
     if(px&&px.length===E.w*E.h){ E.startSharp(); E.pokeSharp(0,0,E.w,E.h,px); } else await PhotoSharpen.run(E,{tile:phone?224:480,progress:pct('선명하게 하는 중이에요')}); E.touchSharp(); }
