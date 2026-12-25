@@ -25,6 +25,7 @@ async function nasLibrary(page, s, shot, kept) {
   // 하위 폴더를 고르면 그 아래 사진까지 모두 보인다
   await folder(page, '여행 2026'); await text(page, 'gridInfo', count('/photo/여행 2026') + '장'); await folder(page, '첫째 날'); await text(page, 'gridInfo', '2장'); await tile(page, deep + '/노을.jpg').waitFor();
   if (await narrow(page)) { await drawer(page); await page.waitForTimeout(250); await shot('21-폴더'); await outside(page, 350); }
+  await shareFolder(page, s, shot, deep.slice(0, deep.lastIndexOf('/')));
   // 골라서 보정하고 저장. 저장 폴더를 정해 두었으면 그대로 쓰고, 원본이 있는 폴더도 고를 수 있다
   await edit(page, tile(page, deep + '/노을.jpg')); await opened(page, '노을.jpg'); await exp(page, '1'); await page.waitForTimeout(1200); await shot('22-보정');
   await page.click('#save'); assert.equal(await page.inputValue('#target'), 'nas'); await page.selectOption('#target', 'src'); await page.waitForFunction(d => document.getElementById('dir').textContent === d, deep); await page.click('#saveGo'); await text(page, 'saveInfo', '내보냈어요'); await shot('23-저장'); await page.click('#saveCancel');
@@ -41,6 +42,23 @@ async function nasLibrary(page, s, shot, kept) {
   await folder(page, 'photo'); await search.nas(page, s, shot, n => folder(page, n)); await faces.nas(page, s, shot, n => folder(page, n)); await folder(page, '첫째 날'); if (!await narrow(page)) await making.nas(page, s, deep);
   // 앱을 다시 켜면 보던 폴더의 목록에서 시작한다. 읽지 못하는 폴더가 있어도 나머지는 보인다
   if (kept) { s.dirs.delete('/photo/여행 2026/첫째 날/바다'); s.dirs.add(deep); await page.reload(); await text(page, 'gridTitle', '첫째 날'); await text(page, 'gridInfo', '3장'); await page.waitForSelector('#grid .ed img'); await page.waitForTimeout(1500); assert.ok(await page.isVisible('#grid')); }
+}
+
+// 폴더 목록에서 시놀로지 폴더를 우클릭해 공유하고, 목록에서 끊는다. 로그인이 풀렸으면 로그인 화면이 나온다
+async function shareFolder(page, s, shot, dir) {
+  const name = dir.split('/').pop(), item = t => page.locator('#ctx button', { hasText: t }), title = t => page.waitForFunction(t => document.getElementById('linkTitle').textContent === t, t), slim = await narrow(page), had = s.links.size;
+  const menu = async () => { if (slim && !await page.isVisible('#lib')) { await drawer(page); await page.waitForTimeout(250); } await page.locator(`#tree .nm[title="${dir}"]`).click({ button: 'right' }); await page.waitForSelector('#ctx', { state: 'visible' }); };
+  await menu(); assert.equal(await page.textContent('#ctx p'), name); await shot('21-폴더 우클릭'); await page.keyboard.press('Escape'); assert.ok(!await page.isVisible('#ctx')); await text(page, 'gridTitle', name);
+  if (slim) { // 손가락으로 길게 누르면 메뉴만 열리고 폴더는 바뀌지 않는다
+    if (!await page.isVisible('#lib')) { await drawer(page); await page.waitForTimeout(250); } const up = dir.slice(0, dir.lastIndexOf('/')), r = await page.locator(`#tree .nm[title="${up}"]`).boundingBox(), c = await page.context().newCDPSession(page), touch = (type, touchPoints) => c.send('Input.dispatchTouchEvent', { type, touchPoints });
+    await touch('touchStart', [{ x: r.x + 40, y: r.y + 20 }]); await page.waitForSelector('#ctx', { state: 'visible' }); await page.waitForTimeout(300); await touch('touchEnd', []); await page.waitForTimeout(300); assert.ok(await page.isVisible('#ctx')); assert.equal(await page.textContent('#ctx p'), up.split('/').pop()); await text(page, 'gridTitle', name); await page.keyboard.press('Escape'); await outside(page, 350);
+  }
+  await menu(); await item('외부 공유').click(); await title('공유 링크 만들기'); await text(page, 'linkWhat', '‘' + name + '’ 폴더를 링크 하나로'); assert.ok(!await page.isVisible('#nasBox') && !await page.isVisible('#linkDownRow')); await page.selectOption('#linkDays', '7'); await page.fill('#linkPw', 'pw 2'); await shot('21-폴더 공유'); await page.click('#linkGo');
+  await title('공유 링크를 만들었어요'); await page.waitForSelector('#linkList li'); await shot('21-폴더 링크'); const l = [...s.links.values()].pop(); assert.equal(s.links.size, had + 1); assert.deepEqual([l.path, l.password], [dir, 'pw 2']); assert.match(l.until, /^\d{4}-/); await page.click('#linkClose');
+  await menu(); await item('공유 목록').click(); const mine = page.locator('#linkList li', { hasText: name }); await mine.locator('.danger').click(); await page.click('#askGo'); await mine.waitFor({ state: 'detached' }); assert.equal(s.links.size, had); await page.click('#linkClose');
+  const pw = s.password; s.password = '바뀐 비밀번호'; s.sid = ''; await menu(); await item('공유 목록').click(); await page.waitForSelector('#nasPw', { state: 'visible' }); assert.ok(!await page.isVisible('#nasLink')); s.password = pw;
+  await page.fill('#nasPw', pw); await page.click('#nasGo'); await page.waitForFunction(() => !document.getElementById('nasOtpRow').hidden || document.getElementById('nasBox').dataset.view === 'browse'); if (await page.isVisible('#nasOtp')) { await page.fill('#nasOtp', s.otp); await page.click('#nasGo'); } await page.waitForSelector('#nasTabs button'); await page.click('#nasMain .nasClose');
+  if (slim) { if (await page.isVisible('#lib')) await outside(page, 350); } await text(page, 'gridTitle', name); await text(page, 'gridInfo', '2장');
 }
 
 // 휴대폰 안의 폴더와 시놀로지를 오간다. at: 사진 한 장(바다/섬.jpg)이 있는 폴더를 고르게 해 주는 함수
