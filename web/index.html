@@ -313,10 +313,11 @@
     <div class="s"><label for="setDisk">최대 크기 (GB)</label><input id="setDiskN" type="number" aria-label="캐시 최대 크기 값 (GB)" min="1" max="50" step="1" inputmode="numeric"><input id="setDisk" type="range" min="1" max="50" step="1"></div>
     <p class="hint">현상한 RAW와 AI 결과를 이 기기에 두어 다시 열 때 빨라져요. 비워도 사진과 보정은 그대로예요.</p>
     <div class="line"><p id="diskUsed" role="status"></p><button id="diskClear" type="button">비우기</button></div></section>
-  <section><h3>RAW 기본 프로필</h3>
+  <section><h3>RAW 기본 프리셋</h3>
     <div class="line"><label for="setAll">모든 카메라</label><select id="setAll"></select></div>
     <div id="setCams"></div><p id="setCamsNone" class="hint" hidden>RAW를 한 번 열면 그 카메라가 여기에 나와서 따로 정할 수 있어요.</p>
-    <p class="hint">아직 보정하지 않은 RAW를 열 때 바로 적용돼요. 이미 보정한 사진은 바뀌지 않아요. 카메라에 없는 프로필이면 포토잼 기본으로 열어요.</p></section>
+    <button id="setXmp" type="button" title="라이트룸 사전 설정(.xmp) 불러오기">프리셋 불러오기</button><input id="setXmpFile" type="file" accept=".xmp" multiple hidden><p id="setXmpSay" class="hint" role="status"></p>
+    <p class="hint">아직 보정하지 않은 RAW를 열면 이 프리셋을 적용한 상태로 시작해요. 이미 보정한 사진은 바뀌지 않아요.</p></section>
   <section><h3>사진 넘기는 속도</h3>
     <div id="setPace" class="seg" role="group" aria-label="사진 넘기는 속도"><button type="button" data-v="fast">빠름</button><button type="button" data-v="mid">중간</button><button type="button" data-v="slow">느림</button></div>
     <p class="hint">화살표 글쇠를 누르고 있을 때 다음 사진으로 넘어가는 빠르기예요.</p></section>
