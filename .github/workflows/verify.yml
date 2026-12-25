@@ -1,0 +1,160 @@
+# 배포 전 검증에서 진짜 윈도우와 가상 안드로이드가 필요한 부분. 이전에 공개된 버전에서 이 브랜치의 버전으로 업데이트해 보고 속도를 견준다.
+# 앱을 고쳤다고 저절로 돌지 않는다. 마리아에게 물어본 뒤 .claude/skills/verify-app이 그 브랜치로 돌린다(Run workflow). 이 검증 도구를 고쳤을 때만 저절로 돈다.
+name: 배포 전 검증
+on:
+  workflow_dispatch:
+  push:
+    branches: ['**']
+    paths: ['verify/**', '.github/workflows/verify.yml']
+permissions:
+  contents: read
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  RELEASES: https://github.com/jaimeen77-cmyk/photojam-release/releases/download
+jobs:
+  ready:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      now: ${{ steps.v.outputs.now }}
+      old: ${{ steps.v.outputs.old }}
+      base: ${{ steps.v.outputs.base }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: 견줄 이전 버전 찾기
+        id: v
+        run: |
+          now=$(jq -r .version desktop/package.json)
+          # 버전 번호가 지금과 다른 가장 가까운 커밋이 이전 버전의 코드다
+          for c in $(git rev-list --first-parent HEAD); do
+            old=$(git show "$c:desktop/package.json" | jq -r .version)
+            [ "$old" = "$now" ] && continue
+            [ "$(curl -sL -o /dev/null -w '%{http_code}' "${RELEASES%/download}/tag/v$old")" = 200 ] && break
+          done
+          echo "$old ($c) -> $now"
+          { echo "now=$now"; echo "old=$old"; echo "base=$c"; } >> "$GITHUB_OUTPUT"
+      - run: pip install -q pillow numpy && python3 verify/photos.py photos
+      - uses: actions/upload-artifact@v7
+        with:
+          name: photos
+          path: photos
+          compression-level: 0
+          retention-days: 1
+
+  windows:
+    needs: ready
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    env:
+      NOW: ${{ needs.ready.outputs.now }}
+      OLD: ${{ needs.ready.outputs.old }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v8
+        with:
+          name: photos
+          path: photos
+      - run: npm ci && npm ci --prefix desktop
+      - name: 새 버전의 설치 파일 만들기
+        run: npm run dist
+        working-directory: desktop
+      - name: 이전 버전 설치
+        run: |
+          curl -sSfL --retry 4 -o old.exe "$RELEASES/v$OLD/photojam-setup-$OLD.exe"
+          powershell -NoProfile -Command '$p = Start-Process ./old.exe -ArgumentList "/S" -Wait -PassThru; exit $p.ExitCode'
+          echo "PHOTOJAM_EXE=$LOCALAPPDATA\\Programs\\photojam-desktop\\photojam.exe" >> "$GITHUB_ENV"
+          mkdir -p out
+          # 이전 버전은 켜면 공개된 새 버전을 받아, 끌 때 스스로 설치한다. 속도를 재는 동안 바뀌지 않게 막아 둔다(windows.js가 다시 푼다)
+          printf 'provider: generic\nurl: http://127.0.0.1:9\nupdaterCacheDirName: photojam-desktop-updater\n' > "$LOCALAPPDATA/Programs/photojam-desktop/resources/app-update.yml"
+      - name: 이전 버전의 속도
+        run: node verify/speed.js --exe "$PHOTOJAM_EXE" photos old.json
+        timeout-minutes: 8
+        continue-on-error: true
+      - name: 업데이트, 열기, 저장
+        run: node verify/windows.js desktop/dist "$NOW" photos out
+        timeout-minutes: 15
+      - name: 새 버전의 속도와 견주기
+        if: ${{ !cancelled() }}
+        run: |
+          node verify/speed.js --exe "$PHOTOJAM_EXE" photos new.json
+          cp old.json new.json out/
+          node verify/speed.js --compare old.json new.json | tee out/속도.md | tee -a "$GITHUB_STEP_SUMMARY"
+        timeout-minutes: 8
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: verify-windows
+          path: out
+          retention-days: 14
+
+  android:
+    needs: ready
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      NOW: ${{ needs.ready.outputs.now }}
+      OLD: ${{ needs.ready.outputs.old }}
+      IMAGE: system-images;android-34;default;x86_64
+      ANDROID_AVD_HOME: ${{ github.workspace }}/avd
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: ${{ needs.ready.outputs.base }}
+          path: before
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/download-artifact@v8
+        with:
+          name: photos
+          path: photos
+      # 공개된 APK는 서명 키가 여기 없어 그 위에 덮어 깔 수 없다. 이전 버전도 코드에서 만들어 같은 시험용 키로 서명한다
+      - name: 이전 버전과 새 버전 만들기
+        run: |
+          npm ci --prefix desktop --ignore-scripts
+          for d in before .; do (cd "$d" && npm ci && npm run build && npx cap sync android && cd android && ./gradlew assembleDebug -PappVersion="$(jq -r .version ../desktop/package.json)" --console=plain -q); done
+          mkdir out; cp before/android/app/build/outputs/apk/debug/app-debug.apk old.apk; cp android/app/build/outputs/apk/debug/app-debug.apk new.apk
+          (cd android && ./gradlew --stop); rm -rf before; sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+      - name: 가상 기기 켜기
+        timeout-minutes: 10
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          SDK=$ANDROID_HOME/cmdline-tools/latest/bin
+          (yes || true) | $SDK/sdkmanager --install emulator platform-tools "$IMAGE" > /dev/null
+          mkdir -p "$ANDROID_AVD_HOME"; echo no | $SDK/avdmanager create avd -n phone -k "$IMAGE" -d pixel_5
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"; export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > out/emulator.log 2>&1 &
+          timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          adb shell settings put global hide_error_dialogs 1
+          android/wait-home.sh
+      - name: 덮어 깔기, 열기, 저장
+        timeout-minutes: 12
+        run: node verify/android.js old.apk new.apk "$NOW" photos/인물.jpg out
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: verify-android
+          path: out
+          retention-days: 14
