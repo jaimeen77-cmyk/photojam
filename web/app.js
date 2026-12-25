@@ -232,7 +232,11 @@ const syncer=PhotojamSync({store:{get,put,del},parts:PARTS,zero:ZERO,same,order:
   live:()=>loaded&&src?{key:src.key,name,P,plain:clean()}:null,apply:p=>applySet(p,true),starts:p=>starts(p),reset(p){ P=p?clone({...ZERO(),...p}):base(); if(src) src.find=null; commit(); drawPresets(); if(!p) seek(); },edited:(k,on)=>lib?.edited(k,on),thumb:(p,n)=>lib.thumb(p,n),
   auto:()=>autoNow(),shots:()=>newShots()});
 // 우클릭 메뉴(context.js): 사진 목록, 사진 띠, 보정 화면의 사진에서 똑같이 나온다. t: lib.targets()와 같은 모양, null이면 지금 연 사진
-const menu=PhotojamMenu(), menuAt=(e,t)=>{ const l=t?.list, n=l?l.length+(t.cur?1:0):1; menu.open(e,l?l.length===1?l[0].name:l.length+'장 선택함':name,[['내보내기',()=>openSave(t),!n],['자동 보정',()=>!l||l.length===1&&src?.key===l[0].key&&loaded?autoNow():syncer.auto(l).catch(console.error),l&&!l.length]]); };
+// 사진 목록과 사진 띠에서는 만들기 창의 종류와 삭제도 바로 고른다. 만들기는 두 장부터 된다
+const MAKES=[['stack','초점 합성'],['gif','GIF 만들기'],['video','영상 만들기'],['pano','파노라마 만들기']];
+const menu=PhotojamMenu(), menuAt=(e,t)=>{ const l=t?.list, n=l?l.length+(t.cur?1:0):1, all=t?.all, can=all?.length?lib.acts(all):null;
+  menu.open(e,all?all.length===1?all[0].name:all.length+'장 선택함':name,[['내보내기',()=>openSave(t),!n],['자동 보정',()=>!l||l.length===1&&src?.key===l[0].key&&loaded?autoNow():syncer.auto(l).catch(console.error),l&&!l.length],
+    ...can?[...MAKES.map(([k,t])=>[t+(all.length<2?' (두 장부터)':''),()=>can.make(k),!can.make]),['삭제',can.trash,!can.trash,'danger']]:[]]); };
 $('stage').addEventListener('pointerdown',e=>{ if(e.button===2&&e.pointerType==='mouse') e.stopPropagation(); },true); // 오른쪽 단추로는 칠하거나 끌지 않는다
 $('stage').addEventListener('contextmenu',e=>{ if(e.pointerType==='touch'||!loaded||body.classList.contains('wait')||/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return; e.preventDefault(); menuAt(e,lib?.targets()||null); });
 
@@ -474,7 +478,7 @@ async function openNas(p,img=''){
     await openFile(f,true,old?.p,{key,at,path:p.ref.path||'',pc:local,size:p.size,img:old?.img||null,find:old?.find||null,rough:!!old?.rough,fresh:old?.fresh||false},null,old?.was); if(me===fetching){ waiting(null); lib.opened(src?.key); } }
   catch(e){ if(!e.nas) console.error(e); if(mine()){ waiting(null); lib.opened(src?.key); say(e.say?e.message:local?'파일을 읽지 못했어요. 옮겼거나 지워졌으면 새로고침을 눌러 주세요.':'시놀로지에서 사진을 받지 못했어요. '+(e.nas?e.message:''),8000); redo(); } } }
 const ns=nasApi?PhotojamNas(nasApi,p=>{ lib.closeTree(); openNas(p); }):null; // 휴대폰에서 폴더창이 연 사진을 가리지 않게 접는다
-const lib=ns?PhotojamLibrary(ns,folders,{open:openNas,peek:img=>waiting(img),menu:(e,t)=>menuAt(e,t),sync:(l,grid)=>syncer.open(l,grid).catch(console.error),work:on=>applied?.open(on),ready:p=>ahead.ready(p),make:(l,day)=>{ ahead.stop(); maker.open(l,day).catch(console.error); },save:()=>$('save').click(), play:p=>player.open(p),poster:p=>player.poster(p),picture:async k=>(await get('edit:'+k))?.img,
+const lib=ns?PhotojamLibrary(ns,folders,{open:openNas,peek:img=>waiting(img),menu:(e,t)=>menuAt(e,t),sync:(l,grid)=>syncer.open(l,grid).catch(console.error),work:on=>applied?.open(on),ready:p=>ahead.ready(p),make:(l,day,kind)=>{ ahead.stop(); maker.open(l,day,kind).catch(console.error); },save:()=>$('save').click(), play:p=>player.open(p),poster:p=>player.poster(p),picture:async k=>(await get('edit:'+k))?.img,
   // 옮긴 사진의 보정값과 지우개로 채운 그림을 새 자리로 옮긴다
   async moved(a,b,path,onPc,left){ if(src?.key===a&&!left){ src.key=b; src.path=path; src.pc=onPc; put('src',src); showTarget(); } for(const [t,fine] of [['edit:'],['fix:'],['fix:',1],['poster:']]){ const x=t+aiKey(a,fine), y=t+aiKey(b,fine), v=await get(x); await(v?put(y,v):del(y)); if(!left) await del(x); } },
   phone:phone||!!cap,
