@@ -77,6 +77,8 @@ jobs:
           powershell -NoProfile -Command '$p = Start-Process ./old.exe -ArgumentList "/S" -Wait -PassThru; exit $p.ExitCode'
           echo "PHOTOJAM_EXE=$LOCALAPPDATA\\Programs\\photojam-desktop\\photojam.exe" >> "$GITHUB_ENV"
           mkdir -p out
+          # 이전 버전은 켜면 공개된 새 버전을 받아, 끌 때 스스로 설치한다. 속도를 재는 동안 바뀌지 않게 막아 둔다(windows.js가 다시 푼다)
+          printf 'provider: generic\nurl: http://127.0.0.1:9\nupdaterCacheDirName: photojam-desktop-updater\n' > "$LOCALAPPDATA/Programs/photojam-desktop/resources/app-update.yml"
       - name: 이전 버전의 속도
         run: node verify/speed.js --exe "$PHOTOJAM_EXE" photos old.json
         timeout-minutes: 8
