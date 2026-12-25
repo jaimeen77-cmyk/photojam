@@ -518,7 +518,7 @@ if(pc||ns){ let pcDir='', nasDir='', ready=false;
     $('target').onchange=()=>{ clear(); const t=$('target').value; (t==='nas'&&!(nasDir&&ready)?pickNas():ns.target(t).then(took)).catch(oops); }; }
   if(pc) $('reveal').onclick=()=>pc.reveal(); }
 // 한 장이면 지금 연 사진이거나 고른 사진, 여러 장이면 고른 사진 모두(export.js). many가 null이면 지금 연 사진
-const fileInfo=(o,r)=>r.canvas.width+'×'+r.canvas.height+', '+(o.b.size/1048576).toFixed(1)+'MB'+(r.reduced?' (기기 한계로 줄였어요)':'')+(r.small?' (이 기기에서는 슈퍼 해상도를 쓰지 못해 원래 크기로 만들었어요)':'');
+const fileInfo=(o,r)=>r.canvas.width+'×'+r.canvas.height+', '+(o.b.size/1048576).toFixed(1)+'MB'+(r.reduced?' (기기 한계로 줄였어요)':'')+(r.small?' (이 기기에서는 슈퍼 해상도를 쓰지 못해 원래 크기로 만들었어요)':'')+(o.bare?' (촬영 정보를 읽지 못해 뺐어요)':'');
 // 지금 연 사진을 보정한 모습으로 만든다
 async function shoot(size,tell){ await retouch.settle((t,p)=>tell(t+(p==null?'':Math.round(p*100)+'%'))); await person.settle(tell); await sharp.settle((t,p)=>tell(t+Math.round(p*100)+'%'));
   const r=await E.render(clone(P),size,p=>tell('만드는 중 '+Math.round(p*100)+'%')); if(P.sr&&!size) await PhotojamExport.grow(r,phone,tell); return r; }
@@ -533,7 +533,9 @@ let peek=null; const isOpen=p=>!p||loaded&&src?.key===p.key;
 const decor=PhotojamDecor({phone,changed:()=>clear(),size:()=>+$('size').value,
   async picture(p,n){ if(isOpen(p)){ const r=await shoot(n,()=>{}), o=E.outSize(P); paint(); r.canvas.full=Math.min(E.max,Math.max(o.w,o.h))*(P.sr?2:1); return r.canvas; } ahead.stop(); return (peek??=newShots()).frame(p,n); },
   async facts(p){ if(p&&!isOpen(p)||p&&lib) return lib.facts(p); const f=file, m=await PhotojamInfo.read(async(at,n)=>new Uint8Array(await f.slice(at,at+n).arrayBuffer()),f.size); return {m,day:m.day||PhotojamInfo.local((f.lastModified||Date.now())/1000)}; }});
-const exporter=lib&&PhotojamExport({shots:newShots,edit:p=>get('edit:'+p.key),open:p=>loaded&&src?.key===p.key?shoot:null,store,phone,decor});
+// 내보낸 파일에 넣을 촬영 정보. p가 없으면 지금 연 사진
+const shotInfo=async p=>{ if(PhotojamSettings.meta==='drop') return null; const f=file; return p?PhotojamExportInfo.read((at,n)=>(p.ref.pc?folders:ns).part(p.ref.path,at,n),p.size):PhotojamExportInfo.read(async(at,n)=>new Uint8Array(await f.slice(at,at+n).arrayBuffer()),f.size); };
+const exporter=lib&&PhotojamExport({shots:newShots,edit:p=>get('edit:'+p.key),open:p=>loaded&&src?.key===p.key?shoot:null,store,phone,decor,info:shotInfo});
 const settings=()=>({fmt:{type:$('fmt').value,q:+$('quality').value/100},size:+$('size').value});
 try{ for(const [k,v] of Object.entries(JSON.parse(localStorage.getItem('photojam-export'))||{})) if([...$(k).options].some(o=>o.value===v)) $(k).value=v; }catch{}
 // 파일 이름. 여러 장이면 적은 이름 뒤에 화면에 놓인 순서대로 1번부터 붙인다. nums: 사진 → 번호. 남은 사진만 다시 할 때도 처음 번호를 쓴다
@@ -573,7 +575,7 @@ $('saveGo').onclick=async()=>{ if(many) return many.length&&!running&&saveMany()
   const info=$('saveInfo'), go=$('saveGo'), near=$('target').value==='src'&&!toNas; go.disabled=true; decor.lock(true); // near: 이 기기에서 원본이 있는 폴더
   try{
     if(near) await folders.ready?.(srcDir());
-    if(!out){ const set=settings(), say=t=>info.textContent=t; await decor.idle(); const r=await shoot(decor.need(set.size,null),say), d=await decor.apply(r.canvas,null,set.size,say); r.canvas=d.canvas; r.reduced||=d.cut; const o=await PhotojamExport.pack(r.canvas,settings().fmt,nameOf()); out={...o,t:fileInfo(o,r)}; r.canvas.width=r.canvas.height=0; paint(); }
+    if(!out){ const set=settings(), say=t=>info.textContent=t; await decor.idle(); const r=await shoot(decor.need(set.size,null),say), d=await decor.apply(r.canvas,null,set.size,say); r.canvas=d.canvas; r.reduced||=d.cut; const o=await PhotojamExport.pack(r.canvas,settings().fmt,nameOf(),shotInfo); out={...o,t:fileInfo(o,r)}; r.canvas.width=r.canvas.height=0; paint(); }
     info.textContent=out.t;
     if(toNas){ const d=goalDir; info.textContent=out.t+' 시놀로지에 올리는 중이에요.'; const n=await store(out,{nas:true,dir:d}); info.textContent=out.t+' 시놀로지 '+d+' 폴더에 '+n+' 파일로 내보냈어요.'; }
     else if(near){ const n=await store(out,{near:true,dir:srcDir()}); info.textContent=out.t+' 원본이 있는 폴더에 '+n+' 파일로 내보냈어요.'; $('reveal').hidden=!pc; }

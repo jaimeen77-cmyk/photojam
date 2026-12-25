@@ -1,20 +1,21 @@
 // RAW를 오갈 때 다시 현상하지 않는지 확인한다. 사진 작업자(raw-worker.js)가 몇 번 떴는지 센다
 const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), { dcp, sony } = require('./profile.test.js'), fold = require('./fold.js');
 
-// LibRaw가 읽을 수 있는 가장 작은 DNG: 압축하지 않은 16비트 RGGB
-function dng(w, h, seed) {
+// LibRaw가 읽을 수 있는 가장 작은 DNG: 압축하지 않은 16비트 RGGB. shot: {day, iso}를 주면 촬영 값도 적는다
+function dng(w, h, seed, shot) {
   const s16 = 3, u32 = 4, tags = [], tail = []; let at = 0;
   const px = Buffer.alloc(w * h * 2); for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i += 2) px.writeUInt16LE(Math.round(4000 + 30000 * ((x * (seed + 1) / w + y / h) % 1) * (y % 2 === x % 2 && y % 2 ? .6 : 1)), i);
   const add = (tag, type, vals) => tags.push([tag, type, vals]);
   const rat = v => Buffer.concat(v.map(n => { const b = Buffer.alloc(8); b.writeInt32LE(Math.round(n * 10000), 0); b.writeInt32LE(10000, 4); return b; })), str = s => Buffer.from(s + '\0');
   add(254, u32, [0]); add(256, u32, [w]); add(257, u32, [h]); add(258, s16, [16]); add(259, s16, [1]); add(262, s16, [32803]); add(271, 2, str('Photojam')); add(272, 2, str('Test ' + seed)); add(273, u32, ['px']); add(274, s16, [1]); add(277, s16, [1]); add(278, u32, [h]); add(279, u32, [px.length]);
-  add(33421, s16, [2, 2]); add(33422, 1, Buffer.from([0, 1, 1, 2])); add(50706, 1, Buffer.from([1, 4, 0, 0])); add(50708, 2, str('Photojam Test')); add(50717, u32, [65535]); add(50721, 10, rat([1, 0, 0, 0, 1, 0, 0, 0, 1])); add(50728, 5, rat([1, 1, 1])); add(50778, s16, [21]);
+  add(33421, s16, [2, 2]); add(33422, 1, Buffer.from([0, 1, 1, 2])); if (shot) add(34665, u32, ['shot']); add(50706, 1, Buffer.from([1, 4, 0, 0])); add(50708, 2, str('Photojam Test')); add(50717, u32, [65535]); add(50721, 10, rat([1, 0, 0, 0, 1, 0, 0, 0, 1])); add(50728, 5, rat([1, 1, 1])); add(50778, s16, [21]);
   const base = 8 + 2 + tags.length * 12 + 4, ifd = Buffer.alloc(base - 8); ifd.writeUInt16LE(tags.length, 0); let extra = 0;
   const bytes = ([, t, v]) => Buffer.isBuffer(v) ? v : Buffer.concat(v.map(n => { const b = Buffer.alloc(t === s16 ? 2 : 4); t === s16 ? b.writeUInt16LE(n) : b.writeUInt32LE(n); return b; }));
   for (const t of tags) if (Buffer.isBuffer(t[2]) && t[2].length > 4) extra += t[2].length + t[2].length % 2;
-  for (const [i, t] of tags.entries()) { if (t[2][0] === 'px') t[2] = [base + extra]; const b = bytes(t), o = 2 + i * 12, n = b.length / { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 10: 8 }[t[1]]; ifd.writeUInt16LE(t[0], o); ifd.writeUInt16LE(t[1], o + 2); ifd.writeUInt32LE(n, o + 4);
+  for (const [i, t] of tags.entries()) { if (t[2][0] === 'px') t[2] = [base + extra]; if (t[2][0] === 'shot') t[2] = [base + extra + px.length]; const b = bytes(t), o = 2 + i * 12, n = b.length / { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 10: 8 }[t[1]]; ifd.writeUInt16LE(t[0], o); ifd.writeUInt16LE(t[1], o + 2); ifd.writeUInt32LE(n, o + 4);
     if (b.length <= 4) b.copy(ifd, o + 8); else { ifd.writeUInt32LE(base + at, o + 8); tail.push(b, Buffer.alloc(b.length % 2)); at += b.length + b.length % 2; } }
-  return Buffer.concat([Buffer.from([0x49, 0x49, 42, 0, 8, 0, 0, 0]), ifd, ...tail, px]);
+  const ex = Buffer.alloc(shot ? 50 : 0); if (shot) { ex.writeUInt16LE(2, 0); [[0x8827, s16, 1, shot.iso], [0x9003, 2, 20, base + extra + px.length + 30]].forEach(([k, t, n, v], i) => { const o = 2 + i * 12; ex.writeUInt16LE(k, o); ex.writeUInt16LE(t, o + 2); ex.writeUInt32LE(n, o + 4); ex.writeUInt32LE(v, o + 8); }); ex.write(shot.day + '\0', 30, 'latin1'); }
+  return Buffer.concat([Buffer.from([0x49, 0x49, 42, 0, 8, 0, 0, 0]), ifd, ...tail, px, ex]);
 }
 
 // 용량을 넘으면 오래 안 본 것부터 버린다
