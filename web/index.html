@@ -50,7 +50,7 @@
   <section id="gridView" aria-label="사진 목록">
     <div id="gridBar"><div><h2 id="gridTitle"></h2><p id="gridInfo" role="status"></p></div>
       <select id="gridSort" aria-label="정렬"><option value="new">최신순</option><option value="old">오래된순</option><option value="name">이름순</option><option value="star">별점순</option></select>
-      <div id="gridSize" role="group" aria-label="사진 크기"><button type="button" data-v="small">작게 보기</button><button type="button" data-v="mid">보통 크기</button><button type="button" data-v="fit">화면 맞춤</button></div>
+      <div id="gridSize" role="group" aria-label="사진 크기"><button type="button" data-v="small" aria-label="작게 보기" title="작게 보기">작게<span> 보기</span></button><button type="button" data-v="mid" aria-label="보통 크기" title="보통 크기">보통<span> 크기</span></button><button type="button" data-v="big" aria-label="크게 보기" title="크게 보기">크게<span> 보기</span></button><button type="button" data-v="huge" aria-label="좀 더 크게" title="좀 더 크게"><span>좀 </span>더 크게</button><button type="button" data-v="fit" aria-label="화면 맞춤" title="화면 맞춤">화면 맞춤</button></div>
       <button id="findBtn" type="button" aria-expanded="false" aria-controls="find">검색</button>
       <button id="gridTidy" type="button">정리</button><button id="gridAgain" type="button" title="폴더 다시 읽기">새로고침</button></div>
     <div id="find" role="search" hidden>
@@ -61,6 +61,7 @@
     <div id="gridDo" hidden><span id="gridDoText" role="status"></span><button id="gridDoBack" type="button" hidden>되돌리기</button><button id="gridDoStop" type="button" hidden>멈춤</button><button id="gridDoEnd" type="button" aria-label="안내 닫기" title="닫기" hidden>×</button></div>
     <div id="grid" class="photos"></div>
     <div id="gridPick" hidden><button id="pickSync" type="button" class="main" title="한 사진의 보정을 고른 사진 모두에 붙여넣기 (Ctrl+Shift+V)">보정 동기화</button><button id="pickMake" type="button" title="고른 사진으로 GIF, 영상 만들기">만들기</button><button id="pickSave" type="button" title="고른 사진을 모두 내보내기 (Ctrl+S)">내보내기</button><span id="pickInfo" role="status"></span><div id="pickStars" class="stars" role="group" aria-label="고른 사진의 별점"></div><button data-do="move" type="button">이동</button><button data-do="trash" type="button" class="danger">삭제</button><button id="pickAll" type="button">모두 선택</button><button id="pickNone" type="button">선택 해제</button></div>
+    <div id="gridFilm" class="photos" role="group" aria-label="작은 사진으로 고르기"></div>
   </section>
   <p id="gridDrop" hidden></p>
   <p id="dragTip" hidden></p>

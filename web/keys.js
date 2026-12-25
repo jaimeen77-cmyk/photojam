@@ -66,7 +66,7 @@ self.PhotojamKeys=app=>{
       [['←','→'],'앞 사진, 다음 사진','ge'], [['Ctrl+←','Ctrl+→'],'앞 사진, 다음 사진 (막대를 고른 채로도 됨)','ge',(e,i)=>{ const d=i?1:-1; if(!lib) return false; grid()?lib.leap(d):PhotojamSettings.pass(e)&&lib.step(d); },{again:1}],
       [['F','Ctrl+Shift+F'],'사진만 전체 화면으로','ge',()=>{ solo(); },{free:1}], ['F11','창을 전체 화면으로 (라이트룸은 보조 창)','ge',null,{own:1}],
       ['L','주변 어둡게, 까맣게, 원래대로','ge',lights,{free:1}],
-      ['F5','위쪽 줄 숨기기','ge',hide('offTop'),{free:1,app:1}], ['F6','사진 띠 숨기기','e',hide('offFilm'),{free:1}], ['F7','왼쪽 칸 숨기기','ge',hide('offLeft'),{free:1}], ['F8','오른쪽 칸 숨기기','ge',hide('offRight'),{free:1}], ['T','사진 아래 단추 숨기기','e',hide('offTools'),{free:1}],
+      ['F5','위쪽 줄 숨기기','ge',hide('offTop'),{free:1,app:1}], ['F6','사진 띠 숨기기','ge',()=>grid()&&size()!=='fit'?false:hide('offFilm')(),{free:1}], ['F7','왼쪽 칸 숨기기','ge',hide('offLeft'),{free:1}], ['F8','오른쪽 칸 숨기기','ge',hide('offRight'),{free:1}], ['T','사진 아래 단추 숨기기','e',hide('offTools'),{free:1}],
       ['F1','설명서','ge',()=>app.help('guide'),{free:1}], ['Ctrl+/','단축키 정리','ge',()=>app.help('keys'),{free:1}], ['Ctrl+,','설정','ge'],
     ]],
     ['사진 목록',[
