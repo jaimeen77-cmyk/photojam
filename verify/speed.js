@@ -5,13 +5,13 @@ const fs = require('node:fs'), os = require('node:os'), path = require('node:pat
 const mid = l => [...l].sort((a, b) => a - b)[l.length >> 1], TIMES = +process.env.TIMES || 3;
 
 async function once(o) {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'photojam-speed-')), r = {}; let next, t = Date.now();
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'photojam-speed-')), r = {}; let next;
   const s = await stand({ ...o, home, ask: async () => [next] }), page = s.page, lap = async (k, f) => { const t = Date.now(); await f(); r[k] = Date.now() - t; };
   const shown = n => page.waitForFunction(n => document.getElementById('fileName').textContent === n && !document.body.classList.contains('wait') && !/여는 중|현상/.test(document.getElementById('msg').textContent), n, { polling: 20, timeout: 120000 });
   const open = async f => { next = path.join(o.photos, '큰 사진', f); await page.click('#open'); await shown(f); };
   try {
     if (s.login) { await page.fill('#nasId', s.login.account); await page.fill('#nasPw', s.login.password); await page.click('#nasGo'); await page.waitForSelector('html.in'); }
-    await page.waitForFunction(() => document.getElementById('fileName').textContent && !document.getElementById('msg').textContent, null, { polling: 20 }); r['앱 켜기'] = Date.now() - t; await page.waitForTimeout(1500);
+    await page.waitForFunction(() => document.getElementById('fileName').textContent && !document.getElementById('msg').textContent, null, { polling: 20 }); r['앱 켜기'] = Date.now() - s.born; await page.waitForTimeout(1500);
     await lap('2400만 화소 JPG 열기', () => open('2400만.jpg')); await page.waitForTimeout(800);
     await lap('다른 JPG 열기', () => open('2400만 둘째.jpg')); await page.waitForTimeout(800);
     await lap('2400만 화소 RAW 열기', () => open('2400만 RAW.dng')); await page.waitForTimeout(1500);

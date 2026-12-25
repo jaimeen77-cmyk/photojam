@@ -296,7 +296,9 @@ function linked(i){ roots.nas=i.ready?i.works:[]; if(!i.ready){ for(const b of [
 $('info').hidden=false; setSide(side); empty();
 // 내보낼 사진들. null이면 고르는 중이 아니라서 지금 연 사진을 내보낸다. cur: 사진 띠에서 고르지 않은, 지금 연 사진
 function targets(){ const g=body.classList.contains('gridOn'); if(!g&&!(ticking&&ticks.size)) return null; const all=g?picked():ticked(), l=sendable(all); return {list:l,skip:all.length-l.length,cur:!g&&!ticks.has(cur)&&list.find(p=>p.key===cur)||null}; }
-return { info:linked, facts:async p=>{ const m=await info.load(p); return {m,day:m.day||info.day(p)}; }, rail, dragOver:arrange.over, dragLeave:arrange.leave, drop:arrange.drop, show, step, opened, next(n){ const i=where(); return i<0?[]:Array.from({length:n},(_,k)=>list[i+way*(k+1)]).filter(p=>p&&!PhotojamSynology.plays(p.name)); }, closeTree:()=>closeTree()||(body.classList.contains('gridOn')?(many||picks.size>1)&&none():ticking&&(strip(false),true)), picked, // closeTree: 휴대폰의 뒤로 가기
+return { info:linked, facts:async p=>{ const m=await info.load(p); return {m,day:m.day||info.day(p)}; }, rail, dragOver:arrange.over, dragLeave:arrange.leave, drop:arrange.drop, show, step, opened, next(n){ const i=where(); return i<0?[]:Array.from({length:n},(_,k)=>list[i+way*(k+1)]).filter(p=>p&&!PhotojamSynology.plays(p.name)); }, closeTree:()=>closeTree()||(body.classList.contains('gridOn')?(many||picks.size>1)&&none():ticking&&(strip(false),true)), picked, // closeTree, back: 휴대폰의 뒤로 가기
+  // 목록 위에 열린 상세 정보나 검색 칸을 하나 닫는다. 검색 조건은 그대로 둔다
+  back(){ if(!body.classList.contains('gridOn')) return false; if(body.classList.contains('picked')&&!body.classList.contains('infoOff')&&getComputedStyle($('info')).display!=='none'){ unselect(); return true; } if($('find').hidden) return false; $('findBtn').click(); return true; },
   onTarget:f=>{ target=f; },
   targets,
   // 다른 파일이 검색 조건을 더하는 곳 (photo-search.js의 FACETS 참고). f: {id,name,el,on(),test(사진),text(),clear()}
