@@ -22,7 +22,7 @@ self.PhotojamKeys=app=>{
   const HIDE={offTop:['위쪽 줄','F5'],offFilm:['사진 띠','F6'],offLeft:['왼쪽 칸','F7'],offRight:['오른쪽 칸','F8'],offTools:['사진 아래 단추','T']};
   const hide=c=>()=>{ const [t,k]=HIDE[c]; tip(body.classList.toggle(c)?t+' 숨김. '+k+(/[678]$/.test(k)?'을':'를')+' 다시 누르면 나와요':t+' 보임'); };
   const show=c=>body.classList.remove(c,'solo'); // 숨긴 칸의 것을 글쇠로 열면 그 칸을 다시 보여 준다
-  async function solo(){ const v=body.classList.toggle('solo'); tip(v?'사진만 보기. F를 다시 누르면 돌아가요':''); try{ if(v) await document.documentElement.requestFullscreen?.(); else if(document.fullscreenElement) await document.exitFullscreen(); }catch{} }
+  async function solo(){ const v=body.classList.toggle('solo'); tip(v?'사진만 보기. F나 Esc를 누르면 돌아가요':''); try{ if(v) await document.documentElement.requestFullscreen?.(); else if(document.fullscreenElement) await document.exitFullscreen(); }catch{} }
   document.addEventListener('fullscreenchange',()=>{ if(!document.fullscreenElement) body.classList.remove('solo'); }); // Esc로 나왔을 때
   function lights(){ const n=on('dim2')?0:on('dim1')?2:1; body.classList.toggle('dim1',n===1); body.classList.toggle('dim2',n===2); tip(n?(n===1?'주변을 어둡게':'주변을 까맣게')+'. L로 바꿔요':''); }
 
@@ -125,6 +125,7 @@ self.PhotojamKeys=app=>{
   // 글자를 쓰는 칸에서는 듣지 않는다. 숫자 칸과 고르는 칸에서는 Ctrl과 함께 누른 것만, 글자를 고치는 데 쓰지 않는 것만 듣는다
   const typing=(e,m)=>{ const t=e.target; if(t.matches?.('input[type=number],select')) return !m||/^(KeyA|KeyC|KeyV|KeyX|KeyZ|Arrow.*|Backspace|Home|End)$/.test(e.code)&&!e.shiftKey&&!e.altKey; return !!t.matches?.('textarea,[contenteditable],input:not([type=range],[type=checkbox])'); };
   addEventListener('keydown',e=>{ if(e.isComposing||e.defaultPrevented||document.querySelector('dialog[open]')||!$('ctx').hidden||on('dragging')||document.documentElement.dataset.nas==='web'&&!document.documentElement.classList.contains('in')) return;
+    if(e.key==='Escape'&&on('solo')){ e.preventDefault(); e.stopPropagation(); return void solo(); }
     const m=e.ctrlKey||e.metaKey; if(typing(e,m)) return; const k=PAD[e.code]||(/^\d$/.test(e.key)?e.code.replace('Numpad','Digit'):e.code), l=find1.get(sign(m,e.altKey,e.shiftKey,k))?.filter(x=>here(x.where)); if(!l?.length) return;
     for(const {run,i,o} of l){ if(!e.repeat&&!o.again) flush(); const go=(!e.repeat||o.again)&&(o.free||grid()||app.ready()); if(go&&run(e,i)===false) continue; e.preventDefault(); e.stopPropagation(); return; } },true);
 

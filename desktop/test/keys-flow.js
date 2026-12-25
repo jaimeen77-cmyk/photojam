@@ -10,6 +10,7 @@ async function pc(page) {
   await page.click('#helpBtn'); await until(page, () => document.getElementById('helpBox').open); assert.ok(await page.isVisible('#helpGuide')); await shot(page, '90-설명서');
   await press(page, 'Control+/'); assert.ok(await page.isVisible('#helpList') && !await page.isVisible('#helpGuide')); await shot(page, '91-단축키');
   await page.fill('#helpFind', '자르기 초기화'); assert.equal(await page.locator('#helpList dl div:visible').count(), 1); await page.fill('#helpFind', '없는말'); assert.ok(await page.isVisible('#helpNone')); await page.click('#helpClose');
+  await until(page, () => !document.activeElement.id); // 닫은 뒤 단추에 초점이 남지 않는다
   await loose(page);
   // 막대: 마침표로 고르고, 올리고, 실행 취소 한 번으로 되돌린다
   await page.click('#tabs [data-t=edit]'); await loose(page); await press(page, '.'); const id = await page.evaluate(() => document.activeElement.id); assert.ok(id); const was = await val(page, id);
@@ -31,6 +32,9 @@ async function pc(page) {
   const z = () => page.textContent('#zoom'), z0 = await z(); await press(page, 'z'); await until(page, t => document.getElementById('zoom').textContent !== t, z0); await press(page, 'Space'); await until(page, t => document.getElementById('zoom').textContent === t, z0);
   for (const [k, s] of [['F7', '#rail'], ['F8', 'aside'], ['F5', 'header >> nth=0'], ['t', '#tools']]) { await press(page, k); assert.equal(await page.isVisible(s), false, k); await press(page, k); assert.ok(await page.isVisible(s), k); }
   await press(page, 'l'); assert.ok(await has(page, 'dim1')); await press(page, 'l', 'l'); assert.ok(!await has(page, 'dim1') && !await has(page, 'dim2'));
+  const full = () => page.evaluate(() => !!document.fullscreenElement); await press(page, 'f'); await until(page, () => document.body.classList.contains('solo') && document.fullscreenElement); await press(page, 'Escape'); await until(page, () => !document.body.classList.contains('solo') && !document.fullscreenElement); assert.ok(!await full() && await page.isVisible('header >> nth=0'));
+  // 숫자 칸에서 Enter나 Esc를 누르면 칸에서 나와, 다음에 누른 글쇠가 숫자로 들어가지 않는다
+  await page.fill('#expN', '1'); await press(page, 'Enter', '3'); assert.equal(await page.inputValue('#expN'), '1'); assert.equal(await page.evaluate(() => document.activeElement.id), ''); await page.click('#expN'); await press(page, 'Escape'); assert.equal(await page.evaluate(() => document.activeElement.id), ''); await press(page, '0');
   await press(page, 'Control+Shift+r'); while (!await page.isDisabled('#undo')) await press(page, 'Control+z'); assert.ok(await page.isDisabled('#undo')); await page.click('#tabs [data-t=edit]');
 }
 // 사진 목록. 사진이 세 장 넘게 보이는 상태에서 시작하고, 고른 것과 별점을 돌려놓는다
@@ -42,8 +46,12 @@ async function grid(page) {
   for (const k of ['big', 'huge', 'huge']) { await press(page, '='); assert.equal(await view(), k); } await press(page, '-', '-'); assert.equal(await view(), v);
   await press(page, 'Control+a'); const all = await n(); assert.ok(all > 2); await press(page, '/'); assert.equal(await n(), all - 1); await press(page, 'Control+Shift+d'); assert.equal(await n(), 0); await press(page, 'Control+a', 'Control+d'); await rest(); assert.equal(await page.locator('#grid .cur').count(), 0);
   await press(page, 'Control+f'); assert.equal(await page.evaluate(() => document.activeElement.id), 'findText'); await page.click('#findBtn'); await loose(page);
+  // 검색 칸에 g를 적을 수 있고, 거기서 Ctrl+Z는 글자를 되돌린다. 목록의 Ctrl+Z는 연 사진의 보정을 건드리지 않는다. 위쪽 단추로 연 창을 닫은 뒤에도 화살표가 듣는다
+  await press(page, 'Control+f'); await page.keyboard.type('jpg'); assert.equal(await page.inputValue('#findText'), 'jpg'); assert.ok(await has(page, 'gridOn')); await press(page, 'Control+z'); assert.notEqual(await page.inputValue('#findText'), 'jpg'); await page.fill('#findText', ''); await page.click('#findBtn'); await loose(page);
+  for (const b of ['#helpBtn', '#setBtn']) { await press(page, 'Home'); await page.click(b); await press(page, 'Escape'); await until(page, () => !document.querySelector('dialog[open]')); await page.waitForTimeout(100); await press(page, 'ArrowRight'); assert.equal(await sel(), second, b); }
   // 고른 사진을 열어 바로 자르기로
-  await press(page, 'Home', 'r'); await until(page, () => !document.body.matches('.gridOn,.wait') && document.body.dataset.tab === 'crop'); await press(page, 'Enter', 'g'); await until(page, () => document.body.classList.contains('gridOn'));
+  await press(page, 'Home', 'r'); await until(page, () => !document.body.matches('.gridOn,.wait') && document.body.dataset.tab === 'crop'); await press(page, 'Enter'); const ev = await page.inputValue('#expN'), to = ev === '1' ? '2' : '1'; await page.fill('#expN', to); await press(page, 'Enter', 'g'); await until(page, () => document.body.classList.contains('gridOn'));
+  await press(page, 'Control+z'); assert.equal(await page.inputValue('#expN'), to, '보이지 않는 사진의 보정을 취소하지 않는다'); assert.ok(await page.isVisible('#keyTip')); await press(page, 'g'); await until(page, () => !document.body.classList.contains('gridOn')); await press(page, 'Control+z'); assert.equal(await page.inputValue('#expN'), ev); await press(page, 'g'); await until(page, () => document.body.classList.contains('gridOn'));
 }
 const toGrid = async page => { if (!await page.evaluate(() => document.body.classList.contains('gridOn'))) await page.click('#libBtn'); };
 async function phone(page) {

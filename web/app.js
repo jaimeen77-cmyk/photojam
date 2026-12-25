@@ -604,13 +604,17 @@ help=PhotojamHelp(keysOn);
 const undo=()=>retouch?.back()||step(-1); // 칠해 두고 아직 안 지운 획이 있으면 그것부터 뺀다
 $('undo').onclick=undo; $('redo').onclick=()=>step(1);
 let tabbed=false; addEventListener('keydown',e=>{ if(e.key==='Tab') tabbed=true; },true); addEventListener('pointerdown',()=>{ tabbed=false; },true); // 초점을 Tab으로 옮겼는지
-addEventListener('keydown',e=>{ if(document.querySelector('dialog[open]')) return; const m=e.ctrlKey||e.metaKey, k=e.key.toLowerCase();
+// 위쪽 단추로 연 창을 닫으면 초점이 그 단추로 돌아와 화살표와 별점 글쇠를 가로챈다. Tab으로 고른 단추만 그대로 둔다
+document.addEventListener('close',()=>{ const f=document.activeElement; if(!tabbed&&f?.closest('body>header')) f.blur(); },true);
+addEventListener('keydown',e=>{ if(document.querySelector('dialog[open]')) return; const m=e.ctrlKey||e.metaKey, k=e.key.toLowerCase(), text=!!e.target.matches?.('textarea,input:not([type=range],[type=checkbox],[type=number])'), inGrid=body.classList.contains('gridOn');
+  if(m&&(k==='z'||k==='y')&&(text||inGrid)){ if(!text){ e.preventDefault(); keysOn.tip('실행 취소는 보정 화면에서 할 수 있어요'); } return; } // 목록에서는 보이지 않는 사진의 보정이 취소되지 않게 한다
   if(m&&k===','){ e.preventDefault(); setBox?.open(); } else if(m&&k==='z'){ e.preventDefault(); e.shiftKey?step(1):undo(); } else if(m&&k==='y'){ e.preventDefault(); step(1); }
   else if(m&&e.shiftKey&&e.code==='KeyC'){ e.preventDefault(); if(!body.classList.contains('gridOn')) presets.copy(); } else if(m&&e.shiftKey&&e.code==='KeyV'){ e.preventDefault(); if(!body.classList.contains('gridOn')) presets.paste(); else if(lib) syncer.open(lib.picked().filter(p=>!PhotojamSynology.movie(p.name)),true).catch(console.error); }
   else if(m&&k==='o'){ e.preventDefault(); $('open').click(); } else if(m&&k==='s'){ e.preventDefault(); $('save').click(); }
   // 자르기 완료. 방금 누른 단추나 막대에 초점이 남아 있어도 끝낸다. Tab으로 고른 단추만 그 단추를 누른다. 휴대폰 자판의 확인은 숫자만 정한다
   else if(e.key==='Enter'&&cropping&&!m&&!body.classList.contains('gridOn')&&!(tabbed&&e.target.tagName==='BUTTON')&&!(e.target.type==='number'&&matchMedia('(pointer:coarse)').matches)){ e.preventDefault(); if(e.repeat) return; document.activeElement?.blur(); go('edit'); }
-  else if(e.target.type==='number'||m) return;
+  else if(e.target.type==='number'&&!m&&(e.key==='Enter'||e.key==='Escape')) e.target.blur(); // 다음에 누른 글쇠가 숫자로 들어가지 않게 한다
+  else if(e.target.type==='number'||text||m) return;
   else if(!cropping&&!body.classList.contains('gridOn')&&retouch?.key(e)) e.preventDefault();
   else if(e.code==='KeyG'&&lib) $('libBtn').click(); else if(body.classList.contains('gridOn')) return;
   else if((e.key==='ArrowLeft'||e.key==='ArrowRight')&&!/^(INPUT|SELECT)$/.test(e.target.tagName)&&!cropping){ if(!PhotojamSettings.pass(e)) e.preventDefault(); else if(lib?.step(e.key==='ArrowLeft'?-1:1)) e.preventDefault(); }
