@@ -38,7 +38,7 @@ python3 -I verify/photos.py /tmp/verify/photos
 | 5. 안드로이드 APK | `verify.yml`의 android: 덮어 설치, 눕히기, 갤러리 저장 | 가상 기기. 눌러 보는 것은 휴대폰 크기의 크롬 |
 | 6. 시놀로지 | `node desktop/test/web.js folders`와 `sh desktop/test/spk-nginx.sh`(1번의 자동 시험에 들어 있다), 그리고 에이전트 | 가짜 시놀로지. DSM의 설치 화면은 못 본다 |
 
-`verify.yml`은 검증할 브랜치로 시작한다: `gh api -X POST repos/jaimeen77-cmyk/photojam/actions/workflows/verify.yml/dispatches -f ref=브랜치`. 결과는 `verify-windows`, `verify-android` 파일에 그림과 함께 있다.
+`verify.yml`은 검증할 브랜치로 시작한다: `gh api -X POST repos/jaimeen77-cmyk/photojam/actions/workflows/verify.yml/dispatches -f ref=브랜치`. 약 25분 걸린다. 결과는 작업 기록에서 읽는다: `gh api repos/jaimeen77-cmyk/photojam/actions/jobs/작업번호/logs | grep -E '됨|초 \|'`. 그림이 든 `verify-windows`, `verify-android` 파일은 클라우드에서 못 받을 수 있다(저장하는 주소가 막혀 있음). 그때는 실행 화면의 링크를 마리아에게 준다.
 
 ## 4. 앱을 모르는 에이전트
 
