@@ -130,6 +130,22 @@ async function ahead(page, app, tmp) {
   await page.click('#film button[title*="/6.jpg"]'); await shown(page, '6.jpg'); await made(7); assert.equal(n.n, 2);
   await page.evaluate(() => { self.createImageBitmap = self.plain; }); await page.click('#libBtn'); await page.selectOption('#gridSort', sort); n.stop(); console.log('다음 사진 미리 열기 확인 완료');
 }
+// 여러 장 자동 보정: 줄여서 여러 장을 함께 현상하고, 원본 크기로 열어 잰 것과 값이 같다. 멈추면 하던 현상도 바로 그만둔다
+async function auto(page, app, tmp) {
+  const dir = path.join(tmp, 'RAW 자동 보정'), names = ['1', '2', '3', '4', '5']; fs.mkdirSync(dir); names.forEach((n, i) => fs.writeFileSync(path.join(dir, n + '.dng'), i ? dng(2400, 1600, i) : dng(1200, 800, 7)));
+  await app.evaluate(({ dialog }, d) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [d] }); }, dir); const tile = f => page.locator(`#grid button[title*="RAW 자동 보정/${f}.dng"]`), said = t => page.waitForFunction(t => !document.getElementById('syncDone').hidden && document.getElementById('syncDoneText').textContent.includes(t), t, { timeout: 90000 });
+  if (!await page.isVisible('#addPc')) await page.click('#libBtn'); await page.click('#addPc'); await tile(5).waitFor(); const ks = ['exp', 'con', 'hi', 'sh', 'wh', 'bl', 'vib', 'sat'];
+  // 작업자가 받은 일과 돌려준 크기, 한꺼번에 몇이 돌았는지 적는다
+  await page.evaluate(() => { const W = self.Worker, log = self.rawLog = { sizes: [], now: 0, most: 0, slow: 0 }; self.plainWorker = W; self.Worker = class extends W { constructor(u, o) { super(u, o); if (!/raw-worker/.test(u)) return; this.raw = true; log.most = Math.max(log.most, ++log.now); this.addEventListener('message', e => log.sizes.push(Math.max(e.data.w, e.data.h))); }
+    postMessage(m, t) { if (this.raw && log.slow) setTimeout(() => super.postMessage(m, t), log.slow); else super.postMessage(m, t); } terminate() { if (this.raw) { this.raw = false; log.now--; } super.terminate(); } }; });
+  const log = () => page.evaluate(() => ({ ...self.rawLog })), pickAll = async () => { if (await page.isVisible('#pickNone')) await page.click('#pickNone'); await tile(1).click(); for (const f of names.slice(1)) await tile(f).click({ modifiers: ['Control'] }); await tile(1).click({ button: 'right' }); await page.locator('#ctx button', { hasText: '자동 보정' }).click(); };
+  await page.evaluate(() => { self.rawLog.slow = 60000; }); await pickAll(); await page.waitForFunction(() => /현상하는 중/.test(document.getElementById('autoInfo').textContent)); const t = Date.now(); await page.click('#autoStop'); await said('5장은 하지 않았어요'); assert.ok(Date.now() - t < 5000, '기다리지 않고 멈춘다'); assert.equal((await log()).now, 0, '남은 작업자가 없다');
+  await page.evaluate(() => { Object.assign(self.rawLog, { slow: 0, most: 0, sizes: [] }); }); await pickAll(); await said('5장을 자동 보정했어요'); const r = await log(), many = await page.evaluate(() => (navigator.deviceMemory || 8) <= 4 ? 1 : Math.max(1, Math.min(3, navigator.hardwareConcurrency >> 1)));
+  assert.deepEqual(r.sizes.sort(), [1200, 1200, 1200, 1200, 1200], '큰 것은 절반으로, 작은 것은 그대로 현상한다'); assert.equal(r.most, many, '함께 현상한 장수'); assert.equal(r.now, 0);
+  const values = () => page.evaluate(ks => ks.map(k => +document.getElementById(k + 'N').value), ks);
+  await page.evaluate(() => { self.rawLog.sizes = []; }); await tile(3).dblclick(); await shown(page, '3.dng'); assert.ok((await log()).sizes.includes(2400), '열 때는 원본 크기로 현상한다'); const quick = await values(); await fold.only(page, 'basic'); await page.click('#auto'); await page.waitForTimeout(300); const full = await values(); assert.ok(quick.some(v => v) && quick.every((v, i) => Math.abs(v - full[i]) <= (i ? 1 : .05) + 1e-9), `원본 크기로 잰 값과 같다: ${quick} / ${full}`);
+  await page.evaluate(() => { self.Worker = self.plainWorker; }); await page.click('#libBtn'); console.log('RAW 여러 장 자동 보정 확인 완료');
+}
 // 한 번 현상한 RAW는 내보내기에서도 다시 현상하지 않는다. 앱을 다시 켜서 메모리에 둔 것을 비운 뒤에도 디스크 캐시의 것을 쓴다
 async function exported(page, app, tmp) {
   const dir = path.join(tmp, 'RAW 내보내기'), out = path.join(tmp, 'RAW 내보낸 곳'), names = ['1', '2', '3', '4']; fs.mkdirSync(dir); fs.mkdirSync(out); names.forEach((n, i) => fs.writeFileSync(path.join(dir, n + '.dng'), dng(640 + i * 32, 440, 5)));
@@ -144,4 +160,4 @@ async function exported(page, app, tmp) {
   await page.waitForTimeout(4000); await page.reload(); await page.waitForTimeout(1500); await page.waitForFunction(() => !document.body.classList.contains('wait')); const was = n.n; assert.equal(was, 4); assert.equal(await run(), false, '현상한다는 글이 나오지 않는다'); assert.equal(n.n, was, '다시 내보내도 현상하지 않는다');
   assert.equal(fs.readdirSync(out).length, 8); n.stop(); console.log('내보낼 때 다시 현상하지 않기 확인 완료');
 }
-module.exports = { dng, pc, phone, ahead, exported };
+module.exports = { dng, pc, phone, ahead, exported, auto };
