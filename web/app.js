@@ -404,7 +404,7 @@ async function saveToGallery(b,n){
   catch(e){ await call('cancel',{id}).catch(()=>{}); throw e; }
 }
 // RAW 세부 정보: 색을 채우는 방법(디모자이크)을 더 세밀한 것으로 바꿔 다시 현상한다. 보정과 실행 취소 기록은 그대로 둔다
-let fineNow=0, going=0; // going: 다른 사진을 고른 횟수
+let fineNow=0, going=0, prior=null; // going: 다른 사진을 고른 횟수, prior: 바로 앞에 연 사진의 보정값
 const reopen=()=>loaded&&E.isRaw&&!phone&&(P.rd||0)!==fineNow;
 function redo(){ if(!reopen()||redo.on) return; redo.on=true; let again=true;
   (async()=>{
@@ -429,7 +429,7 @@ async function openFile(f,keep,params,from=null,again=null,was=null){
     const heic=/\.(heic|heif)$/i.test(f.name||'');
     say(e.message==='raw-tool'?'RAW 해석기를 불러오지 못했어요. 다시 열어 보세요.':heic?'이 브라우저는 HEIC 사진을 열지 못해요. Safari로 열거나 JPEG로 바꿔 주세요.':raw?'이 RAW 파일은 아직 열 수 없어요 ('+e.message+')':'이 파일은 사진으로 열 수 없어요.');
     if(again){ again.bad=true; P.rd=fineNow; commit(); } if(!E.src) loaded=false; return; }
-  if(back) note=(note?note+'. ':'')+'전에 하던 보정을 이어서 열었어요'; stamp(); src=from; own=mine; opens++; lib?.opened(src?.key); file=f; name=f.name||'사진.jpg'; loaded=true; view={z:0,x:0,y:0}; ratio=0; firstCam=cam; if(from?.fresh){ from.fresh=false; params={...params,cam}; if(was) was={...was,cam}; } P=params?{...ZERO(),...params}:base(); P.log=applied.order(P.log,P); hist=[clone(P)]; at=0; fineNow=fine; if(again){ ({hist,at,view}=again); P=clone(again.p); } guide(false); lensInfo(); M.reset();
+  if(loaded&&!again) prior=clone(P); if(back) note=(note?note+'. ':'')+'전에 하던 보정을 이어서 열었어요'; stamp(); src=from; own=mine; opens++; lib?.opened(src?.key); file=f; name=f.name||'사진.jpg'; loaded=true; view={z:0,x:0,y:0}; ratio=0; firstCam=cam; if(from?.fresh){ from.fresh=false; params={...params,cam}; if(was) was={...was,cam}; } P=params?{...ZERO(),...params}:base(); P.log=applied.order(P.log,P); hist=[clone(P)]; at=0; fineNow=fine; if(again){ ({hist,at,view}=again); P=clone(again.p); } guide(false); lensInfo(); M.reset();
   $('fileName').textContent=name; say(note,note?6000:0); if(keep){ put('file',f); put('name',name); put('params',P); put('src',src); }
   presets.opened(); for(const m of [retouch,sharp]) m.open(aiKey(src?.key||own||'file',fine),[f.name,f.size].join('|')+(fine?'|fine':'')); person.open([src?.key||'file',f.name,f.size].join('|')); tools(); sync(); drawPresets(); if(src){ planAhead(); if(!again) finish(was); }
 }
@@ -579,7 +579,18 @@ $('saveGo').onclick=async()=>{ if(many) return many.length&&!running&&saveMany()
 };
 
 // 앱의 뒤로 가기: 열린 창, 자르기 순서로 닫고 마지막에는 앱을 내린다(작업은 남는다)
-cap?.addListener?.('App','backButton',()=>{ if($('autoBox').open) return $('autoStop').click(); if(ns?.back()||faces?.back()) return; if(setBox?.close()) return; if($('licBox').open) $('licBox').close(); else if($('partBox').open) $('partBox').close(); else if(player.close()||maker?.close()||syncer.close()) return; else if($('saveBox').open){ if(!halt()) $('saveBox').close(); } else if(applied?.close()||lib?.closeTree()||lib?.back()) return; else if(TOOLS.includes(body.dataset.tab)&&!body.classList.contains('gridOn')) go('edit'); else if(!body.classList.contains('gridOn')&&compare.close()) return; else if(lib?.show(true)) return; else cap.nativePromise('App','minimizeApp',{}); });
+cap?.addListener?.('App','backButton',()=>{ if($('autoBox').open) return $('autoStop').click(); if(ns?.back()||faces?.back()) return; if(setBox?.close()||help?.close()) return; if($('licBox').open) $('licBox').close(); else if($('partBox').open) $('partBox').close(); else if(player.close()||maker?.close()||syncer.close()) return; else if($('saveBox').open){ if(!halt()) $('saveBox').close(); } else if(applied?.close()||lib?.closeTree()||lib?.back()) return; else if(TOOLS.includes(body.dataset.tab)&&!body.classList.contains('gridOn')) go('edit'); else if(!body.classList.contains('gridOn')&&compare.close()) return; else if(lib?.show(true)) return; else cap.nativePromise('App','minimizeApp',{}); });
+// 라이트룸의 단축키 (keys.js)와 설명서 (help.js)
+let help=null;
+const keysOn=PhotojamKeys({lib,web:!pc&&!cap,ready:()=>loaded&&!body.classList.contains('wait'),go,aim:()=>panel?.aim,help:k=>help.open(k),
+  // 목록에서 고른 사진을 보정 화면에 열고 fn을 한다. 고른 사진이 없으면 연 사진으로 돌아간다
+  enter(fn){ const n=lib?.now(), p=n?.p; if(p&&PhotojamSynology.plays(p.name)){ if(!fn) player.open(p); return true; } if(!p&&!loaded) return false;
+    if(!p||loaded&&src?.key===p.key){ lib.show(false); fn?.(); return true; } openNas(p,n.img).then(()=>{ if(loaded&&src?.key===p.key&&!body.classList.contains('gridOn')) fn?.(); }); return true; },
+  zoom:d=>zoomTo(d?box.k*1.25**d:1,...mid()), guide:()=>guide(!guiding), mask(k){ if(body.dataset.tab!=='mask') go('mask'); M.start(k); },
+  // lock: 지금 비율로 고정하거나 풀기, turn: 가로와 세로 바꾸기, orig: 원본 비율
+  crop(how){ const now=P.crop.w/P.crop.h*pr(); if(how==='lock') ratio=ratio?0:now; else { const free=!ratio; ratio=how==='orig'?-1:1/now; fitRatio(); if(free&&how==='turn') ratio=0; } commit(); return !!ratio; },
+  previous(){ if(!prior) return false; applySet(presets.take(prior,PARTS.filter(p=>p[3]).map(p=>p[0])),true).catch(console.error); return true; }});
+help=PhotojamHelp(keysOn);
 const undo=()=>retouch?.back()||step(-1); // 칠해 두고 아직 안 지운 획이 있으면 그것부터 뺀다
 $('undo').onclick=undo; $('redo').onclick=()=>step(1);
 let tabbed=false; addEventListener('keydown',e=>{ if(e.key==='Tab') tabbed=true; },true); addEventListener('pointerdown',()=>{ tabbed=false; },true); // 초점을 Tab으로 옮겼는지
