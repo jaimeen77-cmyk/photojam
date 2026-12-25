@@ -210,11 +210,11 @@ const syncer=PhotojamSync({store:{get,put,del},parts:PARTS,zero:ZERO,same,order:
   live:()=>loaded&&src?{key:src.key,name,P,plain:same(P,base())}:null,apply:p=>applySet(p,true),reset(p){ P=p?clone({...ZERO(),...p}):base(); if(src) src.find=null; commit(); drawPresets(); },edited:(k,on)=>lib?.edited(k,on),thumb:(p,n)=>lib.thumb(p,n),
   auto:()=>autoNow(),shots:()=>newShots()});
 // 우클릭 메뉴(context.js): 사진 목록, 사진 띠, 보정 화면의 사진에서 똑같이 나온다. t: lib.targets()와 같은 모양, null이면 지금 연 사진
-// 두 장 넘게 골랐으면 만들기 창의 종류와 삭제도 바로 고를 수 있다. 삭제는 결과와 되돌리기가 보이는 사진 목록에서만 나온다
+// 사진 목록과 사진 띠에서는 만들기 창의 종류와 삭제도 바로 고른다. 만들기는 두 장부터 된다
 const MAKES=[['stack','초점 합성'],['gif','GIF 만들기'],['video','영상 만들기'],['pano','파노라마 만들기']];
-const menu=PhotojamMenu(), menuAt=(e,t)=>{ const l=t?.list, n=l?l.length+(t.cur?1:0):1, all=l?l.length+t.skip:1, can=all>1?lib.many():null;
-  menu.open(e,l?all===1&&l.length?l[0].name:all+'장 선택함':name,[['내보내기',()=>openSave(t),!n],['자동 보정',()=>!l||l.length===1&&src?.key===l[0].key&&loaded?autoNow():syncer.auto(l).catch(console.error),l&&!l.length],
-    ...can?MAKES.map(([k,t])=>[t,()=>can.make(k),!can.make]):[],...can?.trash!==undefined?[['삭제',()=>can.trash(),!can.trash,'danger']]:[]]); };
+const menu=PhotojamMenu(), menuAt=(e,t)=>{ const l=t?.list, n=l?l.length+(t.cur?1:0):1, all=t?.all, can=all?.length?lib.acts(all):null;
+  menu.open(e,all?all.length===1?all[0].name:all.length+'장 선택함':name,[['내보내기',()=>openSave(t),!n],['자동 보정',()=>!l||l.length===1&&src?.key===l[0].key&&loaded?autoNow():syncer.auto(l).catch(console.error),l&&!l.length],
+    ...can?[...MAKES.map(([k,t])=>[t+(all.length<2?' (두 장부터)':''),()=>can.make(k),!can.make]),['삭제',can.trash,!can.trash,'danger']]:[]]); };
 $('stage').addEventListener('pointerdown',e=>{ if(e.button===2&&e.pointerType==='mouse') e.stopPropagation(); },true); // 오른쪽 단추로는 칠하거나 끌지 않는다
 $('stage').addEventListener('contextmenu',e=>{ if(e.pointerType==='touch'||!loaded||body.classList.contains('wait')||/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return; e.preventDefault(); menuAt(e,lib?.targets()||null); });
 

@@ -6,9 +6,11 @@ const $=id=>document.getElementById(id), STOP=['auth','signed-out','cert','netwo
 const WHY={gone:'파일을 찾지 못했어요. 새로고침을 눌러 주세요.',exists:'같은 이름이 이미 있어요.',locked:'권한이 없거나 다른 프로그램이 쓰고 있어요.',full:'저장 공간이 부족해요.',name:'이 폴더에 쓸 수 없는 이름이에요.','same-dir':'이미 이 폴더에 있어요.',trash:'휴지통으로 보내지 못해 지우지 않았어요. 휴지통이 없는 드라이브(USB, 네트워크)이거나 다른 프로그램이 쓰고 있을 수 있어요.',failed:'처리하지 못했어요.'};
 const ask=async q=>{ const r=await q; if(r.error) throw Object.assign(new Error(WHY[r.error]||WHY.failed),{say:true}); return r.ok; };
 const why=e=>{ if(!e.nas&&!e.say) console.error(e); return e.nas||e.say?e.message:WHY.failed; };
+// 결과와 되돌리기를 보여 주는 줄. 사진 목록에서는 목록 위에, 보정 화면에서는 화면 위쪽에 띄운다
+const dock=()=>{ const g=document.body.classList.contains('gridOn'), bar=$('gridDo'); if(g!==(bar.nextElementSibling===$('grid'))) g?$('grid').before(bar):document.body.append(bar); };
 let busy=false, halt=false, dest='', stay=false, fade=0;
 // keep: 하지 못한 일을 알리는 글이라 닫을 때까지 둔다. 나머지는 일이 끝나고 잠시 뒤에 저절로 사라진다
-const say=(t='',stop=false,keep=false)=>{ clearTimeout(fade); stay=keep; $('gridDoEnd').hidden=true; $('gridDoText').textContent=t; $('gridDoStop').hidden=!stop; $('gridDoStop').disabled=false; $('gridDoBack').hidden=true; $('gridDo').hidden=!t; };
+const say=(t='',stop=false,keep=false)=>{ clearTimeout(fade); dock(); stay=keep; $('gridDoEnd').hidden=true; $('gridDoText').textContent=t; $('gridDoStop').hidden=!stop; $('gridDoStop').disabled=false; $('gridDoBack').hidden=true; $('gridDo').hidden=!t; };
 $('gridDoStop').onclick=()=>{ halt=true; $('gridDoStop').disabled=true; };
 $('gridDoEnd').onclick=()=>say();
 // 되돌리기가 있으면 조금 더 둔다. 다른 앱을 보고 있거나 마우스나 글쇠로 이 줄에 머물러 있으면 기다린다
@@ -45,7 +47,7 @@ async function shift(l,dir,onPc,name,back){ const sent=[], left=[], to={onPc,dir
   if(left.length) say($('gridDoText').textContent+' '+(copy?'원본은 그대로 있어요. '+pc.stuck:left.length+'장은 원본을 치우지 못해 원래 자리에도 남아 있어요.'),false,stay||!copy);
   if(back&&sent.length){ $('gridDoBack').hidden=false; $('gridDoBack').onclick=()=>job(async()=>{ const from=new Map(sent), l=[...from.keys()], both=[...from.values()]; await allow(l,both); const b=await each(l,'되돌리는 중',p=>put(p,from.get(p))); done(onPc,dir); for(const t of new Map(both.map(t=>[t.onPc+t.dir,t])).values()) done(t.onPc,t.dir); tell(b,sent.length,'원래 폴더로 되돌렸어요'); }); } }
 
-const trash=()=>job(async()=>{ const l=targets(); if(!can(l,'trash')) return l.length&&pc?.stuck?say(pc.stuck):undefined; if(!pc?.bin) return away(l); const i=at(l[0]), mine=l.filter(p=>p.ref.pc), nas=l.filter(p=>!p.ref.pc); if(nas.length&&!await away(nas)) return; if(mine.length) await phone(mine,i,nas.length?$('gridDoText').textContent+' ':''); });
+const trash=(l=targets())=>job(async()=>{ if(!can(l,'trash')) return l.length&&pc?.stuck?say(pc.stuck):undefined; if(!pc?.bin) return away(l); const i=at(l[0]), mine=l.filter(p=>p.ref.pc), nas=l.filter(p=>!p.ref.pc); if(nas.length&&!await away(nas)) return; if(mine.length) await phone(mine,i,nas.length?$('gridDoText').textContent+' ':''); });
 // 휴대폰 안의 사진. 지울지는 안드로이드가 묻는다. 휴지통으로 보낼 수 없는 사진은 두 번 물은 뒤에 아주 지운다
 async function phone(l,i,said){ const ok=[], no=[], sent=[], left=[], bad=[]; let erased=0; say(said+'휴대폰의 휴지통을 확인하는 중이에요');
   for(const p of l){ const uri=await pc.media(p.ref.path).catch(()=>''); uri?ok.push({p,uri}):no.push(p); }
@@ -107,5 +109,5 @@ function carry(p,e,mouse){ if(busy||document.querySelector('dialog[open]')) retu
   for(const [n,f] of on) addEventListener(n,f,true); host.setPointerCapture(id); document.body.classList.add('dragging'); look(); }
 
 for(const b of document.querySelectorAll('[data-do]')) b.onclick=()=>b.dataset.do==='move'?move():trash();
-return { draw, drag, move, trash, able:what=>!busy&&can(targets(),what), over, drop, leave:()=>cover('') };
+return { draw, dock, drag, move, trash, able:(what,l=targets())=>!busy&&can(l,what), over, drop, leave:()=>cover('') };
 };
