@@ -12,12 +12,12 @@ async function disk(page) {
   const r = await page.evaluate(async () => {
     const box = new Map([['aiList', [{ k: '옛것', n: 100 }]], ['ai:옛것', 1]]), was = self.photojamNS; self.photojamNS = '-시험'; let max = 10000; const d = PhotojamDisk({ get: async k => box.get(k), put: async (k, v) => { box.set(k, v); }, del: async k => { box.delete(k); }, limit: () => max }); self.photojamNS = was;
     const raw = (n, v) => ({ px: new Uint16Array(n / 2).fill(v), w: 7, h: 5, lens: { a: new Float32Array([1.5]) }, camera: 'Test' }), out = {};
-    out.old = await d.used(); await d.keep('a1', false, raw(3000, 1)); const a = await d.raw('a1', false); out.one = [a.px.length, a.px[9], a.w, a.lens.a[0], a.camera, a.disk]; out.half = await d.raw('a1', true);
+    out.old = await d.used(); await d.keep('a1', false, raw(3000, 1)); const a = await d.raw('a1', false); out.one = [a.px.length, a.px[9], a.w, a.lens.a[0], a.camera]; out.half = await d.raw('a1', true);
     await d.keep('b2', false, raw(3000, 2)); box.set('ai:새것', 1); await d.kept('ai:새것', 1000); await d.keep('c3', false, raw(4000, 3)); out.after = [!!await d.raw('a1', false), !!await d.raw('b2', false), !!await d.raw('c3', false), box.has('ai:옛것'), box.has('ai:새것')]; out.sum = await d.used();
     await d.keep('big', false, raw(6000, 1)); out.big = await d.raw('big', false); max = 4500; await d.fit(); out.fit = await d.used();
     const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('photojam-raw-시험'); await d.clear(); await d.keep('d4', false, raw(1000, 4)); const names = async () => { const l = []; for await (const n of dir.keys()) l.push(n); return l; }; const f = await names(); out.files = f.length; const w = await (await dir.getFileHandle(f[0])).createWritable(); await w.write(new Uint8Array(10)); await w.close();
     const warn = console.warn; console.warn = () => {}; out.broken = await d.raw('d4', false); console.warn = warn; out.left = await names(); out.end = await d.used(); await (await navigator.storage.getDirectory()).removeEntry('photojam-raw-시험', { recursive: true }); return out; });
-  assert.deepEqual(r.old, { bytes: 100, raws: 0, ais: 1 }, '예전 목록을 이어받는다'); assert.deepEqual(r.one, [1500, 1, 7, 1.5, 'Test', true]); assert.equal(r.half, null);
+  assert.deepEqual(r.old, { bytes: 100, raws: 0, ais: 1 }, '예전 목록을 이어받는다'); assert.deepEqual(r.one, [1500, 1, 7, 1.5, 'Test']); assert.equal(r.half, null);
   assert.deepEqual(r.after, [false, true, true, true, true]); assert.ok(r.sum.bytes <= 10000); assert.equal(r.big, null); assert.ok(r.fit.bytes <= 4500, JSON.stringify(r.fit)); assert.equal(r.fit.ais, 2);
   assert.equal(r.files, 1); assert.equal(r.broken, null); assert.deepEqual(r.left, []); assert.equal(r.end.bytes, 0);
 }

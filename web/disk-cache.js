@@ -24,13 +24,13 @@ self.PhotojamDisk=({get,put,del,limit})=>{ // get, put, del: app.js의 저장소
     touch:k=>queue(async()=>{ await load(); const e=list.find(e=>e.k===k); if(e&&list[0]!==e){ list=[e,...list.filter(x=>x!==e)]; await save(); } }),
     // 현상해 둔 RAW. 없거나 온전하지 않으면 null
     async raw(id,half){ const k=await nameOf(id,half); if(!k) return null; await queue(load); if(!list.some(e=>e.k===k)) return null;
-      try{ const d=await get(k), f=await (await (await files).getFileHandle(k.slice(4))).getFile(); if(!d||f.size!==d.bytes) throw new Error('온전하지 않은 파일'); const {bytes,...rest}=d, px=new Uint16Array(await f.arrayBuffer()); this.touch(k); return {...rest,px,disk:true}; }
+      try{ const d=await get(k), f=await (await (await files).getFileHandle(k.slice(4))).getFile(); if(!d||f.size!==d.bytes) throw new Error('온전하지 않은 파일'); const {bytes,...rest}=d, px=new Uint16Array(await f.arrayBuffer()); this.touch(k); return {...rest,px}; }
       catch(e){ console.warn('디스크 캐시',e); await queue(async()=>{ const x=list.find(e=>e.k===k); if(x){ await drop(x); await save(); } }); return null; } },
-    // 현상한 RAW를 둔다. 여유 공간이 적으면 두지 않는다
-    async keep(id,half,d){ if(d.disk) return; const k=await nameOf(id,half); if(!k) return; return queue(async()=>{ await load(); if(list.some(e=>e.k===k)) return void(d.disk=true); const {px,disk,...rest}=d, n=px.byteLength; if(n>limit()/2) return;
+    // 현상한 RAW를 둔다. 이미 있으면 다시 쓴 것으로만 친다. 여유 공간이 적으면 두지 않는다
+    async keep(id,half,d){ const k=await nameOf(id,half); if(!k) return; return queue(async()=>{ await load(); if(list.some(e=>e.k===k)) return void this.touch(k); const {px,...rest}=d, n=px.byteLength; if(n>limit()/2) return;
       await trim(n,'',true); const q=await navigator.storage.estimate(); if(q.quota-q.usage<n+(1<<30)) return save();
       const h=await (await files).getFileHandle(k.slice(4),{create:true}), w=await h.createWritable(); try{ for(let i=0;i<n;i+=STEP) await w.write(new Uint8Array(px.buffer,px.byteOffset+i,Math.min(STEP,n-i))); await w.close(); }catch(e){ await w.abort().catch(()=>{}); await (await files).removeEntry(k.slice(4)).catch(()=>{}); await save(); throw e; }
-      await put(k,{...rest,bytes:n}); list=[{k,n},...list]; await save(); d.disk=true; }); },
+      await put(k,{...rest,bytes:n}); list=[{k,n},...list]; await save(); }); },
     // 크기를 줄였을 때
     fit:()=>queue(async()=>{ await load(); await trim(); await save(); }),
     clear:()=>queue(async()=>{ await load(); for(const e of [...list]) await drop(e); await save(); }),
