@@ -34,11 +34,21 @@ async function edge(page) {
 }
 // 화면의 파일 고르기 칸에 바로 넣는다
 const choose = page => (n, b) => page.setInputFiles('#file', { name: n, mimeType: 'image/jpeg', buffer: b });
+// 고른 사진이 검색에서 빠지면 정보와 삭제 단추도 없어지고, "열기"로 연 사진을 보다가 목록에서 "작업"을 누르면 그 사진으로 돌아간다. 사진이 두 장 넘게 보이는 목록에서 시작한다
+async function looking(page, photo) {
+  const names = () => page.locator('#grid button b').allTextContents(), stem = n => n.replace(/\.[^.]+$/, ''), tile = n => page.locator('#grid button', { has: page.getByText(n, { exact: true }) }).first(), find = async t => { if (!await page.isVisible('#findText')) await page.click('#findBtn'); await page.fill('#findText', t); };
+  const all = (await names()).filter(n => /\.jpe?g$/i.test(n)), a = all.find(n => all.some(m => !stem(n).includes(stem(m)))), b = all.find(m => !stem(a).includes(stem(m)));
+  await tile(a).click(); await page.waitForFunction(n => document.getElementById('infoName').textContent === n, a); await find(stem(b)); await page.waitForFunction(n => ![...document.querySelectorAll('#grid button b')].some(x => x.textContent === n), a); await page.waitForTimeout(300);
+  assert.ok(!await page.isVisible('#infoName') || await page.textContent('#infoName') !== a, '검색에서 빠진 사진의 정보가 남지 않는다'); assert.ok(!await page.isVisible('#info [data-do=trash]'), '검색에서 빠진 사진을 지울 수 없다');
+  await find(''); await page.click('#findBtn'); await tile(a).click(); await page.waitForFunction(n => document.getElementById('infoName').textContent === n, a);
+  await choose(page)('밖.jpg', photo); await seen(page, '밖.jpg'); await page.click('#libBtn'); await page.waitForTimeout(400); await page.click('#rail [data-r=work]'); await page.waitForTimeout(1500); assert.equal(await page.textContent('#fileName'), '밖.jpg'); assert.ok(!await page.evaluate(() => document.body.classList.contains('gridOn')));
+  await page.click('#libBtn'); await page.waitForTimeout(400); console.log('안 보이는 사진과 작업 단추 확인 완료');
+}
 // PC 앱에서 사진 여섯 장짜리 폴더를 넣고 좁은 창으로 해 본다
 async function narrow(page, app, tmp) {
   const dir = path.join(tmp, '좁은 창'), photo = fs.readFileSync(path.join(__dirname, '../../web/sample.jpg')); fs.mkdirSync(dir); for (let i = 1; i <= 6; i++) fs.writeFileSync(path.join(dir, `좁은 ${i}.jpg`), photo);
   await app.evaluate(({ dialog }, d) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [d] }); }, dir); await page.setViewportSize({ width: 1024, height: 768 });
   if (!await page.isVisible('#grid')) await page.click('#libBtn'); if (!await page.isVisible('#addPc')) await page.locator('#treeBtn:visible, #rail [data-r=folder]:visible').first().click();
-  await page.click('#addPc'); await page.waitForFunction(() => document.querySelectorAll('#grid button[title*="좁은 "] img').length === 6); await page.waitForTimeout(800); await twice(page);
+  await page.click('#addPc'); await page.waitForFunction(() => document.querySelectorAll('#grid button[title*="좁은 "] img').length === 6); await page.waitForTimeout(800); await looking(page, photo); await twice(page);
 }
-module.exports = { narrow, choose, reopen, backs, twice, edge };
+module.exports = { narrow, looking, choose, reopen, backs, twice, edge };
