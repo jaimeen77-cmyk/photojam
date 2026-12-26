@@ -32,7 +32,7 @@ async function draw(p,n,tell,like=n,exact=false){
   if(P.erase.length){ tell('지운 곳을 채우는 중이에요'); const old=await aiGet('fix:'+id); if(old?.sig===sig) for(const [i,v] of old.m) er.fills.set(i,v); await er.want(P.erase); }
   if(P.ai>0){ const old=await aiGet('ai:'+id); let ok=false; if(old?.sig===PhotoDenoise.tag(sig)) try{ await PhotoDenoise.unpack(E,old.blob); ok=true; }catch(x){ console.warn(x); }
     if(!ok) await PhotoDenoise.run(E,(...a)=>er.before('under',...a),{tile,progress:pct('노이즈를 지우는 중이에요')}); E.touchRes(); er.layAll(); if(er.on.length) E.touchRes(); }
-  if(P.ais>0){ const old=await aiGet('ais:'+id), key=sig+'|'+JSON.stringify(P.erase), px=old?.sig===key&&new Uint8Array(await new Response(old.blob.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+  if(P.ais>0){ const old=await aiGet('ais:'+id), key=PhotoSharpen.tag(sig)+'|'+JSON.stringify(P.erase), px=old?.sig===key&&new Uint8Array(await new Response(old.blob.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
     if(px&&px.length===E.w*E.h){ E.startSharp(); E.pokeSharp(0,0,E.w,E.h,px); } else await PhotoSharpen.run(E,{tile:phone?224:480,progress:pct('선명하게 하는 중이에요')}); E.touchSharp(); }
   if(find){ tell('마스크를 넣을 곳을 찾는 중이에요'); const found={}, out=[]; for(const m of PhotojamMasks.copy(find)){ let dead=false; m.id=Math.random().toString(36).slice(2); // app.js의 refit과 같은 규칙
       for(const q of [...m.parts]){ q.id=Math.random().toString(36).slice(2); if(q.kind!=='ai') continue; const k=q.what==='back'?'subject':q.what; if(!(k in found)) found[k]=await PhotojamAiMask.find(k,E,zero()); if(found[k]) q.data=found[k]; else { if(q.op==='int') dead=true; m.parts=m.parts.filter(o=>o!==q); } }

@@ -32,6 +32,10 @@ async function engine(page) {
     // AI 선명 효과: 흐리게 한 줄무늬가 뚜렷해진다. 슈퍼 해상도: 두 배 크기로 나온다
     const s = document.createElement('canvas'); s.width = 160; s.height = 120; const y = s.getContext('2d'); y.filter = 'blur(1.2px)'; y.fillStyle = '#888'; y.fillRect(-9, -9, 200, 200); y.fillStyle = '#333'; for (let i = 0; i < 12; i++) y.fillRect(8 + i * 13, 10, 5, 100); y.filter = 'none';
     E.setImage(s); const soft = E.read(Z(), 160, 120), sum = p => { let a = 0; for (let v = 20; v < 100; v++) for (let u = 10; u < 150; u++) a += Math.abs(p[(v * 160 + u) * 4] - p[(v * 160 + u + 1) * 4]); return a; }; await PhotoSharpen.run(E, { tile: 128 }); E.touchSharp(); out.ai = [sum(soft), sum(E.read(Z({ ais: 100 }), 160, 120)), diff(soft, E.read(Z(), 160, 120))];
+    // 화소가 많은 사진을 화면에 맞춰 넷에 하나로 줄여 보아도 AI 선명 세기와 선명하게가 눈에 띈다. 모델 대신 그대로 두 배로 키워, 겹치는 크기만 본다
+    { const f = document.createElement('canvas'); f.width = 2400; f.height = 320; const v = f.getContext('2d'); v.filter = 'blur(4px)'; v.fillStyle = '#888'; v.fillRect(-20, -20, 2500, 400); v.fillStyle = '#555'; for (let i = 0; i < 60; i++) v.fillRect(i * 40, -20, 20, 400);
+      const real = photoAI.run, sizes = []; photoAI.run = async (k, { inp: { data, dims: [, , h, w] } }) => { sizes.push(w); const d = new Float32Array(h * w * 12); for (let c = 0, i = 0; c < 3; c++) for (let y = 0; y < h * 2; y++) for (let x = 0; x < w * 2; x++, i++) d[i] = data[(c * h + (y >> 1)) * w + (x >> 1)]; return { out: { data: d } }; };
+      let last = 0; E.setImage(f); try { await PhotoSharpen.run(E, { tile: 480, progress: p => { if (p < last) last = NaN; else last = p; } }); } finally { photoAI.run = real; } E.touchSharp(); const see = o => E.read(Z(o), 600, 80), b = see(); out.view = [PhotoSharpen.levels(8640, 5760), PhotoSharpen.levels(900, 600), last, ...[{ ais: 60 }, { ais: 100 }, { shp: 50 }, { shp: 100 }].map(o => diff(b, see(o)))]; }
     const big = await PhotoSharpen.double(s, { tile: 128 }), small = document.createElement('canvas'); small.width = 160; small.height = 120; const m = small.getContext('2d'); m.drawImage(big, 0, 0, 160, 120); const mean = c => { const p = c.getImageData(0, 0, 160, 120).data; let s = 0; for (let i = 0; i < p.length; i += 4) s += p[i]; return s / (160 * 120); }; out.big = [big.width, big.height, Math.abs(mean(m) - mean(y))];
     out.gl = E.gl.getError(); E.gl.getExtension('WEBGL_lose_context')?.loseContext(); return out;
   });
@@ -44,7 +48,9 @@ async function engine(page) {
   const { edge, few, some, many } = r.ring; assert.ok(edge[0] > edge[1] && edge[1] > edge[2] && edge[1] < 40 && edge[2] < 25, '번짐이 클수록 광선의 경계가 부드럽다 ' + edge); assert.ok(few <= 3 && some > 15 && many > 15, '광선 수 0은 줄기 없이 고르게 퍼진 빛 ' + [few, some, many]);
   assert.ok(r.whole[0] < r.whole[1] - 10 && r.whole[1] < r.whole[2] - 10, '전체 모습이 작으면 둘레가 어둡고 크면 밝다 ' + r.whole);
   const d = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i]))); assert.ok(d(r.point[0], r.point[1]) > 20 && d(r.point[2], r.point[3]) <= 1, '포인트 색상 ' + JSON.stringify(r.point));
-  assert.ok(r.ai[1] > r.ai[0] * 1.15 && r.ai[2] === 0, 'AI 선명 ' + r.ai); assert.ok(r.big[0] === 320 && r.big[1] === 240 && r.big[2] < 4, '슈퍼 해상도 ' + r.big); assert.equal(r.gl, 0, 'WebGL 오류가 없다');
+  { const [many, one, done, a60, a100, s50, s100] = r.view; assert.deepEqual([many, one], [[3, 2, 1, 0], [0]], '큰 사진은 줄인 크기에서도 한다'); assert.ok(Math.abs(done - 1) < .001, '진행 막대가 끝까지 차례로 찬다 ' + done);
+    assert.ok(a60 > 1.5 && a100 > a60 * 1.3 && s50 > 1.5 && s100 > s50 * 1.5, '줄여 보아도 선명해진 것이 보인다 ' + r.view); }
+  assert.ok(r.ai[1] > r.ai[0] * 1.6 && r.ai[2] === 0, 'AI 선명 ' + r.ai); assert.ok(r.big[0] === 320 && r.big[1] === 240 && r.big[2] < 4, '슈퍼 해상도 ' + r.big); assert.equal(r.gl, 0, 'WebGL 오류가 없다');
 }
 
 // 곡선의 점을 두 번 누르기. 더한 점은 지워지고 양 끝은 처음 자리로 가며, 다른 점은 그대로 둔다

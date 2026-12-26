@@ -1,7 +1,9 @@
 // AI 선명 효과와 슈퍼 해상도. 모델(super.onnx)이 사진을 두 배로 키우면서 흐린 윤곽을 되살린다.
-// 선명 효과: 되살린 사진을 제 크기로 줄여 무늬(밝기 차이)만 텍스처에 모으고, 세기는 셰이더가 곱한다. 슈퍼 해상도: 저장할 때 두 배로 키운다.
+// 선명 효과: 되살린 사진을 제 크기로 줄여 무늬(밝기 차이)만 텍스처에 모으고, 세기는 셰이더가 곱한다. 큰 사진은 줄인 크기에서도 한 번씩 더 해서 겹친다.
+// 슈퍼 해상도: 저장할 때 두 배로 키운다.
 {
-const S=.25, PAD=16, aborted=e=>e?.name==='AbortError';
+const S=.1, PAD=16, VIEW=1000, // S: 텍스처에 담는 차이의 끝값. VIEW: 줄인 사진의 긴 변이 이보다 작아지기 전까지 겹친다
+   aborted=e=>e?.name==='AbortError';
 const G=Array.from({length:9},(_,i)=>Math.exp(-((i-4)**2)/(2*1.3*1.3))), GS=G.reduce((a,b)=>a+b);
 // x: 3×h×w (0~1). 다른 AI 기능을 멈추면 작업자가 함께 멈추므로, 내가 멈춘 것이 아니면 한 번 더 한다
 async function twice(x,w,h,signal){
@@ -13,16 +15,25 @@ const cuts=(n,t)=>{ const a=[]; for(let i=0;i<n;i+=t) a.push([i,Math.min(t,n-i)]
 async function tiles(W,H,t,progress,one){ const xs=cuts(W,t), ys=cuts(H,t); let n=0; for(const [y,h] of ys) for(const [x,w] of xs){ const a=Math.max(0,x-PAD), b=Math.max(0,y-PAD), c=Math.min(W,x+w+PAD), d=Math.min(H,y+h+PAD); await one({x,y,w,h,a,b,pw:c-a,ph:d-b}); progress?.(++n/xs.length/ys.length); } }
 
 self.PhotoSharpen={
-  GAIN:255/127*S*1.3,
+  GAIN:255/127*S*3,
+  // 기억해 둔 결과의 이름표. 계산 방법을 바꾸면 숫자를 올린다. 0.6.98까지의 결과(이름표 없음)는 한 픽셀 굵기의 무늬만 있어 화면에 맞춰 줄여 보면 사라졌다
+  tag:sig=>sig+'|s2',
+  // 겹칠 크기들. 0은 제 크기, 1은 절반. 5000만 화소를 화면에 맞추면 여섯 픽셀이 하나로 줄어서, 제 크기에서 찾은 무늬만으로는 아무것도 달라 보이지 않는다
+  levels(w,h){ let n=0; while(Math.max(w,h)/2**(n+1)>=VIEW) n++; return Array.from({length:n+1},(_,i)=>n-i); },
   async run(E,{tile,signal,progress}){
-    const k=2**(E.base/2.4); E.startSharp(); const tex=E.sharp;
-    await tiles(E.w,E.h,tile,progress,async({x,y,w,h,a,b,pw,ph})=>{
-      const px=E.readSrc(a,b,pw,ph), n=pw*ph, inp=new Float32Array(n*3); for(let i=0;i<n;i++) for(let c=0;c<3;c++) inp[c*n+i]=Math.max(0,Math.min(1,px[i*4+c]*k));
-      const o=await twice(inp,pw,ph,signal); signal?.throwIfAborted(); if(E.sharp!==tex) throw new DOMException('취소','AbortError');
-      const L=new Float32Array(n), N=n*4; for(let j=0;j<ph;j++) for(let i=0;i<pw;i++){ let s=0; for(const q of [j*4*pw+i*2,j*4*pw+i*2+1,(j*2+1)*pw*2+i*2,(j*2+1)*pw*2+i*2+1]) s+=o[q]*.2126+o[N+q]*.7152+o[N*2+q]*.0722; L[j*pw+i]=s/4; }
-      const T=new Float32Array(n), d=new Uint8Array(w*h); for(let j=0;j<ph;j++) for(let i=0;i<pw;i++){ let s=0; for(let q=-4;q<=4;q++) s+=L[j*pw+Math.max(0,Math.min(pw-1,i+q))]*G[q+4]; T[j*pw+i]=s/GS; }
-      for(let j=0;j<h;j++) for(let i=0;i<w;i++){ const X=i+x-a, Y=j+y-b; let s=0; for(let q=-4;q<=4;q++) s+=T[Math.max(0,Math.min(ph-1,Y+q))*pw+X]*G[q+4]; d[j*w+i]=128.5+127*Math.max(-1,Math.min(1,(L[Y*pw+X]-s/GS)/S)); }
-      E.pokeSharp(x,y,w,h,d); });
+    const k=2**(E.base/2.4), lv=this.levels(E.w,E.h), dim=l=>[Math.max(1,E.w>>l),Math.max(1,E.h>>l)], all=lv.reduce((a,l)=>a+.25**l,0); E.startSharp(); const tex=E.sharp; let low=null, lw=0, lh=0, done=0;
+    for(const l of lv){ const [W,H]=dim(l), sum=l?new Float32Array(W*H):null;
+      await tiles(W,H,tile,p=>progress?.((done+p*.25**l)/all),async({x,y,w,h,a,b,pw,ph})=>{
+        const px=E.readSrc(a,b,pw,ph,l), n=pw*ph, inp=new Float32Array(n*3); for(let i=0;i<n;i++) for(let c=0;c<3;c++) inp[c*n+i]=Math.max(0,Math.min(1,px[i*4+c]*k));
+        const o=await twice(inp,pw,ph,signal); signal?.throwIfAborted(); if(E.sharp!==tex) throw new DOMException('취소','AbortError');
+        const L=new Float32Array(n), N=n*4; for(let j=0;j<ph;j++) for(let i=0;i<pw;i++){ let s=0; for(const q of [j*4*pw+i*2,j*4*pw+i*2+1,(j*2+1)*pw*2+i*2,(j*2+1)*pw*2+i*2+1]) s+=o[q]*.2126+o[N+q]*.7152+o[N*2+q]*.0722; L[j*pw+i]=s/4; }
+        const T=new Float32Array(n), d=l?null:new Uint8Array(w*h); for(let j=0;j<ph;j++) for(let i=0;i<pw;i++){ let s=0; for(let q=-4;q<=4;q++) s+=L[j*pw+Math.max(0,Math.min(pw-1,i+q))]*G[q+4]; T[j*pw+i]=s/GS; }
+        for(let j=0;j<h;j++){ const Y=j+y-b, v=Math.max(0,Math.min(lh-1,(j+y+.5)*lh/H-.5)), y0=v|0, fy=v-y0, r0=y0*lw, r1=Math.min(lh-1,y0+1)*lw;
+          for(let i=0;i<w;i++){ const X=i+x-a; let s=0; for(let q=-4;q<=4;q++) s+=T[Math.max(0,Math.min(ph-1,Y+q))*pw+X]*G[q+4]; s=L[Y*pw+X]-s/GS;
+            if(low){ const u=Math.max(0,Math.min(lw-1,(i+x+.5)*lw/W-.5)), x0=u|0, fx=u-x0, x1=Math.min(lw-1,x0+1); s+=(low[r0+x0]*(1-fx)+low[r0+x1]*fx)*(1-fy)+(low[r1+x0]*(1-fx)+low[r1+x1]*fx)*fy; }
+            if(l) sum[(y+j)*W+x+i]=s; else d[j*w+i]=128.5+127*Math.tanh(s/S); } } // 옅은 무늬는 그대로, 큰 경계는 끝값을 넘지 않게 눌러 테두리가 하얗게 뜨지 않게 한다
+        if(!l) E.pokeSharp(x,y,w,h,d); });
+      done+=.25**l; low=sum; lw=W; lh=H; }
   },
   // 보정한 사진(캔버스)을 가로세로 두 배로 키운다. 기기가 그만큼 큰 캔버스를 만들지 못하면 null
   async double(src,{tile,progress}){
@@ -54,7 +65,7 @@ self.PhotoSharpenPanel=({E,get,edit,store,say,changed,phone,active})=>{
     .finally(()=>{ if(job===me){ job=null; note(); } }); }
   const before=E.onFree; E.onFree=()=>{ before?.(); on=ready=false; if(job){ const j=job; job=null; j.c.abort(); } };
   $('sharpGo').onclick=()=>{ if(active()) edit(P=>{ P.ais=60; }); }; $('sharpStop').onclick=()=>job?.c.abort();
-  return { open(k,s){ key=k; sig=s+'|'+E.w+'x'+E.h+'|'; on=true; }, get busy(){ return !!job; }, get saving(){ return saving; },
+  return { open(k,s){ key=k; sig=PhotoSharpen.tag(s+'|'+E.w+'x'+E.h)+'|'; on=true; }, get busy(){ return !!job; }, get saving(){ return saving; },
     sync(){ if(on&&get().ais>0&&!ready&&!job) run(); else if(!get().ais&&job&&!job.c.signal.aborted) job.c.abort(); else note(); },
     async settle(tell){ while(job){ tell('AI 선명 효과가 끝나기를 기다리고 있어요. ',$('sharpBar').value); await Promise.race([job.done,new Promise(r=>setTimeout(r,300))]); } } };
 };
