@@ -17,7 +17,7 @@ self.PhotojamSettings={
   // 화살표를 누르고 있을 때 이번에 넘길지. 한 번씩 누를 때는 늘 넘긴다
   pass(e){ if(e.repeat&&e.timeStamp-last<GAP[now.pace]) return false; last=e.timeStamp; return true; },
 };
-self.PhotojamSettingsBox=({disk,presets,cameras,gl,pc,changed})=>{ // presets: presets.js, changed(): RAW 기본 프리셋을 바꿨을 때, cameras(): 목록의 RAW를 찍은 카메라들
+self.PhotojamSettingsBox=({disk,presets,cameras,gl,pc,nas,changed})=>{ // presets: presets.js, changed(): RAW 기본 프리셋을 바꿨을 때, cameras(): 목록의 RAW를 찍은 카메라들, nas: 시놀로지 칸(nas.js)
   const $=id=>document.getElementById(id), box=$('setBox'), size=n=>n>=1e9?(n/2**30).toFixed(1)+'GB':Math.round(n/2**20)+'MB'; let turn=0;
   const used=async()=>{ const u=await disk.used(); $('diskUsed').textContent=u.bytes?'지금 '+size(u.bytes)+' 쓰고 있어요 ('+[u.raws&&'RAW '+u.raws+'장',u.ais&&'AI 결과 '+u.ais+'개'].filter(Boolean).join(', ')+').':'지금은 비어 있어요.'; $('diskClear').disabled=!u.bytes; };
   const opt=(t,v)=>new Option(t,v), pick=o=>{ set(o); changed(); };
@@ -40,7 +40,7 @@ self.PhotojamSettingsBox=({disk,presets,cameras,gl,pc,changed})=>{ // presets: p
     $('setCams').replaceChildren(...out); $('setCamsNone').hidden=out.length>0; }
   // 지금 쓰는 그래픽 프로세서의 이름. 윈도우에서는 "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 (0x2786) Direct3D11 …)"처럼 나온다
   const card=()=>{ const g=gl(), x=g?.getExtension('WEBGL_debug_renderer_info'), s=x?String(g.getParameter(x.UNMASKED_RENDERER_WEBGL)):''; return /^ANGLE \(/.test(s)?(s.slice(7).split(', ')[1]||s).replace(/ \(0x.*| Direct3D.*| OpenGL.*/,''):s; };
-  function open(){ if(document.querySelector('dialog[open]')) return; d.value=n.value=now.disk; $('setXmpSay').textContent=''; pace(); meta(); gpu(); again(); $('gpuNow').textContent=card()?'지금 쓰는 장치: '+card():''; $('diskUsed').textContent=''; box.showModal(); used().catch(console.error); rows().catch(console.error); }
+  function open(){ if(document.querySelector('dialog[open]')) return; d.value=n.value=now.disk; $('setXmpSay').textContent=''; pace(); meta(); gpu(); again(); $('gpuNow').textContent=card()?'지금 쓰는 장치: '+card():''; $('diskUsed').textContent=''; box.showModal(); used().catch(console.error); rows().catch(console.error); nas?.settings().catch(console.error); }
   for(const b of document.querySelectorAll('.setOpen')) b.onclick=open; $('setClose').onclick=()=>box.close(); $('gpuAgain').onclick=()=>pc?pc.restart().catch(console.error):location.reload();
   pc?.gpu(now.gpu).catch(console.error); // 앱의 설정 파일과 어긋나 있으면 맞춘다
   return { open, close(){ if(!box.open) return false; box.close(); return true; } };

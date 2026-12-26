@@ -11,10 +11,11 @@ async function nasFlow(page, tmp, { host = '127.0.0.1', stored, library, site, p
     if (site) await page.goto(url + SITE + 'index.html');
     if (site) { await page.waitForSelector('#nasId'); await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); assert.ok(!await page.isVisible('#open') && !await page.isVisible('.nasClose'), '로그인하기 전에는 아무것도 보이지 않는다');
       await page.waitForSelector('#nasId', { timeout: 5000 }); assert.ok(!await page.isVisible('#open')); } // 크롬은 Esc를 두 번 누르면 창을 닫고, 앱이 바로 다시 연다(web/nas.js의 onclose). 그 사이의 짧은 틈을 기다린다
-    else await page.click('#nasBtn'); if (site) { assert.ok(!await page.isVisible('#nasAddr')); if (await page.isVisible('#nasKeep')) await page.check('#nasKeep'); } else await page.fill('#nasAddr', url); await page.fill('#nasId', s.account); await page.fill('#nasPw', s.password); await page.click('#nasGo');
+    else { await unset(page); await settings(page); } if (site) { assert.ok(!await page.isVisible('#nasAddr')); if (await page.isVisible('#nasKeep')) await page.check('#nasKeep'); } else await page.fill('#nasAddr', url); await page.fill('#nasId', s.account); await page.fill('#nasPw', s.password); if (!site) await page.fill('#nasDir', '/없는 폴더'); await page.click('#nasGo');
     if (!site) { await page.waitForSelector('#nasCert:not([hidden])'); assert.equal(s.logins, 0, '인증서를 허락하기 전에는 로그인하지 않는다'); await shot('1-인증서'); await page.click('#nasGo'); }
     await page.waitForSelector('#nasOtpRow:not([hidden])'); await shot('2-2단계'); await page.fill('#nasOtp', s.otp); await page.click('#nasGo');
-    if (site) { await page.waitForSelector('html.in'); await page.click('#nasBtn'); }
+    if (site) await page.waitForSelector('html.in'); else { await page.waitForFunction(() => /없는 폴더: 폴더.*찾지 못했어요/.test(document.getElementById('setNasSay').textContent)); assert.ok(await page.isVisible('#setNasOn') && !await page.isVisible('#nasLogin')); await page.waitForTimeout(200); assert.ok(await page.evaluate(() => { const r = document.getElementById('setNasSay').getBoundingClientRect(), b = document.getElementById('setBox').getBoundingClientRect(); return r.top >= b.top && r.bottom <= b.bottom; }), '연결한 결과가 화면에 보인다'); await shot('2-설정에서 연결'); await page.click('#setClose'); assert.equal(await page.locator('#addNas').count(), 1); }
+    await page.click('#nasBtn');
     await page.click('#nasTabs [data-space=team]'); await page.click('#nasGrid .f[title="여행 2026"]'); await page.waitForSelector('#nasGrid .p img'); await page.waitForTimeout(300); await shot('3-사진');
     assert.ok(await page.evaluate(() => { const b = [...document.querySelectorAll('#nasGrid .p')].map(x => x.getBoundingClientRect()), n = b.findIndex(r => r.top > b[0].top); return b[n].top >= b[0].bottom; }), '사진 칸이 겹치지 않는다');
     await page.locator('#nasGrid').evaluate(g => { g.scrollTop = g.scrollHeight; }); await page.waitForFunction(() => document.querySelectorAll('#nasGrid .p').length > 100);
@@ -50,9 +51,21 @@ async function nasFlow(page, tmp, { host = '127.0.0.1', stored, library, site, p
     await library(s); // 이 기기의 폴더. 시놀로지에 연결된 채로 두 곳을 오간다
     await page.click('#nasBtn'); await page.click('#nasOut'); await page.waitForSelector('#nasId'); if (site) { await page.waitForSelector('html:not(.in)'); assert.ok(!await page.isVisible('#open')); assert.equal(s.sid, ''); console.log('시놀로지 확인 완료:', want, secret ? '(로그인 유지)' : '(탭을 닫으면 로그인 끝)'); return; } assert.equal(s.sid, ''); await page.click('#nasLogin .nasClose'); assert.equal(await page.locator('#tree .nm[title^="/photo"]').count(), 0, '연결을 끊으면 시놀로지 폴더는 보이지 않는다'); if (await page.isVisible('#grid')) await page.click('#libBtn');
     await page.click('#save'); assert.equal(await page.inputValue('#target'), 'pc'); await page.click('#saveCancel');
+    await unset(page); await again(page, s, shot);
     assert.deepEqual(s.missing, []);
     console.log('시놀로지 확인 완료:', want, secret ? '(로그인 저장됨)' : '(로그인 저장 안 함)');
   } finally { nas.close(); }
+}
+// 연결 정보를 넣기 전에는 위쪽 단추도, 왼쪽 폴더 목록의 시놀로지도 없다
+async function unset(page) { assert.ok(!await page.isVisible('#nasBtn')); assert.equal(await page.locator('#addNas').count(), 0); assert.equal(await page.locator('#addPc').count(), 1); }
+const settings = async page => { await page.evaluate(() => [...document.querySelectorAll('.setOpen')].find(b => b.offsetParent).click()); await page.waitForSelector('#setNas:not([hidden])'); };
+// 설정에서 경로까지 넣어 다시 연결하면 그 폴더가 왼쪽에 나오고, 폴더를 더하거나 연결을 해제할 수 있다
+async function again(page, s, shot) {
+  const has = d => page.waitForFunction(d => !!document.querySelector(`#tree .nm[title="${d}"]`), d), gone = () => page.waitForSelector('#setNasOn', { state: 'hidden' }); s.dirs.add('/photo/보정');
+  await settings(page); assert.equal(await page.inputValue('#nasId'), s.account); assert.equal(await page.inputValue('#nasPw'), ''); await page.fill('#nasPw', s.password); await page.fill('#nasDir', 'photo/보정/'); await shot('2-설정'); await page.click('#nasGo'); await page.waitForSelector('#nasOtpRow:not([hidden])'); await page.fill('#nasOtp', s.otp); await page.click('#nasGo');
+  await page.waitForSelector('#setNasOn', { state: 'visible' }); await has('/photo/보정'); await page.fill('#setNasDir', '/volume1/photo/여행 2026'); await page.press('#setNasDir', 'Enter'); await has('/photo/여행 2026'); await page.waitForFunction(() => /보정.*여행 2026/.test(document.getElementById('setNasDirs').textContent)); assert.equal(await page.textContent('#setNasSay'), '');
+  await page.click('#setNasFind'); await page.waitForSelector('#nasGrid .f[title=photo]'); await page.click('#nasMain .nasClose'); assert.ok(await page.isVisible('#setNasOn'));
+  await page.click('#setNasOut'); await gone(); assert.equal(s.sid, ''); assert.ok(await page.isVisible('#nasLogin')); await page.click('#setClose'); await unset(page); assert.equal(await page.locator('#tree .nm[title^="/photo"]').count(), 0);
 }
 // 여러 장 골라 이동, 이름 변경, 삭제
 async function tidy(page, s, shot) {

@@ -311,6 +311,13 @@
 <dialog id="playBox" aria-labelledby="playName"><h2><span id="playName"></span><button id="playNo" type="button">닫기</button></h2><p id="playMsg" role="status"></p><video id="playVideo" controls loop playsinline hidden></video><img id="playImg" alt="" hidden></dialog>
 <dialog id="setBox" aria-labelledby="setTitle">
   <h2 id="setTitle" tabindex="-1" autofocus>설정</h2>
+  <section id="setNas" hidden><h3>시놀로지 (나스)</h3>
+    <p id="setNasHint" class="hint">연결 정보를 넣기 전에는 왼쪽 폴더 목록에 시놀로지가 나오지 않아요.</p>
+    <div id="setNasForm"></div>
+    <form id="setNasOn" hidden><p id="setNasWho"></p>
+      <label for="setNasDir">경로</label><div class="line"><input id="setNasDir" placeholder="/photo" autocomplete="off" spellcheck="false"><button id="setNasAdd">추가</button><button id="setNasFind" type="button">찾아보기</button></div>
+      <p id="setNasDirs" class="hint"></p></form>
+    <p id="setNasSay" role="status"></p><button id="setNasOut" type="button" hidden>연결 해제</button></section>
   <section><h3>캐시</h3>
     <div class="s"><label for="setDisk">최대 크기 (GB)</label><input id="setDiskN" type="number" aria-label="캐시 최대 크기 값 (GB)" min="1" max="50" step="1" inputmode="numeric"><input id="setDisk" type="range" min="1" max="50" step="1"></div>
     <p class="hint">현상한 RAW와 AI 결과를 이 기기에 두어 다시 열 때 빨라져요. 비워도 사진과 보정은 그대로예요.</p>
@@ -358,6 +365,8 @@
     <input id="nasId" autocomplete="off" spellcheck="false" required>
     <label for="nasPw">비밀번호</label>
     <input id="nasPw" type="password" autocomplete="off" required>
+    <div id="nasDirRow"><label for="nasDir">경로</label><input id="nasDir" placeholder="/photo" autocomplete="off" spellcheck="false">
+    <p class="hint">왼쪽에 보여 줄 사진 폴더예요. 비워 두고 연결한 뒤에 골라도 돼요.</p></div>
     <div id="nasOtpRow" hidden><label for="nasOtp">2단계 인증 코드</label><input id="nasOtp" inputmode="numeric" autocomplete="off"></div>
     <label id="nasKeepRow" class="check"><input id="nasKeep" type="checkbox"><span id="nasKeepText">이 기기에 로그인 정보 저장 (암호화해서 보관해요)</span></label>
     <div id="nasCert" hidden><p id="nasCertText"></p><p class="hint">인증서 지문</p><p id="nasFp"></p></div>

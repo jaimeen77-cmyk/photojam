@@ -8,6 +8,7 @@ const sendable=l=>l.filter(p=>!PhotojamSynology.plays(p.name)); // 내보낼 수
 const LOST=['auth','signed-out','cert'], inside=(p,d)=>p===d||p.startsWith(d+'/'), up=p=>p.slice(0,Math.max(0,p.lastIndexOf('/'))), base=p=>p.slice(p.lastIndexOf('/')+1);
 // here, root, pcOn: 마지막으로 고른 폴더와 그 작업 폴더, 그것이 이 기기의 폴더인지. 보이는 사진은 marks가 정한다
 let pcOn=false, root='', here='', all=[], list=[], cur=null, sel=null, target=null, from=null, many=false; const picks=new Set();
+let nasOn=false; // 시놀로지 연결 정보를 넣었는지. 넣기 전에는 왼쪽에 시놀로지를 보여 주지 않는다
 const roots={nas:[],pc:[]}, books=new Map(); // 작업 폴더들({dir,at}), 읽었거나 읽는 중인 작업 폴더({key,onPc,root,x,turn,busy,again,err})
 const edited=new Set(), open=new Set(), onBook=[], onDrop=[];
 body.classList.add('lib'); $('libBtn').hidden=false;
@@ -130,7 +131,7 @@ function tree(){
     c.type='checkbox'; c.dataset.k='#'+o.k; c.checked=shown(o.onPc,o.path); c.indeterminate=partly(o.onPc,o.path); c.title='이 폴더의 사진 '+(c.checked?'숨기기':'보이기'); c.setAttribute('aria-label',o.name+' 폴더의 사진 보이기'); c.onchange=()=>toggle(o.onPc,o.root,o.path,c.checked);
     n.textContent=o.name; s.textContent=o.n||''; b.title=o.path; b.append(n,s); if(o.now) b.setAttribute('aria-current','true'); b.ondblclick=()=>o.fold?.(); r.append(a,c,b); if(!o.onPc){ hold(r,(x,y)=>folderMenu({clientX:x,clientY:y,target:r},o)); r.addEventListener('contextmenu',e=>{ if(e.pointerType==='touch'||r.held) return; e.preventDefault(); folderMenu(e,o); }); r.addEventListener('click',e=>{ if(r.held){ r.held=false; e.preventDefault(); e.stopPropagation(); } },true); } out.push(r); return r; };
   const node=(w,d,depth,name)=>{ const k=keyOf(w.onPc,d.path), on=open.has(k); const r=row({k,onPc:w.onPc,root:w.dir,path:d.path,name:name||d.name,n:d.n,depth,on,now:w.onPc===pcOn&&d.path===here&&w.dir===root,go:()=>only(w.onPc,w.dir,d.path),fold:d.kids.length?()=>{ on?open.delete(k):open.add(k); tree(); }:null}); return [r,()=>on&&d.kids.sort(byName).forEach(k=>node(w,k,depth+1)[1]())]; };
-  for(const onPc of pc?[false,true]:[false]){ const place=onPc?pc.name:'시놀로지', h=document.createElement('div'), b=document.createElement('b'), add=button('','+ 추가','+'+onPc,()=>addRoot(onPc)); h.className='gh'; b.textContent=place; add.id=onPc?'addPc':'addNas'; add.setAttribute('aria-label',place+' 폴더 추가'); h.append(b,add); out.push(h);
+  for(const onPc of [...(nasOn?[false]:[]),...(pc?[true]:[])]){ const place=onPc?pc.name:'시놀로지', h=document.createElement('div'), b=document.createElement('b'), add=button('','+ 추가','+'+onPc,()=>addRoot(onPc)); h.className='gh'; b.textContent=place; add.id=onPc?'addPc':'addNas'; add.setAttribute('aria-label',place+' 폴더 추가'); h.append(b,add); out.push(h);
     const l=group(onPc), names=l.map(w=>nameOf(onPc,w.dir));
     l.forEach((v,i)=>{ const w={onPc,dir:v.dir}, name=names.indexOf(names[i])!==names.lastIndexOf(names[i])?names[i]+' ('+(base(up(w.dir))||'/')+')':names[i], x=book(onPc,w.dir)?.x; // 이름이 같은 작업 폴더는 위 폴더 이름까지 보여 준다
       const [r,kids]=x?node(w,x.dirs.get(w.dir),0,name):[row({k:keyOf(onPc,w.dir),onPc,root:w.dir,path:w.dir,name,depth:0,on:false,go:()=>only(onPc,w.dir,w.dir),fold:()=>{ open.add(keyOf(onPc,w.dir)); read(onPc,w.dir); }}),()=>{}];
@@ -284,16 +285,16 @@ addEventListener('keydown',e=>{ if(!body.classList.contains('gridOn')||document.
 /* 화면 바꾸기: 사진 목록과 보정 화면 */
 function show(on){ if(on&&!works().length) return false; const was=body.classList.contains('gridOn'); if(on===was) return false; if(ticking) strip(false); if(on) unseen(); body.classList.toggle('gridOn',on); arrange.dock(); body.classList.toggle('picked',on&&!!sel&&!mid.matches); followed=''; closeTree(); const f=document.activeElement; if(on&&f?.closest('#libBtn,#rail')) f.blur(); // 단추에 남은 초점이 화살표를 가로채지 않게 한다
   $('libBtn').querySelector('span').textContent=on?'보정 화면':'사진 목록'; body.classList.toggle('filmOn',where()>=0); (on?grid:film).reveal(where(on?sel:cur)); panel.show(chosen()); return true; }
-$('libBtn').onclick=()=>{ if(works().length) return show(!body.classList.contains('gridOn')); if(getComputedStyle($('lib')).display==='none'){ setSide('folder'); return drawer()?drawTree(true):0; } if(closeTree()) return; addRoot(false); };
+$('libBtn').onclick=()=>{ if(works().length) return show(!body.classList.contains('gridOn')); if(getComputedStyle($('lib')).display==='none'){ setSide('folder'); return drawer()?drawTree(true):0; } if(closeTree()) return; addRoot(!nasOn); };
 $('findBtn').onclick=()=>{ const on=$('find').hidden; $('find').hidden=!on; $('findBtn').setAttribute('aria-expanded',on); if(on&&!eager){ eager=true; feed(); } search.draw(all); grid.draw(); if(on&&!touch.matches) $('findText').focus(); };
 const setup=(text='')=>{ $('libSetup').textContent=text; $('libSetup').hidden=!text; };
 const oops=e=>{ if(!e.nas&&!e.say) console.error(e); setup(e.nas||e.say?e.message:'폴더를 고르지 못했어요. 다시 해 주세요.'); };
 // 첫 작업 폴더를 고를 때, 저장할 곳을 정한 적이 없으면 원본이 있는 폴더에 저장한다
 const firstPick=async(i,saveDir)=>{ if(!roots.nas.length&&!roots.pc.length&&!i.dir&&i.target==='pc'&&!saveDir) i=await ns.target('src'); target?.(i); };
+async function addNas(d){ const i=await ns.work(d,roots.nas.find(w=>w.dir===d)?.at||d), l=await pc?.info(); await pc?.on(false); await firstPick(i,l?.saveDir); roots.nas=i.works; only(false,d,i.work.at); closeTree(); setup(); }
 async function addRoot(onPc){ $('libAsk').hidden=true; try{
     if(onPc){ const l=await pc.pick(); if(!l) return; await firstPick(await ns.info(),l.saveDir); roots.pc=l.dirs; const old=book(true,l.dir)?.x; only(true,l.dir,l.at); if(old) read(true,l.dir,true); }
-    else { const d=await ns.pick({title:'추가할 시놀로지 폴더',go:'이 폴더 추가',empty:'이 폴더를 작업 폴더로 쓸 수 있어요.',dir:!pcOn&&root||'/'}); if(!d) return;
-      const i=await ns.work(d,roots.nas.find(w=>w.dir===d)?.at||d), l=await pc?.info(); await pc?.on(false); await firstPick(i,l?.saveDir); roots.nas=i.works; only(false,d,i.work.at); }
+    else { const d=await ns.pick({title:'추가할 시놀로지 폴더',go:'이 폴더 추가',empty:'이 폴더를 작업 폴더로 쓸 수 있어요.',dir:!pcOn&&root||'/'}); if(!d) return; await addNas(d); }
     closeTree(); setup(); }catch(e){ oops(e); } }
 // 목록에서 빼기. 폴더와 사진은 그대로 둔다
 let drop=null;
@@ -314,11 +315,11 @@ function empty(){ root=here=''; setup('작업할 폴더를 추가하면 그 안�
 function wake(w){ if(!works().length) return empty(); setup(); if(!used().length&&w){ mark(w.onPc,w.at||w.dir,true); } if(!root||!group(pcOn).some(g=>g.dir===root)){ const u=used().find(u=>w&&u.onPc===w.onPc&&u.dir===w.dir)||used()[0]; if(u){ pcOn=u.onPc; root=u.dir; here=u.at&&shown(u.onPc,u.at)?u.at:u.dir; } }
   for(const u of used()){ reach(u.onPc,u.dir,u.at&&inside(u.at,u.dir)?u.at:u.dir); read(u.onPc,u.dir); } refresh(); }
 // 시놀로지에 연결했거나 끊었을 때
-function linked(i){ roots.nas=i.ready?i.works:[]; if(!i.ready){ for(const b of [...books.values()]) if(!b.onPc){ b.turn++; books.delete(b.key); } if(!pcOn) root=here=''; } wake(i.ready&&i.work?{onPc:false,...i.work}:null); }
+function linked(i){ nasOn=i.on; roots.nas=i.ready?i.works:[]; if(!i.ready){ for(const b of [...books.values()]) if(!b.onPc){ b.turn++; books.delete(b.key); } if(!pcOn) root=here=''; } wake(i.ready&&i.work?{onPc:false,...i.work}:null); }
 $('info').hidden=false; setSide(side); empty();
 // 내보낼 사진들. null이면 고르는 중이 아니라서 지금 연 사진을 내보낸다. cur: 사진 띠에서 고르지 않은, 지금 연 사진
 function targets(){ const g=body.classList.contains('gridOn'); if(!g&&!(ticking&&ticks.size)) return null; const all=g?picked():ticked(), l=sendable(all); return {list:l,all,skip:all.length-l.length,cur:!g&&!ticks.has(cur)&&list.find(p=>p.key===cur)||null}; }
-return { info:linked, facts:async p=>{ const m=await info.load(p); return {m,day:m.day||info.day(p)}; }, rail, dragOver:arrange.over, dragLeave:arrange.leave, drop:arrange.drop, show, step, opened, next(n){ const i=where(); return i<0?[]:Array.from({length:n},(_,k)=>list[i+way*(k+1)]).filter(p=>p&&!PhotojamSynology.plays(p.name)); }, closeTree:()=>closeTree()||(body.classList.contains('gridOn')?(many||picks.size>1)&&none():ticking&&(strip(false),true)), picked, // closeTree, back: 휴대폰의 뒤로 가기
+return { info:linked, addNas, facts:async p=>{ const m=await info.load(p); return {m,day:m.day||info.day(p)}; }, rail, dragOver:arrange.over, dragLeave:arrange.leave, drop:arrange.drop, show, step, opened, next(n){ const i=where(); return i<0?[]:Array.from({length:n},(_,k)=>list[i+way*(k+1)]).filter(p=>p&&!PhotojamSynology.plays(p.name)); }, closeTree:()=>closeTree()||(body.classList.contains('gridOn')?(many||picks.size>1)&&none():ticking&&(strip(false),true)), picked, // closeTree, back: 휴대폰의 뒤로 가기
   // 목록 위에 열린 상세 정보나 검색 칸을 하나 닫는다. 검색 조건은 그대로 둔다
   back(){ if(!body.classList.contains('gridOn')) return false; if(body.classList.contains('picked')&&!body.classList.contains('infoOff')&&getComputedStyle($('info')).display!=='none'){ unselect(); return true; } if($('find').hidden) return false; $('findBtn').click(); return true; },
   onTarget:f=>{ target=f; },
@@ -335,7 +336,7 @@ return { info:linked, facts:async p=>{ const m=await info.load(p); return {m,day
   // 목록에 있는 RAW를 찍은 카메라들. RAW를 열 때 나오는 이름처럼 회사 이름을 앞에 붙이고, 회사를 모르는 것은 열어 본 뒤에 나온다
   cameras:()=>[...new Set(all.filter(p=>PhotojamInfo.raw(p.name)).map(p=>info.get(p)?.cam).filter(Boolean).map(c=>/^(ILCE|ILME|ILCA|SLT|NEX|DSC|ZV)-/.test(c)?'Sony '+c:/^(DMC|DC)-/.test(c)?'Panasonic '+c:/^(X-|GFX)/.test(c)?'Fujifilm '+c:c).filter(c=>c.includes(' ')))],
   onBook(f){ onBook.push(f); for(const b of books.values()) if(b.x?.done) f(b.key+'/',stills(b.x.photos),b.x.bad>0); }, onDrop:f=>{ onDrop.push(f); },
-  async start(){ try{ const l=await pc?.info(), i=await ns.info(); roots.pc=l?.dirs||[]; roots.nas=i.ready?i.works:[]; wake(l?.on&&l.dir?{onPc:true,dir:l.dir,at:l.at}:i.ready&&i.work?{onPc:false,...i.work}:works()[0]); }catch(e){ console.error(e); }
+  async start(){ try{ const l=await pc?.info(), i=await ns.info(); nasOn=i.on; roots.pc=l?.dirs||[]; roots.nas=i.ready?i.works:[]; wake(l?.on&&l.dir?{onPc:true,dir:l.dir,at:l.at}:i.ready&&i.work?{onPc:false,...i.work}:works()[0]); }catch(e){ console.error(e); }
     if(!works().length&&narrow.matches) try{ if(!localStorage.getItem('photojam-tree')){ localStorage.setItem('photojam-tree','1'); setSide('folder'); drawTree(true); } }catch{} // 휴대폰에서 처음 켜면 폴더창을 한 번 열어 보여 준다
     return show(true); },
   // 보정한 사진은 목록에서도 보정한 모습으로 보인다
