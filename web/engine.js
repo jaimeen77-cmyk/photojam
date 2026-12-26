@@ -208,13 +208,13 @@ float noise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
 ${LAB}${full?POINT:''}${FXDEF}float poly(vec4 k, float r2){ return k.x+r2*(k.y+r2*(k.z+r2*k.w)); }
 // 원본 픽셀은 모두 이 함수로 읽는다
 uniform sampler2D uSkin,uSkinF; uniform sampler2DArray uSkinAt; uniform vec4 uSkA,uSkB,uSkC; uniform float uSkPx,uSkinGain; // 인물수정(SKIN)
-uniform sampler2D uRes; uniform float uAi; // AI 노이즈 제거: 원본에 더할 차이값과 세기
+uniform sampler2D uRes; uniform vec4 uAi; // AI 노이즈 제거: 원본에 더할 차이값과 세기. 투명도 자리는 굵은 노이즈의 밝기로, 빨강, 초록, 파랑에 똑같이 더한다
 // RAW에는 sRGB로 나타낼 수 없는 진한 색이 음수나 1보다 큰 값으로 들어 있다. 프로필을 쓸 때만 살리고, 아니면 자른다
 vec3 fit(vec3 c){ return uProf?c:max(c,0.); }
 // 적목현상: 눈동자 안(uEye: 가운데와 반지름)에서 붉은 픽셀만 회색으로 바꾸고 uEyeK만큼 어둡게 한다. 눈에 비친 흰 빛은 붉지 않아서 남는다
 uniform vec4 uEye[${EYES}]; uniform float uEyeK[${EYES}]; uniform int uEyeN; int eye=-1; // eye: 이 픽셀에서 가장 가까운 눈
 float eyeAt(vec2 uv, int i){ return length((uv-uEye[i].xy)*uSize/max(uSize.x,uSize.y)/uEye[i].zw); }
-vec3 srcAt(vec2 uv, float lod){ vec3 c=textureLod(uSrc,uv,lod).rgb; if(!uProf) c=clamp(c,0.,1.); if(uAi>0.) c=fit(c+(textureLod(uRes,uv,lod).rgb-128./255.)*uAi);
+vec3 srcAt(vec2 uv, float lod){ vec3 c=textureLod(uSrc,uv,lod).rgb; if(!uProf) c=clamp(c,0.,1.); if(uAi.r>0.){ vec4 t=(textureLod(uRes,uv,lod)-128./255.)*uAi; c=fit(c+t.rgb+t.a); }
   if(eye>=0){ float k=smoothstep(.1,.28,(c.r-max(c.g,c.b))/max(c.r,.002))*(1.-smoothstep(.84,1.,eyeAt(uv,eye))); c=mix(c,vec3((c.g+c.b)*.5*uEyeK[eye]),k); }
   return c; }
 // 색조, 채도, 밝기 표를 찾아 색을 옮긴다 (DNG 규격의 HueSatMap, LookTable). n.w가 1이면 밝기를 sRGB 감마로 바꿔서 찾는다
@@ -795,7 +795,7 @@ self.PhotoEngine = class {
   touchSrc(){ const gl=this.gl; this.glints=null; if(this.sharp) this.touchSharp(); gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D,this.src); gl.generateMipmap(gl.TEXTURE_2D);
     let lv=0, w=this.w, h=this.h; while(Math.max(w,h)>640){ lv++; w=Math.max(1,w>>1); h=Math.max(1,h>>1); }
     const d=this.readSrc(0,0,w,h,lv).map(v=>Math.max(0,Math.min(1,v))), L=new Float32Array(w*h); for(let i=0;i<L.length;i++) L[i]=d[i*4]*.2126+d[i*4+1]*.7152+d[i*4+2]*.0722; this.setGuide(L,w,h); this.masks.reset(); this.skin.stale(); }
-  // AI 노이즈 제거의 차이값. 8비트이고 128이 0, 끝값이 ±scale이다
+  // AI 노이즈 제거의 차이값. 8비트이고 128이 0, 끝값이 ±scale이다. 네 번째 값은 굵은 노이즈의 밝기다
   startRes(scale){ const gl=this.gl; this.dropRes(); while(gl.getError()); const t=this.newTex(7,true); gl.texStorage2D(gl.TEXTURE_2D,1+Math.floor(Math.log2(Math.max(this.w,this.h))),gl.RGBA8,this.w,this.h);
     if(gl.getError()){ gl.deleteTexture(t); throw new Error('memory'); } this.res=t; this.resScale=scale; this.resOn=false; }
   readRes(x,y,w,h){ return this.peek(this.res,x,y,w,h,0,new Uint8Array(w*h*4)); }
@@ -852,7 +852,7 @@ self.PhotoEngine = class {
     gl.uniform1f(l.uBase,pr?pr.ev:this.base); gl.uniform1f(l.uFlip,flip?1:0);
     for(const k in U) gl.uniform1f(l[k],(P[U[k][0]]??U[k][2]??0)*U[k][1]);
     this.colors(P); this.effects(P,f);
-    gl.uniform1f(l.uAi,this.resOn?PhotoDenoise.power(P.ai)*this.resScale*255/127:0); gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D,this.resOn?this.res:this.src);
+    { const k=this.resOn?this.resScale*255/127:0, p=PhotoDenoise.power(P.ai)*k; gl.uniform4f(l.uAi,p,p,p,PhotoDenoise.deep(P.ai)*k); } gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D,this.resOn?this.res:this.src);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,this.src); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D,this.gf);
     gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D,PhotoEngine.needsSoft(P)&&this.soft||this.src);
     gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D,this.sharpOn?this.sharp:this.src); gl.uniform1f(l.uAis,this.sharpOn?(P.ais||0)/100*self.PhotoSharpen.GAIN:0);
