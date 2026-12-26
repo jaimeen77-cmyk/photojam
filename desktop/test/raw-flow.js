@@ -97,6 +97,12 @@ async function twoAi(page) {
   // 저장을 기다리는 동안 다른 사진을 고르면 그 사진이 열린다
   await page.click('#resetAll'); await page.waitForTimeout(500); await page.evaluate(async () => { self.packs = []; const q = indexedDB.open('photojam'), db = await new Promise(ok => { q.onsuccess = () => ok(q.result); }), t = db.transaction('s', 'readwrite'), s = t.objectStore('s'); for (const k of await new Promise(ok => { const r = s.getAllKeys(); r.onsuccess = () => ok(r.result); })) if (/^ai:/.test(k)) s.delete(k); await new Promise(ok => { t.oncomplete = ok; }); db.close(); });
   await film0(page); await page.click('#aiGo'); await page.waitForFunction(() => self.packs.length === 1, null, { timeout: 60000 }); await page.click('#rd'); await page.click('#film button[title*="/하나.dng"]'); await shown(page, '하나.dng'); await page.waitForTimeout(2500); assert.equal(await page.textContent('#fileName'), '하나.dng');
+  // 저장이 막 끝나는 순간에 골라도 그 사진이 열린다. 저장을 마치며 다시 현상하기 시작하면 고른 것이 무시된 적이 있다
+  for (const wait of [0, 5, 15, 30]) {
+    await page.click('#film button[title*="/둘.dng"]'); await shown(page, '둘.dng'); await page.click('#resetAll'); await page.waitForTimeout(300); await page.evaluate(async wait => { self.packs = []; const q = indexedDB.open('photojam'), db = await new Promise(ok => { q.onsuccess = () => ok(q.result); }), t = db.transaction('s', 'readwrite'), s = t.objectStore('s'); for (const k of await new Promise(ok => { const r = s.getAllKeys(); r.onsuccess = () => ok(r.result); })) if (/^ai:/.test(k)) s.delete(k); await new Promise(ok => { t.oncomplete = ok; }); db.close();
+      const pack = PhotoDenoise.pack; PhotoDenoise.pack = async (...a) => { const b = await pack(...a); PhotoDenoise.pack = pack; setTimeout(() => document.querySelector('#film button[title*="/하나.dng"]').click(), wait); return b; }; }, wait);
+    await film0(page); await page.click('#aiGo'); await page.waitForFunction(() => self.packs.length === 1, null, { timeout: 60000 }); await page.click('#rd'); await shown(page, '하나.dng'); await page.waitForTimeout(500); assert.equal(await page.textContent('#fileName'), '하나.dng');
+  }
   await page.evaluate(() => { photoAI.run = self.realRun; self.unslow(); });
 }
 // 보정을 모두 지운 뒤 다른 사진에 갔다 와서, 계산하지 않은 상태로 만든다
