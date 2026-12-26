@@ -25,7 +25,7 @@ vec3 points(vec3 c){ vec3 o=lab(toLin(clamp(c,0.,1.))), q=o; float see=0.;
   return q==o?c:toGam(unlab(q)); }
 `;
 // 효과 탭의 값들. 네 개씩 묶어 uFx로 보내고, 셰이더에서는 f_이름으로 읽는다. [이름, 값이 없을 때]. 모두 0.01을 곱한 값이다
-const FX=[['ss',0],['sra',0],['srl',50],['srn',50],['srw',30],['srk',30],['srs',40],['tw',0],['twt',0],['atm',0],['att',0],['atd',50],['atb',60],['ml',0],['mls',40],['mln',8],['mlr',0],['mlw',20],['mlf',30],['my',0],['mys',0],['myw',0],['lga',0],['lgt',0],['lgs',50],['lgb',0],['lgc',0],['lgw',0],['gls',1],['glt',50],['glw',0],['gld',0],['glf',30],['vhl',0],['crs',100],['bw',0]];
+const FX=[['ss',0],['sra',0],['srl',50],['srn',50],['srw',30],['srk',30],['srs',40],['srf',50],['sro',50],['tw',0],['twt',0],['atm',0],['att',0],['atd',50],['atb',60],['ml',0],['mls',40],['mln',8],['mlr',0],['mlw',20],['mlf',30],['my',0],['mys',0],['myw',0],['lga',0],['lgt',0],['lgs',50],['lgb',0],['lgc',0],['lgw',0],['gls',1],['glt',50],['glw',0],['gld',0],['glf',30],['vhl',0],['crs',100],['bw',0]];
 const FXON=['ss','sra','tw','atm','ml','my','lga'], FXOFF={...Object.fromEntries([...FXON,'glow'].map(k=>[k,0])),maskFx:0}; // 0이면 아무것도 하지 않는 세기 막대들. maskFx가 0이면 마스크에 든 효과도 끈다
 const FXDEF=`uniform vec4 uFx[${FX.length+3>>2}];
 `+FX.map(([k],i)=>`#define f_${k} uFx[${i>>2}].${'xyzw'[i&3]}`).join('\n')+'\n';
@@ -62,13 +62,20 @@ vec3 effects(vec3 c, vec2 fuv, vec2 frame){
     int t=int(f_att*100.+.5); vec3 h=soft(fuv,3); float far=clamp(h.r*.75+(1.-fuv.y)*.45,0.,1.), d=smoothstep(f_atd*.7-.35,f_atd*.7+.45,far);
     float n=clouds(p*vec2(3.,7.)+3.), k=t==0?mix(.55,1.,n)*d:t==1?smoothstep(.32,.72,clouds(p*vec2(1.6,11.)+7.))*mix(.25,1.,smoothstep(.0,.75,fuv.y))*mix(.5,1.,d):t==2?mix(.35,.6,d):d*.85;
     vec3 fog=(t==3?vec3(.93,.86,.76):vec3(.9,.93,.96))*mix(.35,1.04,f_atb); fog=mix(fog,fog*(.4+h.g),.35); c=mix(c,fog,min(k*f_atm,1.)*.92); }
-  if(f_sra>0.){ vec2 d=p-uSun.xy; float r=length(d), m=mix(3.,11.,f_srn), amp=pow(f_sra,1.6)*mix(.35,1.,uSun.z)*mix(2.8,4.2,f_srk); vec2 u=d/max(r,1e-4), way=soft(fuv,2).rg; // 방향(u)으로 무늬를 만들어서 한 바퀴 돌아도 이어진다
-    // h: 방향마다 빛이 얼마나 잘 뚫고 오는지. 해 둘레의 실제 밝고 어두운 모양(way.g)을 섞는다. 침투(srk)가 작으면 센 방향의 가는 빛줄기만, 크면 거의 모든 방향이 빛난다
-    float h=smoothstep(.12,.88,noise(u*m+50.)*.6+noise(u*m*1.9+90.)*.4)*.72+way.g*.28+(noise(u*m*4.+20.)-.5)*.3*exp(-r/.06), t=mix(1.03,-.1,f_srk);
-    float gate=mix(smoothstep(t-.3,t+.34,h),1.,f_srk*f_srk*.5)*mix(way.r,1.,.6+.4*f_srk), R=mix(.2,.68,f_srl)*mix(.76,1.02,min(f_srk*1.5,1.)), near=exp(-pow(r/R,3.3)), s=mix(.008,.06,f_srs);
-    float dark=(1.-min(gate*near*1.3,1.))*f_sra; c=clamp(c,0.,1.); c*=1.-.05*dark; c-=c*(1.-c)*dark*.75; // 빛이 안 닿는 곳은 중간 밝기를 낮춘다
-    // 빛은 더해지며 하얗게 넘친다. 해도 테두리 없이 번진 빛이다
-    vec3 col=f_srw>0.?vec3(1.,1.-.68*f_srw,1.-1.35*f_srw):vec3(1.+.8*f_srw,1.+.35*f_srw,1.); c=1.-(1.-c)*exp(-max(col,.06)*amp*(gate*near+exp(-r*r/(s*s)))); }
+  if(f_sra>0.){ vec2 d=p-uSun.xy; float r=length(d), m=mix(1.7,7.,f_srn), amp=pow(f_sra,1.2)*mix(.35,1.,uSun.z)*mix(1.7,2.5,f_srk); vec2 u=d/max(r,1e-4), way=soft(fuv,2).rg; // 방향(u)으로 무늬를 만들어서 한 바퀴 돌아도 이어진다
+    // h: 방향마다 빛이 얼마나 잘 뚫고 오는지. 굵은 결에 가는 결을 얹고 해 둘레의 실제 밝고 어두운 모양(way.g)을 섞는다. 번짐(srf)만큼 옆 각도와 섞어서 경계를 풀고, 해에서 멀수록 가는 결을 줄인다
+    float k1=mix(.75,.5,f_srf), k2=mix(.6,.2,f_srf)*mix(1.,.45,smoothstep(0.,.5,r)), h=0., e=mix(.12,.26,f_srf), t=mix(.7,.42,f_srk);
+    for(int i=-2;i<=2;i++){ vec2 q=normalize(u+vec2(-u.y,u.x)*float(i)*mix(.13,.05,f_srn)*f_srf)*m; h+=(noise(q+50.)+noise(q*2.1+90.)*k1+noise(q*4.6+20.)*k2)*(i==0?.3:abs(i)==1?.23:.12); }
+    h=mix(h/(1.+k1+k2),way.g,.2);
+    // 빛줄기 사이에도 옅은 빛(v)이 깔린다. 해 바로 둘레와 광선 수 0에서는 줄기 없이 고르게 퍼진다
+    float v=mix(.04,.42,f_srk)+.06*f_srf, ray=mix(mix(.35,.8,f_srk),mix(v,1.,smoothstep(t-e,t+e,h)),smoothstep(0.,.25,f_srn)*smoothstep(0.,.16,r+.03));
+    float R=mix(.2,.72,f_srl)*mix(.8,1.1,f_srk)*mix(1.,mix(.72,1.25,noise(u*m*.8+130.)),smoothstep(0.,.25,f_srn)), near=exp(-pow(r/R,1.8)), s=mix(.012,.075,f_srs), light=ray*near*mix(way.r,1.,.6+.35*f_srk);
+    // 전체 모습(sro): 빛이 안 닿는 곳. 작으면 어둡고 진하게, 크면 뿌옇고 밝게
+    float off=(1.-min(light*1.5,1.))*f_sra, lo=max(1.-2.*f_sro,0.), hi=max(2.*f_sro-1.,0.); c=clamp(c,0.,1.);
+    c-=c*(1.-c)*off*(.4*(1.-hi)+.9*lo); if(lo>0.){ float y=dot(c,LW); c=clamp(mix(vec3(y),c,1.+.15*lo*off),0.,1.); c=mix(c,c*c*(3.-2.*c),lo*off*.7); }
+    c=mix(c,vec3(.8,.79,.77),hi*f_sra*(.16+.3*near));
+    // 빛은 새하얗게 날아가기 전에 멈춰서(z) 뒤의 사진이 비치고, 해의 자리만 하얗게 넘친다. 해도 테두리 없이 번진 빛이다
+    vec3 col=f_srw>0.?vec3(1.,1.-.4*f_srw,1.-.95*f_srw):vec3(1.+.8*f_srw,1.+.35*f_srw,1.); vec3 g=exp(-max(col,.06)*amp*light), z=vec3(.96,.94,.91); c=max(c,mix(z,c,g)); c=1.-(1.-c)*exp(-max(col,.06)*amp*(exp(-r*r/(s*s))+.3*exp(-r/(s*2.5)))); }
   if(f_ml>0.) for(int i=0;i<uStarN;i++){ vec4 q=uStar[i]; vec2 d=p-q.xy; float r=length(d), R=mix(.03,.34,f_mls)*q.z; if(r>R) continue;
     float n=max(floor(f_mln*100.+.5),2.), st=6.2831853/n, a=mod(atan(d.y,d.x)+f_mlr*3.14159265+st*.5,st)-st*.5, w=R*mix(.006,.035,f_mlf), al=r*cos(a), pe=r*sin(a), e=1.-r/R;
     float I=exp(-pe*pe/(w*w*(.25+e)))*exp(-al/R*3.6)*e*1.3+exp(-r*r/(R*R*.006))*1.1+exp(-r/R*7.)*.22*e; c=screen(c,warm(f_mlw)*I*f_ml*q.w); }
@@ -208,13 +215,13 @@ float noise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
 ${LAB}${full?POINT:''}${FXDEF}float poly(vec4 k, float r2){ return k.x+r2*(k.y+r2*(k.z+r2*k.w)); }
 // 원본 픽셀은 모두 이 함수로 읽는다
 uniform sampler2D uSkin,uSkinF; uniform sampler2DArray uSkinAt; uniform vec4 uSkA,uSkB,uSkC; uniform float uSkPx,uSkinGain; // 인물수정(SKIN)
-uniform sampler2D uRes; uniform float uAi; // AI 노이즈 제거: 원본에 더할 차이값과 세기
+uniform sampler2D uRes; uniform vec4 uAi; // AI 노이즈 제거: 원본에 더할 차이값과 세기. 투명도 자리는 굵은 노이즈의 밝기로, 빨강, 초록, 파랑에 똑같이 더한다
 // RAW에는 sRGB로 나타낼 수 없는 진한 색이 음수나 1보다 큰 값으로 들어 있다. 프로필을 쓸 때만 살리고, 아니면 자른다
 vec3 fit(vec3 c){ return uProf?c:max(c,0.); }
 // 적목현상: 눈동자 안(uEye: 가운데와 반지름)에서 붉은 픽셀만 회색으로 바꾸고 uEyeK만큼 어둡게 한다. 눈에 비친 흰 빛은 붉지 않아서 남는다
 uniform vec4 uEye[${EYES}]; uniform float uEyeK[${EYES}]; uniform int uEyeN; int eye=-1; // eye: 이 픽셀에서 가장 가까운 눈
 float eyeAt(vec2 uv, int i){ return length((uv-uEye[i].xy)*uSize/max(uSize.x,uSize.y)/uEye[i].zw); }
-vec3 srcAt(vec2 uv, float lod){ vec3 c=textureLod(uSrc,uv,lod).rgb; if(!uProf) c=clamp(c,0.,1.); if(uAi>0.) c=fit(c+(textureLod(uRes,uv,lod).rgb-128./255.)*uAi);
+vec3 srcAt(vec2 uv, float lod){ vec3 c=textureLod(uSrc,uv,lod).rgb; if(!uProf) c=clamp(c,0.,1.); if(uAi.r>0.){ vec4 t=(textureLod(uRes,uv,lod)-128./255.)*uAi; c=fit(c+t.rgb+t.a); }
   if(eye>=0){ float k=smoothstep(.1,.28,(c.r-max(c.g,c.b))/max(c.r,.002))*(1.-smoothstep(.84,1.,eyeAt(uv,eye))); c=mix(c,vec3((c.g+c.b)*.5*uEyeK[eye]),k); }
   return c; }
 // 색조, 채도, 밝기 표를 찾아 색을 옮긴다 (DNG 규격의 HueSatMap, LookTable). n.w가 1이면 밝기를 sRGB 감마로 바꿔서 찾는다
@@ -357,13 +364,14 @@ ${full?'  c=effects(c,fuv,frame);':''}
 const VERT = `#version 300 es
 in vec2 p; out vec2 vUV; uniform float uFlip;
 void main(){ vUV=p*.5+.5; if(uFlip>.5) vUV.y=1.-vUV.y; gl_Position=vec4(p,0,1); }`;
-// 효과용 흐린 그림. uMode 0: 그대로, 1: 밝은 곳만 골라서, 2: 해(uS)에서 뻗어 오는 빛, 3: 가장 어두운 채널과 밝기, 4: 한쪽으로만 끌리게. 0, 1, 3, 4는 uD 방향으로 흐린다
+// 효과용 흐린 그림. uMode 0: 그대로, 1: 밝은 곳만 골라서, 2: 해(uS)에서 뻗어 오는 빛, 3: 가장 어두운 채널과 밝기, 4: 한쪽으로만 끌리게, 5: 해(uS)를 가운데 두고 도는 쪽으로 흐리기(uD: 각도, 가로세로 비율). 0, 1, 3, 4는 uD 방향으로 흐린다
 const BLUR = `#version 300 es
 precision highp float; in vec2 vUV; out vec4 o; uniform sampler2D uT; uniform vec2 uD,uS; uniform int uMode; uniform float uPick;
 vec3 bright(vec3 c){ float y=dot(c,vec3(.2126,.7152,.0722)); return pow(c,vec3(2.2))*smoothstep(.25-uPick,.85-uPick,y); }
 void main(){ vec3 s=vec3(0); float w=0., t=0., u=0.;
   // 해를 어두운 곳에 놓아도 빛이 뻗도록, 그 자리의 밝기를 기준으로 가린 곳을 가른다
   if(uMode==2){ float ref=0.; for(int i=0;i<8;i++) ref=max(ref,dot(texture(uT,clamp(uS+.02*vec2(cos(float(i)*.785),sin(float(i)*.785)),0.,1.)).rgb,vec3(.25,.45,.3))); ref=uS==clamp(uS,0.,1.)?clamp(ref,.12,.95):.95; for(int i=0;i<56;i++){ float x=float(i)/55., k=exp(-x*1.2), z=exp((x-1.)*4.); u+=z; vec2 q=mix(vUV,uS,x); if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.){ vec3 c=texture(uT,q).rgb; float b=dot(c,vec3(.25,.45,.3)); s+=k*smoothstep(ref*.47,ref,b); t+=z*smoothstep(ref*.25,ref*.95,b); } else { s+=k; t+=z; } w+=k; } o=vec4(s.r/w,t/u,0.,1.); return; } // r: 이 자리까지 가리지 않고 닿는 정도, g: 해 둘레의 모양
+  if(uMode==5){ vec2 a=vec2(uD.y,1.), d=(vUV-uS)*a; for(int i=-16;i<=16;i++){ float x=float(i)/16., g=x*uD.x, k=exp(-x*x*3.1); vec2 q=uS+vec2(d.x*cos(g)-d.y*sin(g),d.x*sin(g)+d.y*cos(g))/a; if(i!=0&&q!=clamp(q,0.,1.)) continue; s+=texture(uT,q).rgb*k; w+=k; } o=vec4(s/w,1.); return; }
   for(int i=-16;i<=16;i++){ if(uMode==4&&i<0) continue; float x=float(i)/16., k=exp(-x*x*3.1); vec3 c=texture(uT,vUV+uD*x).rgb; if(uPick>-5.) c=bright(c); if(uMode==3) c=vec3(min(c.r,min(c.g,c.b)),dot(c,vec3(.2126,.7152,.0722)),0.); s+=c*k; w+=k; }
   o=vec4(s/w,1.); }`;
 // RAW 올리기: 카메라의 색(흰색을 맞춘 16비트, sRGB 감마)을 sRGB로 바꾼다. 음수는 부호를 살려 감마를 씌운다
@@ -795,7 +803,7 @@ self.PhotoEngine = class {
   touchSrc(){ const gl=this.gl; this.glints=null; if(this.sharp) this.touchSharp(); gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D,this.src); gl.generateMipmap(gl.TEXTURE_2D);
     let lv=0, w=this.w, h=this.h; while(Math.max(w,h)>640){ lv++; w=Math.max(1,w>>1); h=Math.max(1,h>>1); }
     const d=this.readSrc(0,0,w,h,lv).map(v=>Math.max(0,Math.min(1,v))), L=new Float32Array(w*h); for(let i=0;i<L.length;i++) L[i]=d[i*4]*.2126+d[i*4+1]*.7152+d[i*4+2]*.0722; this.setGuide(L,w,h); this.masks.reset(); this.skin.stale(); }
-  // AI 노이즈 제거의 차이값. 8비트이고 128이 0, 끝값이 ±scale이다
+  // AI 노이즈 제거의 차이값. 8비트이고 128이 0, 끝값이 ±scale이다. 네 번째 값은 굵은 노이즈의 밝기다
   startRes(scale){ const gl=this.gl; this.dropRes(); while(gl.getError()); const t=this.newTex(7,true); gl.texStorage2D(gl.TEXTURE_2D,1+Math.floor(Math.log2(Math.max(this.w,this.h))),gl.RGBA8,this.w,this.h);
     if(gl.getError()){ gl.deleteTexture(t); throw new Error('memory'); } this.res=t; this.resScale=scale; this.resOn=false; }
   readRes(x,y,w,h){ return this.peek(this.res,x,y,w,h,0,new Uint8Array(w*h*4)); }
@@ -852,7 +860,7 @@ self.PhotoEngine = class {
     gl.uniform1f(l.uBase,pr?pr.ev:this.base); gl.uniform1f(l.uFlip,flip?1:0);
     for(const k in U) gl.uniform1f(l[k],(P[U[k][0]]??U[k][2]??0)*U[k][1]);
     this.colors(P); this.effects(P,f);
-    gl.uniform1f(l.uAi,this.resOn?PhotoDenoise.power(P.ai)*this.resScale*255/127:0); gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D,this.resOn?this.res:this.src);
+    { const k=this.resOn?this.resScale*255/127:0, p=PhotoDenoise.power(P.ai)*k; gl.uniform4f(l.uAi,p,p,p,PhotoDenoise.deep(P.ai)*k); } gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D,this.resOn?this.res:this.src);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,this.src); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D,this.gf);
     gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D,PhotoEngine.needsSoft(P)&&this.soft||this.src);
     gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D,this.sharpOn?this.sharp:this.src); gl.uniform1f(l.uAis,this.sharpOn?(P.ais||0)/100*self.PhotoSharpen.GAIN:0);
@@ -934,7 +942,7 @@ self.PhotoEngine = class {
       if(this.msKey!==key||this.msN<S2.length){ this.msKey=key; this.msN=S2.length; if(this.msoft) gl.deleteTexture(this.msoft); this.msoft=gl.createTexture(); gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D_ARRAY,this.msoft); gl.texStorage3D(gl.TEXTURE_2D_ARRAY,1,F?gl.RGBA16F:gl.RGBA8,w,h,this.msN);
         for(const [k,v] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D_ARRAY,k,v); gl.activeTexture(gl.TEXTURE6); }
       S2.forEach((v,i)=>{ const r=S*(.008+.0011*v); pass(this.gl0,this.gl2,0,r,0); pass(this.gl2,{layer:i},0,0,r); }); }
-    if(P.sra>0){ const [x,y]=this.fromSrc(P,...this.sunAt(P),FULL); gl.uniform2f(this.bl.uS,x,y); pass(this.gl0,this.gl2,0,0,0,2); pass(this.gl2,this.soft,2,2,2); }
+    if(P.sra>0){ const [x,y]=this.fromSrc(P,...this.sunAt(P),FULL); gl.uniform2f(this.bl.uS,x,y); pass(this.gl0,this.gl2,0,0,0,2); pass(this.gl2,this.gl1,0,(.05+.004*(P.srf??50))*w,w,5); pass(this.gl1,this.soft,2,2,2); } // 가린 자리의 경계도 빛줄기처럼 옆으로 번진다. pass는 넘긴 값을 w와 h로 나누므로 곱해서 넘긴다
     if(P.atm>0){ const r=S*.05; pass(this.gl0,this.gl2,0,r,0,3); pass(this.gl2,this.soft,3,0,r); }
     gl.useProgram(this.pr); gl.bindFramebuffer(gl.FRAMEBUFFER,null);
   }

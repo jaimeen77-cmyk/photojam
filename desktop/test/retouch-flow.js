@@ -29,6 +29,11 @@ async function engine(page) {
       { const d = await PhotoDenoise.tile(lit, w, w); let left = 0, kept = 0; for (let i = 0; i < d.length; i++) { const x = i % w, y = (i / w | 0) % w; if (odd(i)) kept = Math.max(kept, Math.abs(d[i])); else if (x < 90 || y < 90 || x > 228 || y > 228) left = Math.max(left, Math.abs(d[i] + noise[i])); } out.one = [left, kept, d.every(Number.isFinite)]; } 
       // 밝은 선이 있어도 그 둘레에 4픽셀 간격의 줄이 생기지 않는다. 모델이 선만 조금 어둡게 했을 때
       { const y = i => (i / w | 0) % w, flat = Float32Array.from({ length: n * 3 }, (v, i) => y(i) === 100 ? .9 : .2); photoAI.run = async (k, { inp }) => ({ o: { data: inp.data.map((v, i) => y(i) === 100 ? .8 : v) } }); const d = await PhotoDenoise.tile(flat, w, w); out.ghost = d.reduce((m, v, i) => y(i) === 100 ? m : Math.max(m, Math.abs(v)), 0) * 255; } photoAI.run = real; }
+    // 카메라가 만든 JPG처럼 뭉개진 굵은 노이즈: 100까지 올리면 한 번만 지운 것보다 훨씬 많이 줄고, 밝기는 그대로다
+    { const w = 256, n = w * w, big = new Float32Array(n * 3), px = new Float32Array(n * 4); let t = Float32Array.from({ length: n }, () => g()); for (const step of [1, w, 1, w]) t = t.map((v, i) => (v * 2 + (t[i - step] || 0) + (t[i + step] || 0)) / 4); const sd = v => { const m = v.reduce((a, b) => a + b, 0) / v.length; return [Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / v.length) * 255, m * 255]; }, k = 8 / sd(t)[0];
+      for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) big[c * n + i] = Math.round((.45 + t[i] * k) * 255) / 255; const d = await PhotoDenoise.tile(big, w, w), one = sd(big.map((v, i) => v + d[i])), low = await PhotoDenoise.coarse(big, d, w, w), all = sd(big.map((v, i) => v + d[i] + low[i % n])); out.coarse = [sd(big), one, all];
+      // 모델이 색을 조금 바꿔도 넓은 곳의 평균은 그대로 두고, 잔 노이즈를 지우는 값은 남긴다
+      const v = Float32Array.from({ length: n * 3 }, (x, i) => .01 + (i % 7 - 3) * .01), f = PhotoDenoise.level(v.slice(), w, w); out.level = [f.reduce((a, b) => Math.max(a, Math.abs(b)), 0), f.reduce((m, x, i) => Math.max(m, Math.abs(x - v[i] + .01)), 0)]; }
     const blob = await PhotoDenoise.pack(E, (...a) => er.before('res', ...a)); await er.want([]); out.undone = diff(first, px()); const bare = px({ ai: 100 });
     await PhotoDenoise.unpack(E, blob); E.touchRes(); out.cache = diff(bare, px({ ai: 100 }));
     // 한 물체를 여러 번 칠하면 한 항목으로, 떨어진 곳은 따로. 붓 크기가 달라도 된다. 가까운 두 물체는 서로를 옮겨 오지 않는다
@@ -52,6 +57,8 @@ async function engine(page) {
   assert.ok(r.hidden <= 1 && r.shown <= 1 && r.undone <= 1, '원본 비교와 실행 취소는 원본으로 돌아온다'); assert.ok(r.soft[0] < r.grain[1] * .5 && r.soft[1] < r.grain[1] * .5, '노이즈가 줄어든다');
   assert.ok(r.levels[0] - r.levels[2] > (r.levels[0] - r.levels[4]) * .8 && r.levels.every((v, i) => !i || v < r.levels[i - 1]), '가운데(50)에서도 노이즈가 거의 지워지고, 올릴수록 더 지워진다 ' + r.levels); assert.ok(r.one[0] < .05 && r.one[1] < .02 && r.one[2], '한 칸이 폭주해도 다른 곳은 지운다 ' + r.one);
   assert.ok(r.ghost < .1, '밝은 선 둘레에 없던 줄이 생기지 않는다 ' + r.ghost);
+  assert.ok(r.level[0] > .025 && r.level[1] < .002, '넓은 곳의 색은 그대로다 ' + r.level);
+  assert.ok(r.coarse[2][0] < r.coarse[1][0] * .8 && Math.abs(r.coarse[2][1] - r.coarse[0][1]) < 1, '굵은 노이즈도 줄고 밝기는 그대로다 ' + r.coarse);
   r.dark.forEach(([was, now, by]) => assert.ok(now <= was && Math.abs(by) < 2, '어두운 조각에 무늬가 생기지 않는다 ' + [was, now, by])); assert.ok(Math.abs(r.line[0]) < .2 && r.line[1] < .05, '4픽셀 간격의 옅은 줄이 남지 않는다 ' + r.line); assert.ok(r.stuck, '끝내 안 되면 원본 그대로 둔다');
   r.keep.forEach(v => assert.ok(Math.abs(v) < 3, '밝기와 색은 그대로다')); assert.ok(r.off <= 1); assert.ok(r.cache <= 1, '기억해 둔 결과가 같다'); assert.deepEqual(r.join, [['a', 4], ['far', 0]], '닿은 획만 묶는다'); r.many.forEach((v, c) => assert.ok(Math.abs(v - r.near[c]) < 12, '여러 획으로 칠한 공도 지워진다')); assert.equal(r.manyFar, 0); assert.ok(r.manyUndone <= 1); r.gen.forEach((v, c) => assert.ok(Math.abs(v - r.near[c]) < 16, '생성형 지우기로도 공이 지워진다')); assert.equal(r.genFar, 0); assert.ok(r.genUndone <= 1); assert.ok(r.cut, '생성형 지우기를 도중에 취소한다'); assert.ok(r.detail[0] > r.detail[1] * .8 && r.detail[0] < r.detail[1] * 1.2, '질감을 되살린다'); assert.equal(r.pair, 2); assert.equal(r.red, 0, '옆 물체를 옮겨 오지 않는다'); assert.equal(r.fail2, ''); assert.equal(r.gl, 0, 'WebGL 오류가 없다');
 }
