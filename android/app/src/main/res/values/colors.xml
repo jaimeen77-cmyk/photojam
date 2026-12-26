@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="jam">#E8345A</color>
+    <color name="logo">#FFC857</color>
     <color name="ink">#1B1B1C</color>
 </resources>
