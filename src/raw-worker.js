@@ -45,6 +45,7 @@ function sensor(raw, file, camera) {
   let top = 0; for (let i = 0; i < d.length; i++) if (d[i] > top) top = d[i]; const max = raw.getColorMaximum();
   return { d, W, H, area, cfa, black, white: top > max * 0.75 && top < max ? top : max, cam, camera, xyz: [0, 1, 2].flatMap(i => [0, 1, 2].map(j => raw.getCamXyz(i, j))), info: PixelShift.meta(file) };
 }
+// half: 가로세로 절반 크기로 현상한다. 숫자면 줄여도 긴 변이 그만큼은 될 때만 줄인다
 self.onmessage = async ({ data: { wasm, file, half, fine, cfa } }) => {
   let raw;
   try {
@@ -57,6 +58,7 @@ self.onmessage = async ({ data: { wasm, file, half, fine, cfa } }) => {
     await new Promise(r => setTimeout(r));
     raw.open(file);
     const flip = raw.getFlip(), aw = raw.getActiveWidth(), ah = raw.getActiveHeight();
+    if (typeof half === "number") half = Math.max(aw, ah) / 2 >= half;
     const id = raw.getIParams(), camera = `${id.normalized_make || id.make} ${id.normalized_model || id.model}`.trim();
     if (cfa) { const r = sensor(raw, file, camera); return self.postMessage(r, [r.d.buffer]); }
     raw.unpack();

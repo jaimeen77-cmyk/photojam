@@ -60,15 +60,17 @@ self.PhotojamSync=app=>{
     finally{ E.gl.getExtension('WEBGL_lose_context')?.loseContext(); } }
 
   // 자동 보정을 고른 여러 장에 한다. 사진마다 재서 저마다의 값을 넣고, 나머지 보정은 그대로 둔다. 되돌리기는 붙여넣기와 같이 쓴다
-  let halt=false; $('autoStop').onclick=()=>{ halt=true; $('autoStop').disabled=true; }; $('autoBox').oncancel=e=>{ e.preventDefault(); $('autoStop').click(); };
-  async function auto(l){ if(!l.length||busy) return; busy=true; halt=false; turn++; last=null; done(''); const did=[], bad=[], HALT={}; let shots=null, i=0; $('autoStop').disabled=false; $('autoBar').value=0; $('autoInfo').textContent=''; $('autoBox').showModal();
-    try{ for(;i<l.length;i++){ const p=l[i], say=t=>{ if(halt) throw HALT; $('autoInfo').textContent='('+(i+1)+'/'+l.length+') '+p.name+': '+t; $('autoBar').value=i/l.length; };
+  const HALT={}; let halt=null; $('autoStop').onclick=()=>{ halt?.abort(HALT); $('autoStop').disabled=true; }; $('autoBox').oncancel=e=>{ e.preventDefault(); $('autoStop').click(); };
+  async function auto(l){ if(!l.length||busy) return; busy=true; const ctl=halt=new AbortController(), stop=ctl.signal; turn++; last=null; done(''); const did=[], bad=[], soon=new Map(); let shots=null, i=0; $('autoStop').disabled=false; $('autoBar').value=0; $('autoInfo').textContent=''; $('autoBox').showModal();
+    try{ for(;i<l.length;i++){ const p=l[i], say=t=>{ stop.throwIfAborted(); $('autoInfo').textContent='('+(i+1)+'/'+l.length+') '+p.name+': '+t; $('autoBar').value=i/l.length; };
+        // 차례가 오기 전에 다음 사진까지 app.many()장을 함께 읽고 현상해 둔다. 재고 넣는 일은 한 장씩 차례대로 한다
+        for(const n of l.slice(i,i+app.many())) if(!soon.has(n)&&app.live()?.key!==n.key) soon.set(n,(shots??=app.shots()).ready(n,stop)); const got=soon.get(p); soon.delete(p);
         try{ say('사진을 재는 중이에요'); const e=await app.store.get('edit:'+p.key), old=e?.size===p.size?e:null;
           if(app.live()?.key===p.key){ app.auto(); did.push({p,old,q:structuredClone(app.live().P)}); }
-          else { const r=await (shots??=app.shots()).auto(p,old,say), was=r.was, q={...r.p,pre:null}, find=r.find; say('넣는 중이에요'); q.log=app.order(was.log,q); await app.store.put('edit:'+p.key,{p:q,size:p.size,img:r.img,was,find,rough:true}); did.push({p,old,q,find}); app.edited(p.key,true); } }
+          else { const r=await (shots??=app.shots()).auto(p,old,say,got), was=r.was, q={...r.p,pre:null}, find=r.find; say('넣는 중이에요'); q.log=app.order(was.log,q); await app.store.put('edit:'+p.key,{p:q,size:p.size,img:r.img,was,find,rough:true}); did.push({p,old,q,find}); app.edited(p.key,true); } }
         catch(x){ if(x===HALT) break; if(!x.nas&&!x.say) console.error(x); bad.push(p); if(['auth','signed-out','cert','network','timeout'].includes(x.nas?.code)){ i++; break; } }
         await new Promise(r=>setTimeout(r)); } }
-    finally{ busy=false; shots?.close(); $('autoBox').close(); }
+    finally{ ctl.abort(HALT); halt=null; busy=false; shots?.close(); $('autoBox').close(); }
     last=did.length?did:null; const left=l.length-did.length-bad.length; done([did.length?did.length+'장을 자동 보정했어요.':'',left?left+'장은 하지 않았어요.':'',bad.length?bad.length+'장은 열지 못했어요.':''].filter(Boolean).join(' '),did.length>0); }
 
   // 되돌리기. 붙여넣은 뒤에 따로 고친 사진은 건드리지 않는다
