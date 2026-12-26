@@ -30,6 +30,7 @@ async function box(page, shot) {
   await open(page); assert.ok(await page.evaluate(() => { const b = document.getElementById('setBox'); return b.scrollWidth <= b.clientWidth && b.getBoundingClientRect().right <= innerWidth; }), '창이 화면을 넘지 않는다'); if (shot) { await page.waitForTimeout(500); await page.screenshot({ path: shot }); }
   await page.fill('#setDiskN', '99'); await page.press('#setDiskN', 'Tab'); assert.equal(await page.inputValue('#setDisk'), '50'); assert.equal((await saved(page)).disk, 50); await page.fill('#setDiskN', '0'); await page.press('#setDiskN', 'Tab'); assert.equal(await page.inputValue('#setDiskN'), '1');
   await page.click('#setPace [data-v=slow]'); assert.equal((await saved(page)).pace, 'slow'); await page.click('#setPace [data-v=mid]');
+  assert.equal(await page.getAttribute('#setMeta [data-v=keep]', 'aria-pressed'), 'true', '촬영 정보는 처음에 유지다'); await page.click('#setMeta [data-v=drop]'); assert.equal((await saved(page)).meta, 'drop'); await page.click('#setMeta [data-v=keep]'); assert.equal(await page.evaluate(() => PhotojamSettings.meta), 'keep');
   assert.ok(await page.isHidden('#gpuAgain')); await page.click('#setGpu [data-v=low]'); assert.ok(await page.isVisible('#gpuAgain')); await page.click('#setGpu [data-v=auto]'); assert.ok(await page.isHidden('#gpuAgain')); await close(page);
 }
 const model = 'Photojam Test 7', dcps = () => ['Camera ST', 'Camera SH v2', 'Camera SH'].map((name, i) => dcp({ name, model, curve: [0, 0, .2, .4, 1, 1], look: () => [i * 20, 1.2, 1] }));

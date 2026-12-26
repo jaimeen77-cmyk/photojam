@@ -448,9 +448,9 @@ async function saveToGallery(b,n){
   catch(e){ await call('cancel',{id}).catch(()=>{}); throw e; }
 }
 // RAW 세부 정보: 색을 채우는 방법(디모자이크)을 더 세밀한 것으로 바꿔 다시 현상한다. 보정과 실행 취소 기록은 그대로 둔다
-let fineNow=0, going=0, prior=null; // going: 다른 사진을 고른 횟수, prior: 바로 앞에 연 사진의 보정값
+let fineNow=0, going=0, picking=false, prior=null; // going: 다른 사진을 고른 횟수, picking: 고른 사진을 여는 중(그동안은 지금 사진을 다시 현상하지 않는다. 하면 고른 것이 무시된다), prior: 바로 앞에 연 사진의 보정값
 const reopen=()=>loaded&&E.isRaw&&!phone&&(P.rd||0)!==fineNow;
-function redo(){ if(!reopen()||redo.on) return; redo.on=true; let again=true;
+function redo(){ if(picking||redo.on||!reopen()) return; redo.on=true; let again=true;
   (async()=>{
     // 방금 끝난 AI 결과를 아직 저장하고 있으면 기다린다. 먼저 다시 현상하면 그 결과가 사라져 다음에 또 계산한다
     const s=seq, g=going, n=opens; if(retouch?.saving||sharp?.saving){ say('AI 결과를 저장하고 있어요'); await Promise.all([retouch?.saving,sharp?.saving]); }
@@ -492,12 +492,13 @@ const readPhoto=async p=>{ const f=await(p.ref.pc?folders.open(p.ref.path):ns.re
 let getting=0; // 고른 사진의 크기. 미리 받는 사진의 진행률과 섞이지 않게 한다
 async function openNas(p,img=''){
   const key=p.key||p.ref.path||p.ref.ns+':'+p.ref.id, at=p.time?[key,p.size,p.time].join('|'):'', kept=at&&raws.get(at)?.file, local=!!p.ref.pc, me=++fetching, was=seq, mine=()=>me===fetching&&was===seq;
-  if(loaded&&src?.key===key&&src.size===p.size){ waiting(null); say(''); lib.show(false); planAhead(); return; }
-  going++; ahead.stop(); getting=p.size; const soon=kept?null:ahead.file(at), load=()=>readPhoto(p);
+  if(loaded&&src?.key===key&&src.size===p.size){ picking=false; waiting(null); say(''); lib.show(false); planAhead(); redo(); return; }
+  going++; picking=true; ahead.stop(); getting=p.size; const soon=kept?null:ahead.file(at), load=()=>readPhoto(p);
   if(cropping) go('edit'); lib.show(false); lib.opened(key); waiting(img); say(kept?'':local?p.name+' 여는 중이에요':'시놀로지에서 '+p.name+' 받는 중이에요');
   try{ const [f,e]=await Promise.all([kept||(soon?soon.catch(load):load()),get('edit:'+key)]); if(!mine()) return; const old=e?.size===p.size?e:null;
     await openFile(f,true,old?.p,{key,at,path:p.ref.path||'',pc:local,size:p.size,img:old?.img||null,find:old?.find||null,rough:!!old?.rough,fresh:old?.fresh||false},null,old?.was); if(me===fetching){ waiting(null); lib.opened(src?.key); } }
-  catch(e){ if(!e.nas) console.error(e); if(mine()){ waiting(null); lib.opened(src?.key); say(e.say?e.message:local?'파일을 읽지 못했어요. 옮겼거나 지워졌으면 새로고침을 눌러 주세요.':'시놀로지에서 사진을 받지 못했어요. '+(e.nas?e.message:''),8000); redo(); } } }
+  catch(e){ if(!e.nas) console.error(e); if(mine()){ waiting(null); lib.opened(src?.key); say(e.say?e.message:local?'파일을 읽지 못했어요. 옮겼거나 지워졌으면 새로고침을 눌러 주세요.':'시놀로지에서 사진을 받지 못했어요. '+(e.nas?e.message:''),8000); } }
+  finally{ if(me===fetching){ picking=false; redo(); } } }
 const ns=nasApi?PhotojamNas(nasApi,p=>{ lib.closeTree(); openNas(p); }):null; // 휴대폰에서 폴더창이 연 사진을 가리지 않게 접는다
 const lib=ns?PhotojamLibrary(ns,folders,{open:openNas,peek:img=>waiting(img),menu:(e,t)=>menuAt(e,t),folderMenu:(e,name,items)=>menu.open(e,name,items),sync:(l,grid)=>syncer.open(l,grid).catch(console.error),work:on=>applied?.open(on),ready:p=>ahead.ready(p),make:(l,day,kind)=>{ ahead.stop(); maker.open(l,day,kind).catch(console.error); },save:()=>$('save').click(), play:p=>player.open(p),poster:p=>player.poster(p),picture:async k=>(await get('edit:'+k))?.img,
   // 옮긴 사진의 보정값과 지우개로 채운 그림을 새 자리로 옮긴다
@@ -555,7 +556,7 @@ if(pc||ns){ let pcDir='', nasDir='', ready=false;
     $('target').onchange=()=>{ clear(); const t=$('target').value; (t==='nas'&&!(nasDir&&ready)?pickNas():ns.target(t).then(took)).catch(oops); }; }
   if(pc) $('reveal').onclick=()=>pc.reveal(); }
 // 한 장이면 지금 연 사진이거나 고른 사진, 여러 장이면 고른 사진 모두(export.js). many가 null이면 지금 연 사진
-const fileInfo=(o,r)=>r.canvas.width+'×'+r.canvas.height+', '+(o.b.size/1048576).toFixed(1)+'MB'+(r.reduced?' (기기 한계로 줄였어요)':'')+(r.small?' (이 기기에서는 슈퍼 해상도를 쓰지 못해 원래 크기로 만들었어요)':'');
+const fileInfo=(o,r)=>r.canvas.width+'×'+r.canvas.height+', '+(o.b.size/1048576).toFixed(1)+'MB'+(r.reduced?' (기기 한계로 줄였어요)':'')+(r.small?' (이 기기에서는 슈퍼 해상도를 쓰지 못해 원래 크기로 만들었어요)':'')+(o.bare?' (촬영 정보를 읽지 못해 뺐어요)':'');
 // 지금 연 사진을 보정한 모습으로 만든다
 async function shoot(size,tell){ await retouch.settle((t,p)=>tell(t+(p==null?'':Math.round(p*100)+'%'))); await person.settle(tell); await sharp.settle((t,p)=>tell(t+Math.round(p*100)+'%'));
   const r=await E.render(clone(P),size,p=>tell('만드는 중 '+Math.round(p*100)+'%')); if(P.sr&&!size) await PhotojamExport.grow(r,phone,tell); return r; }
@@ -570,7 +571,9 @@ let peek=null; const isOpen=p=>!p||loaded&&src?.key===p.key;
 const decor=PhotojamDecor({phone,changed:()=>clear(),size:()=>+$('size').value,
   async picture(p,n){ if(isOpen(p)){ const r=await shoot(n,()=>{}), o=E.outSize(P); paint(); r.canvas.full=Math.min(E.max,Math.max(o.w,o.h))*(P.sr?2:1); return r.canvas; } ahead.stop(); return (peek??=newShots()).frame(p,n); },
   async facts(p){ if(p&&!isOpen(p)||p&&lib) return lib.facts(p); const f=file, m=await PhotojamInfo.read(async(at,n)=>new Uint8Array(await f.slice(at,at+n).arrayBuffer()),f.size); return {m,day:m.day||PhotojamInfo.local((f.lastModified||Date.now())/1000)}; }});
-const exporter=lib&&PhotojamExport({shots:newShots,edit:p=>get('edit:'+p.key),open:p=>loaded&&src?.key===p.key?shoot:null,store,phone,decor});
+// 내보낸 파일에 넣을 촬영 정보. p가 없으면 지금 연 사진
+const shotInfo=async p=>{ if(PhotojamSettings.meta==='drop') return null; const f=file; return p?PhotojamExportInfo.read((at,n)=>(p.ref.pc?folders:ns).part(p.ref.path,at,n),p.size):PhotojamExportInfo.read(async(at,n)=>new Uint8Array(await f.slice(at,at+n).arrayBuffer()),f.size); };
+const exporter=lib&&PhotojamExport({shots:newShots,edit:p=>get('edit:'+p.key),open:p=>loaded&&src?.key===p.key?shoot:null,store,phone,decor,info:shotInfo});
 const settings=()=>({fmt:{type:$('fmt').value,q:+$('quality').value/100},size:+$('size').value});
 try{ for(const [k,v] of Object.entries(JSON.parse(localStorage.getItem('photojam-export'))||{})) if([...$(k).options].some(o=>o.value===v)) $(k).value=v; }catch{}
 // 파일 이름. 여러 장이면 적은 이름 뒤에 화면에 놓인 순서대로 1번부터 붙인다. nums: 사진 → 번호. 남은 사진만 다시 할 때도 처음 번호를 쓴다
@@ -610,7 +613,7 @@ $('saveGo').onclick=async()=>{ if(many) return many.length&&!running&&saveMany()
   const info=$('saveInfo'), go=$('saveGo'), near=$('target').value==='src'&&!toNas; go.disabled=true; decor.lock(true); // near: 이 기기에서 원본이 있는 폴더
   try{
     if(near) await folders.ready?.(srcDir());
-    if(!out){ const set=settings(), say=t=>info.textContent=t; await decor.idle(); const r=await shoot(decor.need(set.size,null),say), d=await decor.apply(r.canvas,null,set.size,say); r.canvas=d.canvas; r.reduced||=d.cut; const o=await PhotojamExport.pack(r.canvas,settings().fmt,nameOf()); out={...o,t:fileInfo(o,r)}; r.canvas.width=r.canvas.height=0; paint(); }
+    if(!out){ const set=settings(), say=t=>info.textContent=t; await decor.idle(); const r=await shoot(decor.need(set.size,null),say), d=await decor.apply(r.canvas,null,set.size,say); r.canvas=d.canvas; r.reduced||=d.cut; const o=await PhotojamExport.pack(r.canvas,settings().fmt,nameOf(),shotInfo); out={...o,t:fileInfo(o,r)}; r.canvas.width=r.canvas.height=0; paint(); }
     info.textContent=out.t;
     if(toNas){ const d=goalDir; info.textContent=out.t+' 시놀로지에 올리는 중이에요.'; const n=await store(out,{nas:true,dir:d}); info.textContent=out.t+' 시놀로지 '+d+' 폴더에 '+n+' 파일로 내보냈어요.'; }
     else if(near){ const n=await store(out,{near:true,dir:srcDir()}); info.textContent=out.t+' 원본이 있는 폴더에 '+n+' 파일로 내보냈어요.'; $('reveal').hidden=!pc; }

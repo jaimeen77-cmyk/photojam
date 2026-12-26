@@ -323,6 +323,9 @@
   <section><h3>사진 넘기는 속도</h3>
     <div id="setPace" class="seg" role="group" aria-label="사진 넘기는 속도"><button type="button" data-v="fast">빠름</button><button type="button" data-v="mid">중간</button><button type="button" data-v="slow">느림</button></div>
     <p class="hint">화살표 글쇠를 누르고 있을 때 다음 사진으로 넘어가는 빠르기예요.</p></section>
+  <section><h3>내보낼 때 촬영 정보</h3>
+    <div id="setMeta" class="seg" role="group" aria-label="내보낼 때 촬영 정보"><button type="button" data-v="keep">유지</button><button type="button" data-v="drop">없애기</button></div>
+    <p class="hint">유지하면 카메라, 렌즈, 찍은 날짜와 촬영 값이 내보낸 사진에도 들어가요. 찍은 곳의 위치(GPS)도 함께 들어가니, 위치를 알리고 싶지 않으면 없애기를 고르세요.</p></section>
   <section><h3>그래픽 프로세서</h3>
     <div id="setGpu" class="seg" role="group" aria-label="그래픽 프로세서"><button type="button" data-v="high">고성능</button><button type="button" data-v="low">절전</button><button type="button" data-v="auto">자동</button></div>
     <p class="hint">그래픽 프로세서가 둘인 노트북에서 어느 쪽을 쓸지 정해요. 하나뿐인 기기에서는 달라지지 않아요.</p>
@@ -446,6 +449,7 @@
 <script src="frame.js"></script>
 <script src="cover.js"></script>
 <script src="decor.js"></script>
+<script src="export-info.js"></script>
 <script src="export.js"></script>
 <script src="context.js"></script>
 <script src="make.js"></script>

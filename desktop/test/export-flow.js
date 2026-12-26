@@ -1,5 +1,5 @@
 // 고른 사진 모두 내보내기(export.js): 사진 목록과 사진 띠에서 고르고, 저마다의 보정으로, 원본이 있는 폴더나 정한 폴더에 들어가는지. 멈춤과 쓰지 못할 때
-const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), fold = require('./fold.js'), { jpeg } = require('./exif-make.js');
+const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), fold = require('./fold.js'), { jpeg } = require('./exif-make.js'), { readInfo } = require('../../web/photo-info.js');
 const tile = (page, n) => page.locator('#grid button', { has: page.locator('b', { hasText: n }) }), strip = (page, n) => page.locator('#film button', { has: page.locator('b', { hasText: n }) });
 const text = (page, id, t) => page.waitForFunction(([id, t]) => document.getElementById(id).textContent.includes(t), [id, t], { timeout: 90000 }).catch(async e => { throw new Error(`#${id}: "${t}" 대신 "${await page.textContent('#' + id)}"\n` + e.message); });
 const opened = (page, n) => page.waitForFunction(n => document.getElementById('fileName').textContent === n && !document.body.matches('.wait,.gridOn'), n, { timeout: 60000 });
@@ -85,4 +85,23 @@ async function phone(page, read, shot = async () => {}) {
   assert.ok(await page.evaluate(() => ['decorPic', 'saveGo'].every(id => { const r = document.getElementById(id).getBoundingClientRect(); return r.width > 60 && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })), '미리보기와 내보내기 단추가 함께 보인다'); await page.click('#decorMode [value=none]');
   await page.click('#saveGo'); await text(page, 'saveInfo', '2장을 원본이 있는 폴더에'); await page.click('#saveCancel'); const made = names.map((_, i) => `바다_${i + 1}.jpg`); for (const x of made) assert.ok(await read(x) > 50000, x); await text(page, 'gridInfo', n + 2 + '장'); await page.click('#pickNone'); await c.detach(); console.log('휴대폰에서 모두 내보내기 확인 완료'); return made;
 }
-module.exports = { pc, phone, decor };
+// 촬영 정보: RAW와 JPG에 적힌 것이 내보낸 파일에 들어가고, 설정에서 없애기를 고르면 들어가지 않는다
+async function meta(page, app, tmp, shot = async () => {}) {
+  const { dng } = require('./raw-flow.js'), dir = path.join(tmp, '촬영 정보'), out = path.join(tmp, '촬영 정보 내보낸 곳'), pick = d => app.evaluate(({ dialog }, d) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [d] }); }, d), e = n => new RegExp('^' + n.replace('.', '\\.') + '$'); fs.mkdirSync(dir); fs.mkdirSync(out);
+  fs.writeFileSync(path.join(dir, 'M1.dng'), dng(640, 440, 7, { day: '2026:12:24 08:30:15', iso: 640 })); fs.writeFileSync(path.join(dir, 'M2.jpg'), jpeg({ make: 'SONY', cam: 'ILCE-1M2', lens: 'FE 100mm F2.8 Macro GM OSS', mm: [100, 1], f: [28, 10], sec: [1, 250], iso: 3200, day: '2026:12:22 21:40:59', lat: [37, 33, 4.32], lon: [126, 59, 17.52] }, { photo: fs.readFileSync(path.join(__dirname, '../../web/sample.jpg')) }));
+  const info = async n => { const b = fs.readFileSync(path.join(out, n)), size = await look(page, path.join(out, n)), m = await readInfo(async (at, k) => b.subarray(at, at + k), b.length); assert.deepEqual([m.w, m.h], [size.w, size.h], n); return m; };
+  const set = async v => { await page.evaluate(() => [...document.querySelectorAll('.setOpen')].find(b => b.offsetParent).click()); await page.click(`#setMeta [data-v=${v}]`); await page.locator('#setMeta').scrollIntoViewIfNeeded(); await shot('촬영 정보 ' + v); await page.click('#setClose'); };
+  if (!await page.isVisible('#grid') && await page.locator('#tree .rm').count()) await page.click('#libBtn'); await page.setViewportSize({ width: 1400, height: 900 }); if (!await page.isVisible('#addPc')) await page.click('#rail [data-r=folder]'); await pick(dir); await page.click('#addPc'); await text(page, 'gridInfo', '2장');
+  // 연 RAW 한 장
+  await tile(page, e('M1.dng')).click(); await page.click('#infoOpen'); await opened(page, 'M1.dng');
+  const one = async name => { await page.click('#save'); await page.selectOption('#target', 'pc'); await pick(out); await page.click('#dirPick'); await page.waitForFunction(d => document.getElementById('dir').textContent === d, out); await page.fill('#saveName', name); await page.click('#saveGo'); await text(page, 'saveInfo', '내보냈어요'); await page.click('#saveCancel'); return info(name + '.jpg'); };
+  let m = await one('RAW 유지'); assert.deepEqual([m.cam, m.day, m.iso], ['Test 7', '2026-12-24 08:30:15', 640]);
+  await set('drop'); m = await one('RAW 없애기'); assert.deepEqual(Object.keys(m).sort(), ['h', 'w'], '없애기를 고르면 아무것도 남지 않는다'); assert.ok(!fs.readFileSync(path.join(out, 'RAW 없애기.jpg')).includes('Exif'));
+  // 여러 장. 크기를 줄여도, PNG로 만들어도 들어간다
+  await page.click('#libBtn'); await page.waitForSelector('#grid', { state: 'visible' }); await tile(page, e('M1.dng')).click(); await tile(page, e('M2.jpg')).click({ modifiers: ['Control'] });
+  const both = async (name, fmt, size) => { await page.click('#pickSave'); await page.selectOption('#target', 'pc'); await page.selectOption('#fmt', fmt); await page.selectOption('#size', size); await page.selectOption('#naming', 'number'); await page.fill('#saveName', name); await page.click('#saveGo'); await text(page, 'saveInfo', '2장을'); assert.ok(!(await page.textContent('#saveInfo')).includes('촬영 정보')); await page.selectOption('#fmt', 'jpg'); await page.selectOption('#size', '0'); await page.click('#saveCancel'); const l = []; for (const n of [1, 2]) l.push(await info(`${name}_${n}.${fmt}`)); return l.sort((a, b) => (a.iso || 0) - (b.iso || 0)); };
+  assert.ok((await both('모두 없애기', 'jpg', '0')).every(m => !m.cam && !m.day && !m.lat)); await set('keep');
+  for (const [name, fmt, size] of [['모두 유지', 'jpg', '1080'], ['모두 PNG', 'png', '0']]) { const [a, b] = await both(name, fmt, size); assert.equal(a.cam, 'Test 7'); assert.deepEqual([b.cam, b.lens, b.f, b.mm, b.sec, b.day, b.lat, b.lon], ['ILCE-1M2', 'FE 100mm F2.8 Macro GM OSS', 2.8, 100, 1 / 250, '2026-12-22 21:40:59', 37.5512, 126.9882]); }
+  await page.click('#pickNone'); console.log('내보낸 사진의 촬영 정보 확인 완료');
+}
+module.exports = { pc, phone, decor, meta };

@@ -21,17 +21,19 @@ async function tiff(read,base){
   const dir=async at=>{ const n=view(await read(base+at,2)).getUint16(0,le); if(n>1000) throw new Error('tiff'); const b=(await read(base+at+2,n*12)).slice(), v=view(b), tags=new Map();
     for(let o=0;o<n*12;o+=12) tags.set(v.getUint16(o,le),{type:v.getUint16(o+2,le),n:v.getUint32(o+4,le),here:b.subarray(o+8,o+12),at:v.getUint32(o+8,le)});
     return tags; };
+  // 값 하나의 바이트. most보다 길거나 읽을 수 없는 자리에 있으면 주지 않는다
+  const raw=async(tags,t,most)=>{ const e=tags.get(t), s=e&&SIZE[e.type]; if(!s||!e.n||e.n*s>most) return; try{ return e.n*s<=4?e.here.subarray(0,e.n*s):await read(base+e.at,e.n*s); }catch(x){ if(x.message!=='range') throw x; } };
   // 값 하나를 읽는다. 글자는 문자열로, 나머지는 숫자 배열로
-  const val=async(tags,t)=>{ const e=tags.get(t), s=e&&SIZE[e.type]; if(!s||!e.n||e.n*s>BLOCK) return; let b; try{ b=e.n*s<=4?e.here:await read(base+e.at,e.n*s); }catch(x){ if(x.message!=='range') throw x; return; }
+  const val=async(tags,t)=>{ const b=await raw(tags,t,BLOCK), e=tags.get(t), s=e&&SIZE[e.type]; if(!b) return;
     if(e.type===2) return text(b); const v=view(b), out=[];
     for(let i=0;i<e.n;i++){ const o=i*s; out.push([,v=>v.getUint8(o),,v=>v.getUint16(o,le),v=>v.getUint32(o,le),v=>v.getUint32(o,le)/v.getUint32(o+4,le),v=>v.getInt8(o),v=>v.getUint8(o),v=>v.getInt16(o,le),v=>v.getInt32(o,le),v=>v.getInt32(o,le)/v.getInt32(o+4,le),v=>v.getFloat32(o,le),v=>v.getFloat64(o,le)][e.type](v)); }
     return out; };
-  return {dir,val,first:v0.getUint32(4,le)};
+  return {dir,val,raw,le,first:v0.getUint32(4,le)};
 }
 const fine=n=>Number.isFinite(n)?n:undefined, good=n=>n>0&&Number.isFinite(n)?n:undefined, first=v=>Array.isArray(v)?v[0]:undefined;
 const put=(m,k,v)=>{ if(v!==undefined&&v!=='') m[k]??=v; }, skip=e=>{ if(!/range|tiff/.test(e.message)) throw e; }; // skip: 잘렸거나 모르는 모양이면 읽은 데까지만 쓴다
 // 촬영 값이 든 칸(EXIF IFD)
-async function shot({dir,val},x,read,base,m){
+async function shot(t,x,read,base,m){ const {dir,val}=t; await read.take?.(1,t,x);
   const num=async k=>first(await val(x,k)), day=/^(\d{4}):(\d\d):(\d\d) (\d\d:\d\d(:\d\d)?)/.exec(await val(x,0x9003)||await val(x,0x9004)||''); if(day&&+day[1]) put(m,'day',`${day[1]}-${day[2]}-${day[3]} ${day[4]}`);
   let iso=await num(0x8827); if(iso===65535) iso=await num(0x8832)||await num(0x8831)||iso; put(m,'iso',good(iso));
   put(m,'sec',good(await num(0x829a))); put(m,'f',good(await num(0x829d))); put(m,'mm',good(await num(0x920a))); put(m,'mm35',good(await num(0xa405))); put(m,'ev',fine(await num(0x9204)));
@@ -40,7 +42,7 @@ async function shot({dir,val},x,read,base,m){
   // 루믹스는 렌즈 이름을 제조사 칸에 적는다
   const mk=x.get(0x927c); if(!m.lens&&mk&&/^Panasonic/i.test(m.make||'')) try{ if(text(await read(base+mk.at,10))==='Panasonic'){ const l=await val(await dir(mk.at+12),0x51); if(typeof l==='string'&&!/^-*$|^no lens/i.test(l)) put(m,'lens',l); } }catch(e){ skip(e); }
 }
-async function place({val},g,m){
+async function place(t,g,read,m){ const {val}=t; await read.take?.(2,t,g);
   const deg=async(k,r,neg)=>{ const v=await val(g,k); if(!Array.isArray(v)||v.length<3||!v.every(Number.isFinite)) return; const d=v[0]+v[1]/60+v[2]/3600; return (await val(g,r))===neg?-d:d; }, la=await deg(2,1,'S'), lo=await deg(4,3,'W');
   if(la===undefined||lo===undefined||!la&&!lo||Math.abs(la)>90||Math.abs(lo)>180) return;
   m.lat=+la.toFixed(6); m.lon=+lo.toFixed(6); const h=fine(first(await val(g,6))); if(h!==undefined) m.alt=Math.round(first(await val(g,5))===1?-h:h);
@@ -48,9 +50,9 @@ async function place({val},g,m){
 // 카메라 이름부터 촬영 값, 위치까지 m에 채운다
 async function exif(read,base,m){
   const x=await tiff(read,base), t=await x.dir(x.first), num=async k=>first(await x.val(t,k)), sub=async(k,fn)=>{ const at=await num(k); if(at) try{ await fn(x,await x.dir(at)); }catch(e){ skip(e); } };
-  put(m,'make',await x.val(t,0x10f)); put(m,'cam',await x.val(t,0x110)); put(m,'turn',await num(0x112)); put(m,'stars',await num(0x4746));
+  await read.take?.(0,x,t); put(m,'make',await x.val(t,0x10f)); put(m,'cam',await x.val(t,0x110)); put(m,'turn',await num(0x112)); put(m,'stars',await num(0x4746));
   const xmp=t.get(0x2bc); if(xmp&&xmp.n<BLOCK) try{ stars(await read(base+xmp.at,xmp.n),m); }catch(e){ skip(e); }
-  await sub(0x8769,(x,d)=>shot(x,d,read,base,m)); await sub(0x8825,(x,d)=>place(x,d,m));
+  await sub(0x8769,(x,d)=>shot(x,d,read,base,m)); await sub(0x8825,(x,d)=>place(x,d,read,m));
   return {t,num};
 }
 // 카메라나 다른 프로그램이 파일에 적어 둔 별점
@@ -63,9 +65,9 @@ async function jpeg(read,base,m){
     if(k===0xe1){ const s=text(await read(at+4,Math.min(28,n-2))); if(s==='Exif') await exif(read,at+10,m).catch(skip); else if(s==='http://ns.adobe.com/xap/1.0/'&&n<BLOCK) stars(await read(at+4,n-2),m); }
     at+=2+n; }
 }
-// 사진 한 장의 촬영 정보. 알 수 없는 값은 넣지 않는다. 사진이 아니면 빈 값을 준다
-async function readInfo(get,size){
-  const read=source(get,size), m={}; const h=(await read(0,Math.min(32,size||32))).slice(), v=view(h), id=at4(h,0);
+// 사진 한 장의 촬영 정보. 알 수 없는 값은 넣지 않는다. 사진이 아니면 빈 값을 준다. take(칸, tiff, 값들): 파일에 적힌 그대로가 필요할 때(export-info.js). 칸은 0 카메라, 1 촬영 값, 2 위치
+async function readInfo(get,size,take){
+  const read=source(get,size), m={}; read.take=take; const h=(await read(0,Math.min(32,size||32))).slice(), v=view(h), id=at4(h,0);
   try{
     if(h[0]===0xff&&h[1]===0xd8) await jpeg(read,0,m);
     else if(id==='IIU\0'){ // 루믹스 RW2: 안에 든 JPEG에 자세한 값이 있다
@@ -79,7 +81,7 @@ async function readInfo(get,size){
     else if(id==='RIFF'&&at4(h,8)==='WEBP'){ const k=at4(h,12); if(k==='VP8X'){ m.w=1+(h[24]|h[25]<<8|h[26]<<16); m.h=1+(h[27]|h[28]<<8|h[29]<<16); } else if(k==='VP8 '){ m.w=v.getUint16(26,true)&0x3fff; m.h=v.getUint16(28,true)&0x3fff; } else if(k==='VP8L'){ const n=v.getUint32(21,true); m.w=1+(n&0x3fff); m.h=1+(n>>>14&0x3fff); } }
     else if(at4(h,4)==='ftyp'){ // 캐논 CR3와 AVIF. 필요한 칸의 이름을 앞부분에서 찾는다
       const b=(await read(0,Math.min(BLOCK,size||BLOCK))).slice(), find=(s,from=0)=>{ for(let i=from;i<b.length-24;i++) if(b[i]===s.charCodeAt(0)&&at4(b,i)===s) return i; return -1; };
-      let i=find('CMT1'); if(i>0){ await exif(read,i+4,m); for(const [k,fn] of [['CMT2',(x,d,at)=>shot(x,d,read,at,m)],['CMT4',(x,d)=>place(x,d,m)]]) if((i=find(k))>0) try{ const x=await tiff(read,i+4); await fn(x,await x.dir(x.first),i+4); }catch(e){ skip(e); } }
+      let i=find('CMT1'); if(i>0){ await exif(read,i+4,m); for(const [k,fn] of [['CMT2',(x,d,at)=>shot(x,d,read,at,m)],['CMT4',(x,d)=>place(x,d,read,m)]]) if((i=find(k))>0) try{ const x=await tiff(read,i+4); await fn(x,await x.dir(x.first),i+4); }catch(e){ skip(e); } }
       else for(i=find('ispe');i>0;i=find('ispe',i+4)){ const w=view(b).getUint32(i+8), k=view(b).getUint32(i+12); if(w>(m.w||0)){ m.w=w; m.h=k; } } }
   }catch(e){ skip(e); }
   if(!m.w&&m.ew){ m.w=m.ew; m.h=m.eh; } if(m.turn>4&&m.w) [m.w,m.h]=[m.h,m.w];
