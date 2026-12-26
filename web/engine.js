@@ -292,7 +292,10 @@ ${full?'  if(uSkC.w>1.5){ vec2 t=texture(uSkinF,uv).rg; uv+=t; uvR+=t; uvB+=t; }
       hf=L1-b;
       float k2=uSdet-.25; hf*=1.+(k2>0.?k2*1.8:k2*4.)*exp(-abs(hf)*30.);
       if(uSmask>0.) hf*=mix(1.,smoothstep(uSmask*.05,uSmask*.2+.001,gr),min(1.,uSmask*5.));
-      c=fit(c+clamp(hf*vShp*2.2,-.15,.15));
+      // 한 픽셀 굵기의 무늬만 살리면 화소가 많은 사진에서 거의 보이지 않으므로 조금 굵은 무늬도 함께 살린다. 큰 경계는 눌러서 테두리가 하얗게 뜨지 않게 하고, 아주 작은 차이는 노이즈로 보고 덜 살린다
+      float wide=0.; for(int i=0;i<8;i++){ float a=float(i)*.7853982+.39; wide+=lum(vec2(cos(a),sin(a))*2.4*max(uSrad,1.)*d,lod); }
+      wide=L1-wide*.125; if(uSmask>0.) wide*=mix(1.,smoothstep(uSmask*.05,uSmask*.2+.001,gr),min(1.,uSmask*5.));
+      hf=(hf*(3.+2.*vShp)+wide*1.5)*vShp*mix(.4,1.,smoothstep(.003,.018,abs(hf)+abs(wide))); c=fit(c+hf/(1.+abs(hf)*3.5));
     }
     L=L1;
   }
