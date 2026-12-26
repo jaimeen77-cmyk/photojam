@@ -852,7 +852,7 @@ self.PhotoEngine = class {
     gl.uniform1f(l.uBase,pr?pr.ev:this.base); gl.uniform1f(l.uFlip,flip?1:0);
     for(const k in U) gl.uniform1f(l[k],(P[U[k][0]]??U[k][2]??0)*U[k][1]);
     this.colors(P); this.effects(P,f);
-    gl.uniform1f(l.uAi,this.resOn?(P.ai||0)/100*this.resScale*255/127:0); gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D,this.resOn?this.res:this.src);
+    gl.uniform1f(l.uAi,this.resOn?PhotoDenoise.power(P.ai)*this.resScale*255/127:0); gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D,this.resOn?this.res:this.src);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,this.src); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D,this.gf);
     gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D,PhotoEngine.needsSoft(P)&&this.soft||this.src);
     gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D,this.sharpOn?this.sharp:this.src); gl.uniform1f(l.uAis,this.sharpOn?(P.ais||0)/100*self.PhotoSharpen.GAIN:0);
