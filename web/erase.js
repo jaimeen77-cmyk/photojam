@@ -106,7 +106,7 @@ self.PhotoErase = class {
   // AI 노이즈 제거의 차이값도 맞춘다. 옮겨 온 곳은 그곳의 차이값을 함께 옮기고, 줄여서 채운 곳은 넣어 준 노이즈를 빼는 값으로 바꾼다
   lay(it){ const E=this.E, F=it.F, d=it.res=E.readRes(it.x,it.y,it.w,it.h), o=d.slice(), k=127/2e3/E.resScale, all=F.from&&E.readRes(...F.box), fx=Math.round(F.x*E.w), fy=Math.round(F.y*E.h);
     for(let i=0;i<it.a.length;i++){ const t=it.a[i]; if(!t) continue; const x=it.x+i%it.w-fx, y=it.y+(i/it.w|0)-fy, s=all&&x>=0&&y>=0&&x<F.w&&y<F.h?F.from[y*F.w+x]*4:-1;
-      for(let c=0;c<3;c++){ const v=all?(s<0?128:all[s+c]):128-it.grain[i*3+c]*k; o[i*4+c]=Math.max(1,Math.min(255,d[i*4+c]*(1-t)+v*t+.5)); } } E.writeRes(it.x,it.y,it.w,it.h,o); }
+      for(let c=0;c<4;c++){ const v=all?(s<0?128:all[s+c]):c<3?128-it.grain[i*3+c]*k:128; o[i*4+c]=Math.max(1,Math.min(255,d[i*4+c]*(1-t)+v*t+.5)); } } E.writeRes(it.x,it.y,it.w,it.h,o); }
   layAll(){ for(const it of this.on) this.lay(it); }
   pop(){ const it=this.on.pop(), E=this.E; E.writeSrc(it.x,it.y,it.w,it.h,this.loose(it.under)); if(E.resOn&&it.res) E.writeRes(it.x,it.y,it.w,it.h,it.res); }
   // 원본 비교: 누르는 동안 채운 조각을 걷어 낸다
@@ -115,7 +115,7 @@ self.PhotoErase = class {
   // 조각을 얹기 전의 값. 원본 픽셀(key: under)이나 차이값(key: res)
   before(key,x,y,w,h){ const d=key==='under'?this.E.readSrc(x,y,w,h):this.E.readRes(x,y,w,h); if(this.hidden&&key==='under') return d;
     for(const it of [...this.on].reverse()){ if(!it[key]) continue; const a=Math.max(x,it.x), b=Math.max(y,it.y), c=Math.min(x+w,it.x+it.w), e=Math.min(y+h,it.y+it.h), m=key!=='under'?v=>v:this.E.isRaw?v=>v/21845-1:v=>v/255; if(a>=c) continue;
-      for(let j=b;j<e;j++) for(let i=a,o=((j-y)*w+a-x)*4,s=((j-it.y)*it.w+a-it.x)*4;i<c;i++,o+=4,s+=4) for(let q=0;q<3;q++) d[o+q]=m(it[key][s+q]); }
+      for(let j=b;j<e;j++) for(let i=a,o=((j-y)*w+a-x)*4,s=((j-it.y)*it.w+a-it.x)*4;i<c;i++,o+=4,s+=4) for(let q=0;q<4;q++) d[o+q]=m(it[key][s+q]); }
     return d; }
 };
 }
