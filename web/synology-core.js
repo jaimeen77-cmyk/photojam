@@ -371,7 +371,8 @@ function nasService(env) {
   let nas = null, round = 0; // round: 연결을 바꾸거나 끊을 때마다 오른다
   const cfg = () => env.load() || {}, set = o => env.save({ ...cfg(), ...o });
   const works = n => n.works || (n.work ? [n.work] : []); // 작업 폴더들. 0.6.0은 하나만 기억했다
-  const info = () => { const n = cfg(); return { address: n.address || '', account: n.account || '', dir: n.dir || '', target: n.target || 'pc', place: n.place || null, work: n.work || null, works: works(n), ready: !!(nas || n.secret || env.session?.load()), canKeep: env.canKeep() }; };
+  // on: 연결 정보를 넣어 두었는지. 비밀번호를 저장하지 않았거나 다시 로그인해야 해도 켜져 있고, 연결을 해제하면 꺼진다
+  const info = () => { const n = cfg(); return { address: n.address || '', account: n.account || '', dir: n.dir || '', target: n.target || 'pc', place: n.place || null, work: n.work || null, works: works(n), ready: !!(nas || n.secret || env.session?.load()), on: !!(nas || n.secret || n.on || env.session?.load()), canKeep: env.canKeep() }; };
   const keep = async c => { if (env.canKeep()) set({ secret: await env.seal({ password: c.auth.password, deviceId: c.auth.deviceId }) }); };
   const kept = async n => { if (!n.secret || !env.canKeep()) return null; try { return await env.unseal(n.secret); } catch { return null; } };
   let making = null;
@@ -390,7 +391,7 @@ function nasService(env) {
       const c = new Nas({ address, account: String(o.account), password: String(o.password), deviceId: saved?.deviceId, device: env.device, pin: o.trust || (old.address === address ? old.pin : undefined) }, env.transport);
       try { await c.login(o.otp ? String(o.otp) : ''); } catch (e) { c.close(); throw e; }
       const prev = nas; nas = c; round++; prev?.logout(); c.onSession = v => env.session?.save(v); c.onSession({ account: c.auth.account, sid: c.sid, token: c.token });
-      set({ address, account: c.auth.account, pin: c.auth.pin, secret: undefined, ...(!same && { dir: '', target: 'pc', place: undefined, work: undefined, works: undefined }) });
+      set({ address, account: c.auth.account, pin: c.auth.pin, secret: undefined, on: true, ...(!same && { dir: '', target: 'pc', place: undefined, work: undefined, works: undefined }) });
       if (o.keep) { await keep(c); c.onDevice = () => keep(c).catch(() => {}); }
       return info();
     },
@@ -432,7 +433,7 @@ function nasService(env) {
     catch (e) {
       if (!(e instanceof NasError)) { console.error(e); return { error: { code: 'unknown' } }; }
       // 저장된 비밀번호가 더는 맞지 않으면 계속 시도하다 계정이 잠기지 않게 잊는다
-      if (e.code === 'auth' && k !== 'login') { nas?.close(); nas = null; env.session?.save(null); set({ secret: undefined }); }
+      if (e.code === 'auth' && k !== 'login') { nas?.close(); nas = null; env.session?.save(null); set({ secret: undefined, on: true }); }
       return { error: { code: e.code, auth: e.auth, status: e.status, fingerprint: e.fingerprint, changed: e.changed } };
     }
   }]));
