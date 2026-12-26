@@ -528,7 +528,7 @@ const faces=lib&&PhotojamFaces({box:facesBox,ready:()=>body.classList.contains('
   async look(p){ if(!p.ref.pc) return PhotojamFaces.picture(await ns.thumb(p.ref,true),0); const t=await folders.thumb(p.ref.path,true); if(!t) throw new Error('no thumb'); return t instanceof Blob?PhotojamFaces.picture(t,0):PhotojamFaces.picture(t.data,t.turn); }});
 if(faces){ lib.addFilter({id:'people',name:'사람',el:facesBox,on:()=>faces.active,test:faces.test,text:faces.text,clear:faces.clear}); lib.onBook(faces.feed); lib.onDrop(faces.drop);
   document.addEventListener('photojam-photo',e=>{ const d=faces.who(e.detail); $('infoMore')?.replaceChildren(...(d?[d]:[])); }); }
-if(ns){ $('nasBtn').hidden=false; $('nasBtn').onclick=()=>ns.open().catch(e=>{ console.error(e); say(e.message,6000); });
+if(ns){ $('nasBtn').onclick=()=>ns.open().catch(e=>{ console.error(e); say(e.message,6000); });
   nasApi.onProgress((got,total)=>{ if(total&&!(ahead.reading&&total!==getting)&&/ 받는 중/.test($('msg').textContent)) $('msg').textContent=$('msg').textContent.replace(/ 받는 중.*/,' 받는 중 '+Math.floor(got/total*100)+'%'); }); }
 // 받는 동안에는 앞 사진 대신 작은 그림을 보여 주고, 앞 사진을 잘못 보정하거나 저장하지 않게 막는다
 function waiting(img){ const on=img!==null; body.classList.toggle('wait',on); document.querySelector('aside').inert=$('tools').inert=on; $('save').disabled=on; $('peek').hidden=!img; if(img) $('peek').src=img; else $('peek').removeAttribute('src'); }
@@ -548,11 +548,11 @@ if(pc||ns){ let pcDir='', nasDir='', ready=false;
   // 원본이 있는 폴더들. 고른 사진이 여러 폴더에 있으면 저마다 제 폴더에 넣는다
   const homes=()=>many?many.some(p=>p.ref.pc&&folders?.readOnly)?[]:[...new Set(many.map(folderOf))]:srcDir()?[srcDir()]:[], own=()=>!!(many?many[0]?.ref.pc:src?.pc);
   const show=showTarget=()=>{ const h=homes(), t=goal==='src'&&!h.length?nasDir?'nas':'pc':goal, d=t==='src'?h.length>1?'사진마다 원본이 있는 폴더 ('+h.length+'곳)':h[0]:t==='nas'?nasDir||'폴더를 골라 주세요':pcDir; toNas=t==='nas'||t==='src'&&!own(); goalDir=d; $('srcOpt').hidden=$('srcOpt').disabled=!h.length; $('dir').textContent=t==='src'&&h.length===1&&!toNas&&folders.label?folders.label(d):d; $('dir').title=d; $('dirRow').hidden=!pc&&t==='pc'; $('dirPick').hidden=!pc&&!toNas||h.length>1&&t==='src'; $('target').value=t; };
-  const took=i=>{ nasDir=i.dir; ready=i.ready; goal=i.target==='nas'&&!i.dir?'pc':i.target; show(); }, oops=e=>{ console.error(e); $('saveInfo').textContent=e.nas?e.message:'내보낼 곳을 바꾸지 못했어요.'; show(); };
+  const took=i=>{ $('nasBtn').hidden=!i.on; nasDir=i.dir; ready=i.ready; goal=i.target==='nas'&&!i.dir?'pc':i.target; show(); }, oops=e=>{ console.error(e); $('saveInfo').textContent=e.nas?e.message:'내보낼 곳을 바꾸지 못했어요.'; show(); };
   const pickNas=async()=>{ const d=await ns.pick($('target').value==='src'&&!own()?{dir:homes()[0]}:{}); if(d){ clear(); took(await ns.target('nas',d)); } else took(await ns.info()); }; // 고르지 않고 닫으면 그대로 둔다
   if(cap) $('here').textContent='휴대폰 갤러리'; if(nasWeb) $('here').textContent='이 기기로 내려받기'; show(); pc?.folder().then(d=>{ pcDir=d; show(); });
   $('dirPick').onclick=()=>toNas?pickNas().catch(oops):pc.chooseFolder().then(async d=>{ if(d!==pcDir){ clear(); pcDir=d; if(goal==='src') return took(await ns.target('pc')); } show(); }).catch(oops);
-  if(ns){ $('targetRow').hidden=false; ns.info().then(took).catch(oops); ns.onChange(i=>{ took(i); lib.info(i); }); lib.onTarget(took);
+  if(ns){ $('targetRow').hidden=false; ns.info().then(took).catch(oops); ns.onChange(i=>{ took(i); lib.info(i); }); ns.onDir(lib.addNas); lib.onTarget(took);
     $('target').onchange=()=>{ clear(); const t=$('target').value; (t==='nas'&&!(nasDir&&ready)?pickNas():ns.target(t).then(took)).catch(oops); }; }
   if(pc) $('reveal').onclick=()=>pc.reveal(); }
 // 한 장이면 지금 연 사진이거나 고른 사진, 여러 장이면 고른 사진 모두(export.js). many가 null이면 지금 연 사진
@@ -668,7 +668,7 @@ addEventListener('keyup',e=>{ if(e.key==='\\'||e.key==='₩') hold(false); });
   if(nasWeb&&!await ns.enter()) return; // 시놀로지에 로그인해야 열린다
   try{ E=new PhotoEngine($('view')); }catch(e){ console.error(e); say('이 브라우저는 사진 보정에 필요한 그래픽 기능(WebGL 2)을 지원하지 않아요.'); return; }
   $('view').addEventListener('webglcontextlost',e=>{ e.preventDefault(); say('그래픽 메모리가 부족해 화면이 멈췄어요. 새로고침하면 이어서 할 수 있어요.'); });
-  new ResizeObserver(paint).observe(st); startRetouch(); setBox=PhotojamSettingsBox({disk,presets,changed:()=>restart().catch(console.error),cameras:()=>lib?.cameras()||[],gl:()=>E.gl,pc}); hist=[clone(P)]; tab(); sync();
+  new ResizeObserver(paint).observe(st); startRetouch(); setBox=PhotojamSettingsBox({disk,presets,changed:()=>restart().catch(console.error),cameras:()=>lib?.cameras()||[],gl:()=>E.gl,pc,nas:ns}); hist=[clone(P)]; tab(); sync();
   for(const k of await keys()) if(String(k).startsWith('edit:')) lib?.edited(k.slice(5),true,true);
   const start=await pc?.startFile().catch(()=>null); if(start){ await openPC(start); if(loaded) return; }
   const f=await get('file'), p=await get('params'), n=await get('name'), s=await get('src'); if(seq) return;

@@ -29,7 +29,7 @@ const tap = async re => {
     await page.waitForFunction(() => document.getElementById('fileName').textContent && !document.getElementById('msg').textContent); console.log('앱이 열리고 예시 사진이 보임', await page.evaluate(() => navigator.userAgent)); shot('1-실행');
     assert.ok(await page.isVisible('#lib'), '처음 켜면 폴더창이 보인다'); await page.evaluate(() => document.getElementById('treeBtn').click()); assert.ok(!await page.isVisible('#lib'));
     assert.equal(await page.evaluate(async () => { const c = (m, o) => Capacitor.nativePromise('Nas', m, o), { sealed } = await c('seal', { text: '비밀 "1"' }); if (sealed.includes('비밀')) return ''; return (await c('unseal', { sealed })).text; }), '비밀 "1"', '로그인 정보 암호화');
-    await page.click('#nasBtn'); await page.waitForSelector('#nasBox[open]'); shot('2-연결');
+    await page.evaluate(() => document.getElementById('nasBtn').click()); await page.waitForSelector('#nasBox[open]'); shot('2-연결');
     // 키보드가 떠 있으면 첫 번째 뒤로 가기는 키보드만 닫는다
     const open = () => page.evaluate(() => document.getElementById('nasBox').open), focus = () => (/mCurrentFocus=.*/.exec(adb('shell', 'dumpsys', 'window').toString()) || [''])[0]; let backs = 0, failed;
     await page.evaluate(() => { self.backs = 0; Capacitor.addListener('App', 'backButton', () => self.backs++); }); await page.waitForTimeout(1000);
