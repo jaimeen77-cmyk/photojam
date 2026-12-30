@@ -54,7 +54,7 @@
   - 사진 넘기는 속도: 화살표 글쇠를 누르고 있을 때 넘어가는 빠르기(빠름, 중간, 느림)
   - 내보낼 때 촬영 정보: 유지(처음 값) 또는 없애기. 제조사가 따로 적은 칸(MakerNote)과 별점은 옮기지 않습니다
   - 그래픽 프로세서: 고성능, 절전, 자동. 앱을 다시 시작해야 바뀝니다
-- RAW 샘플로 확인한 카메라: 소니 a9, a1 II / 루믹스 GX85, GF6, GF8
+- RAW 샘플로 확인한 카메라: 소니 a9, a1 II, a7 III, a7 IV, a7R V, a6700 / 루믹스 GX85, GF6, GF8, G9, G9 II, S5 II / 캐논 R, R8, R50, R5 II, R6 III / 니콘 Z5 II, Z6 III, Z7, Z8, Z9(HE와 HE* 포함) / 후지 X-T4, X-T5, X-T6, GFX50S II / OM-1. 그 밖의 기종은 해석기의 목록에 있어도 실제 파일로 확인하지 않았습니다
 
 아직 없는 것: QuickConnect 주소로 연결, iPhone·iPad 앱, 맥 앱. 안드로이드 앱은 실제 휴대폰에서 아직 확인하지 않았습니다. 윈도우 앱은 GitHub의 윈도우에서 설치, 열기, 저장까지 확인했습니다. 시놀로지 연동은 가짜 서버(`desktop/test/fake-nas.js`)로만 확인했고 실제 NAS로는 아직입니다.
 
@@ -96,6 +96,7 @@
 | `web/settings.js` | 설정 값(`localStorage`)과 설정 창 |
 | `web/disk-cache.js` | 현상한 RAW(OPFS)와 AI 결과(IndexedDB)를 정한 크기까지 디스크에 두는 곳 |
 | `src/raw-worker.js` | RAW 현상 작업자 (LibRaw WebAssembly) |
+| `src/libraw.js`, `src/libraw/` | LibRaw를 부르는 층. `web/vendor/libraw.wasm`과 `src/libraw/glue.mjs`는 `scripts/libraw-wasm.sh`가 만듭니다. 새 기종이 필요하면 거기 적힌 LibRaw 커밋을 바꿔 다시 만듭니다 |
 | `android/` | Capacitor 안드로이드 앱. 갤러리 저장은 `PhotoSaverPlugin.java` |
 | `desktop/` | Electron 윈도우 앱. 파일 열기와 폴더 저장은 `main.js`, `files.js`, 시놀로지 통신은 `synology.js` |
 | `assets/` | 앱에 넣는 로고 글꼴 (Jua, SIL OFL 1.1) |
@@ -212,4 +213,4 @@ GitHub에 올리면 `.github/workflows/build.yml`이 두 앱을 만들고 확인
 
 ## 라이선스 고지
 
-RAW 해석에 LibRaw(LGPL 2.1 / CDDL 1.0)와 `@colorhythm/libraw-wasm`(MIT)을, AI 계산에 ONNX Runtime Web(MIT)과 NAFNet 모델(MIT, 일부 코드 Apache-2.0), RF-DETR-Seg와 DINOv2, MediaPipe, AuraFace, LaMa 모델(Apache-2.0), Real-ESRGAN 모델(BSD-3-Clause)을 씁니다. 전문은 `web/vendor/LICENSES.txt`에 있고, 앱에서는 보정 탭 맨 아래(휴대폰은 프리셋 탭) "오픈소스 라이선스"에서 볼 수 있습니다. 일반 지우기는 모델 없이 직접 쓴 코드로 채웁니다. 예시 사진은 SciPy에 들어 있던 너구리 사진입니다.
+RAW 해석에 LibRaw(LGPL 2.1 / CDDL 1.0)와 Emscripten(MIT)을, AI 계산에 ONNX Runtime Web(MIT)과 NAFNet 모델(MIT, 일부 코드 Apache-2.0), RF-DETR-Seg와 DINOv2, MediaPipe, AuraFace, LaMa 모델(Apache-2.0), Real-ESRGAN 모델(BSD-3-Clause)을 씁니다. 전문은 `web/vendor/LICENSES.txt`에 있고, 앱에서는 보정 탭 맨 아래(휴대폰은 프리셋 탭) "오픈소스 라이선스"에서 볼 수 있습니다. 일반 지우기는 모델 없이 직접 쓴 코드로 채웁니다. 예시 사진은 SciPy에 들어 있던 너구리 사진입니다.
