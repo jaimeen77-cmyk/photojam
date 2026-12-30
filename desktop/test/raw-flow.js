@@ -40,7 +40,7 @@ const colors = page => page.evaluate(() => { const c = document.createElement('c
 const mean = page => page.evaluate(() => { const h = document.getElementById('hist'), c = document.createElement('canvas'); c.width = h.width; c.height = h.height; const x = c.getContext('2d'); x.drawImage(h, 0, 0); const d = x.getImageData(0, 0, c.width, c.height).data, s = [0, 0, 0]; for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) if (d[i + k] > 100) s[k]++; return s; });
 async function profile(page, want) {
   await page.click('#tabs [data-t=profile]'); const names = () => page.$$eval('#cam option', o => o.map(x => x.value)), pick = async v => { await page.selectOption('#cam', v); await page.waitForTimeout(500); };
-  assert.deepEqual(await names(), ['', ...want]); const a = await colors(page); await pick('Camera SH v2'); const b = await colors(page); assert.notEqual(a, b, '프로필을 고르면 색이 바뀐다');
+  assert.deepEqual(await names(), ['', 'Photojam Camera', ...want]); const a = await colors(page); await pick('Camera SH v2'); const b = await colors(page); assert.notEqual(a, b, '프로필을 고르면 색이 바뀐다');
   await pick('Camera BW'); const [r, g, bl] = await mean(page); assert.ok(Math.abs(r - g) < 40 && Math.abs(g - bl) < 40, '흑백 프로필은 회색이다: ' + [r, g, bl]);
   await page.click('#undo'); await page.waitForTimeout(500); assert.equal(await page.inputValue('#cam'), 'Camera SH v2'); assert.equal(await colors(page), b); await pick(''); assert.equal(await page.inputValue('#cam'), ''); assert.equal(await colors(page), a, '되돌리면 처음과 같다'); await page.click('#tabs [data-t=edit]');
 }
@@ -116,7 +116,7 @@ async function phone(page) {
   // 파일로 넣은 프로필은 기억한다. 다른 카메라의 것과 프로필이 아닌 파일은 섞이지 않는다
   await open(f('1')); await shown(page, '1.dng'); assert.ok(await page.isDisabled('#cam')); const file = (name, buffer) => ({ name, mimeType: 'application/octet-stream', buffer });
   await page.setInputFiles('#camFile', [...dcps('Photojam Test 1').map((b, i) => file(i + '.dcp', b)), file('다른 카메라.dcp', dcps('Photojam Test 2')[0]), file('사진.dcp', Buffer.from('아님'))]); await page.waitForFunction(() => /프로필 4개를 넣었어요.*1개는 뺐어요/.test(document.getElementById('msg').textContent)); await page.waitForTimeout(300);
-  await profile(page, ['Camera BW', 'Camera SH v2']); await open(f('2')); await shown(page, '2.dng'); assert.deepEqual(await page.$$eval('#cam option', o => o.map(x => x.value)), ['', 'Camera SH v2']); assert.equal(n.n, 2);
+  await profile(page, ['Camera BW', 'Camera SH v2']); await open(f('2')); await shown(page, '2.dng'); assert.deepEqual(await page.$$eval('#cam option', o => o.map(x => x.value)), ['', 'Photojam Camera', 'Camera SH v2']); assert.equal(n.n, 2);
   const slow = f('3', 3000); await open(slow); await page.waitForFunction(() => /현상/.test(document.getElementById('msg').textContent)); await open(f('1')); await shown(page, '1.dng'); await open(slow); await shown(page, '3.dng'); assert.equal(n.n, 3);
   await page.setInputFiles('#camFile', a1.map((b, i) => file(i + '.dcp', b))); await page.waitForFunction(() => /프로필 4개를 넣었어요/.test(document.getElementById('msg').textContent)); const shot = process.env.PHOTOJAM_SHOTS; await jpeg(page, 'Standard', shot && path.join(shot, 'jpg-프로필-폰.png'));
   n.stop(); console.log('휴대폰에서 RAW 오가기 확인 완료');

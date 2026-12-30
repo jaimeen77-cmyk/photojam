@@ -1,6 +1,7 @@
 // RAW 현상 작업자. LibRaw(WebAssembly)를 화면과 분리된 스레드에서 돌린다.
 import { LibRaw } from "@colorhythm/libraw-wasm";
 import { readLens } from "./lens.js";
+import { cameraLook } from "./camera-look.js";
 import "../web/pixel-shift.js";
 let ready;
 // 소니 ARW는 타일 크기를 맞추려고 오른쪽과 아래에 빈 영역을 붙인다. 파일에 적힌 실제 사진 영역을 읽는다.
@@ -75,7 +76,8 @@ self.onmessage = async ({ data: { wasm, file, half, fine, cfa } }) => {
     if (m.colors === 1) { const g = px; px = new Uint16Array(g.length * 3); for (let i = 0; i < g.length; i++) px[i * 3] = px[i * 3 + 1] = px[i * 3 + 2] = g[i]; }
     const area = /^sony/i.test(camera) ? defaultCrop(file) : null;
     const r = area ? cropTo(px, m.width, m.height, area, flip, aw, ah) : { px, w: m.width, h: m.height };
-    self.postMessage({ ...r, camera, cam, lens: readLens(file), halved: Math.max(m.width, m.height) < Math.max(aw, ah) * 0.75 }, [r.px.buffer]);
+    const lens = readLens(file), look = await cameraLook(file, { ...r, cam }, flip, lens); // look: 카메라 JPG의 색을 따라가는 프로필
+    self.postMessage({ ...r, camera, cam, lens, look, halved: Math.max(m.width, m.height) < Math.max(aw, ah) * 0.75 }, [r.px.buffer]);
   } catch (e) { self.postMessage({ error: String(e?.message || e), say: !!e?.say }); }
   finally { try { raw?.dispose(); } catch {} }
 };

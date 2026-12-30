@@ -226,7 +226,7 @@ async function finish(was){ const s=src||loose, shot=seq; if(was&&!at){ hist=[{.
 /* RAW 기본 프리셋 (settings.js): 아직 보정하지 않은 RAW는 고른 프리셋을 적용한 상태로 시작한다 */
 const starts=p=>PhotojamSettings.anyRaw&&RAW.test(p.name);
 // RAW의 처음 모습 {p: 보정값, find: 사진에서 자리를 찾아 넣을 마스크}. E에는 그 사진과 카메라 프로필이 들어 있어야 한다
-async function rawStart(E,camera){ const s=await presets.at(PhotojamSettings.raw(camera)), z=ZERO(); if(!s) return {p:z,find:null,camera};
+async function rawStart(E,camera){ const s=await presets.at(PhotojamSettings.raw(camera)), z=ZERO(); if(!s){ if(E.profs?.start){ z.cam=E.profs.start; z.log=applied.order([],z); } return {p:z,find:null,camera}; } // 고른 프리셋이 없으면 카메라가 만든 JPG와 비슷한 색으로 시작한다
   const v=structuredClone(s.v), p={...z,...v}, m=s.masks||[], ai=m.some(q=>q.parts.some(o=>o.kind==='ai')); if(s.wb){ const w=PhotoAutoWB(E,p); Object.assign(p,w); Object.assign(v,w); }
   const up=s.up&&PhotoUpright.find(E,p,s.up); if(up&&!steep(up)) Object.assign(p,up); if(!ai) p.masks=PhotojamMasks.copy(m).map(q=>({...q,pre:true}));
   p.pre=strength.start(z,v,ai?[]:p.masks,s.id,s.name); p.log=applied.order([],p); return {p,find:ai?m:null,camera,id:s.id,name:s.name}; }
@@ -269,9 +269,10 @@ const cams={
   start(d,camera){ this.d=d; this.raw=camera; this.list=[]; this.lent=''; this.from=null; this.need=false; return this.turn={}; },
   async load(d){
     const me=this.start(d,d?.cam?d.camera:''); if(!this.raw){ E.setProfiles(null); return; }
-    const all=await this.of(this.raw); if(me!==this.turn) return; this.list=all; E.setProfiles(this.raws(all,d));
+    const all=await this.of(this.raw); if(me!==this.turn) return; this.list=d.look?[{name:PhotoProfile.LOOK},...all]:all; E.setProfiles(this.raws(all,d));
   },
-  raws(all,d){ const lift=PhotoProfile.lift(all); return new Map(all.map(p=>[p.name,()=>PhotoProfile.develop(PhotoProfile.parse(p.buf),d.cam,lift)])); },
+  // start: 처음 여는 RAW에 쓸 프로필. 라이트룸 프로필이 있는 카메라는 전처럼 포토잼 기본으로 시작한다
+  raws(all,d){ const lift=PhotoProfile.lift(all), m=new Map(all.map(p=>[p.name,()=>PhotoProfile.develop(PhotoProfile.parse(p.buf),d.cam,lift)])); if(d.look){ m.set(PhotoProfile.LOOK,()=>({...d.look})); if(!all.length&&d.look.fit) m.start=PhotoProfile.LOOK; } return m; },
   swaps(list,from){ return new Map(list.map(p=>[p.name,()=>PhotoProfile.swap(PhotoProfile.parse(from.p.buf),PhotoProfile.parse(p.buf))])); },
   // 화면에 열지 않은 사진의 프로필을 다른 엔진(shots.js)에 준다. d: RAW의 현상 결과나 사진 파일
   async lend(E,d){ if(d instanceof Blob){ const {src,list}=await this.mix(d); E.setProfiles(src.p?this.swaps(list,src):null); } else E.setProfiles(d.cam?this.raws(await this.of(d.camera),d):null); },
@@ -293,11 +294,11 @@ const cams={
   },
   sync(){
     const s=$('cam'), L=PhotoProfile, now=E&&P.cam?L.find(this.list,P.cam):null, pair=n=>n.replace(/ v\d+$/,''), show=this.list.filter(p=>p===now||!this.list.some(q=>q!==p&&q!==now&&pair(q.name)===pair(p.name)&&q.name>p.name)&&!(now&&pair(now.name)===pair(p.name)));
-    const lost=P.cam&&!now&&loaded, rank=n=>/^Camera /.test(n)?0:/^Adobe/.test(n)?1:2;
+    const lost=P.cam&&!now&&loaded, rank=n=>n===L.LOOK?-1:/^Camera /.test(n)?0:/^Adobe/.test(n)?1:2;
     s.replaceChildren(new Option(E&&!E.isRaw&&loaded?'원래 색':'포토잼 기본',''),...show.sort((a,b)=>rank(a.name)-rank(b.name)||a.name.localeCompare(b.name)).map(p=>new Option(L.label(p.name),p.name))); if(lost) s.append(new Option(L.label(P.cam)+' (없음)',P.cam));
     $('cam2').replaceChildren(...[...s.options].map(o=>new Option(o.text,o.value))); s.value=now?now.name:P.cam; $('cam2').value=s.value; $('cam2').disabled=s.disabled=!this.list.length&&!lost;
     $('camInfo').textContent=!loaded?'':lost?(!E.isRaw&&/^Adobe /.test(P.cam)?'"'+L.label(P.cam)+'"은 RAW 사진에만 쓸 수 있어서 적용하지 않았어요.':'이 '+(E.isRaw?'카메라에는':'사진에 쓸')+' "'+L.label(P.cam)+'" 프로필이 없어서 '+(E.isRaw?'포토잼 기본 색으로':'원래 색으로')+' 보여요.')
-      :this.list.length?E.isRaw?'':this.about():this.need?'RAW가 아닌 사진에 쓰려면 표준 프로필(Camera ST 또는 Camera Standard)도 추가해 주세요.':pc?'이 PC의 라이트룸에서 '+(E.isRaw?'이 카메라':'소니 카메라')+'의 프로필을 찾지 못했어요.':'라이트룸이 깔린 PC에서 '+(E.isRaw?'이 카메라':'소니 카메라')+'의 프로필 파일(.dcp)을 옮겨 와 추가해 주세요.';
+      :this.list.some(p=>p.buf)&&!(now?.name===L.LOOK)?E.isRaw?'':this.about():now?.name===L.LOOK?this.d.look.fit?'카메라가 RAW 안에 넣어 둔 JPG에 색과 밝기를 맞췄어요. 카메라에서 고른 색 설정도 따라와요.':'이 RAW에는 견줄 카메라 JPG가 없어서 밝기만 보통 사진처럼 맞췄어요.':this.need?'RAW가 아닌 사진에 쓰려면 표준 프로필(Camera ST 또는 Camera Standard)도 추가해 주세요.':pc?'이 PC의 라이트룸에서 '+(E.isRaw?'이 카메라':'소니 카메라')+'의 프로필을 찾지 못했어요.':'라이트룸이 깔린 PC에서 '+(E.isRaw?'이 카메라':'소니 카메라')+'의 프로필 파일(.dcp)을 옮겨 와 추가해 주세요.';
   },
   // JPEG에 쓸 때 RAW와 다른 점을 알린다
   about(){
