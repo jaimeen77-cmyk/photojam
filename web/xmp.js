@@ -80,7 +80,7 @@ self.PhotoXmp=async(text,file='')=>{
   if(!BASIC.test(profile)) note.add('‘'+profile+'’ 프로필의 색(라이트룸 안에만 있어요)'); if(cam) v.cam=/^Adobe (?!Standard)|^Embedded$/.test(cam)?'':cam; // 이 카메라에 없는 프로필이면 프로필 칸에서 알려 준다
   // AI 노이즈 제거
   for(const f of items(kid(d,'FilterList'))){ const k=get(f,'CompressedSettings'); let s=''; try{ s=await table(get(d,'Table_'+k)||''); }catch{}
-    const n=/DenoiseLumaAmount="?>?(\d+)/.exec(s); if(/Denoise="?>?True/i.test(s)) v.ai=n?+n[1]:50; if(!s||/Details="?>?True/i.test(s)||/SuperResolution="?>?(?!1\/1)\d/.test(s)) note.add('AI로 디테일이나 크기 늘리기'); }
+    const n=/DenoiseLumaAmount="?>?(\d+)/.exec(s); if(/Denoise="?>?True/i.test(s)) { if(photoAI.fix) v.ai=n?+n[1]:50; else note.add('AI 노이즈 제거(윈도우 앱에서만 돼요)'); } if(!s||/Details="?>?True/i.test(s)||/SuperResolution="?>?(?!1\/1)\d/.test(s)) note.add('AI로 디테일이나 크기 늘리기'); }
   // 마스크
   const masks=items(kid(d,'MaskGroupBasedCorrections')).map(l=>get(l,'What')==='Correction'?l:kid(l,'Description',RDF)).filter(c=>c&&get(c,'What')==='Correction').map(c=>maskOf(c,note)).filter(Boolean);
   if(['GradientBasedCorrections','CircularGradientBasedCorrections','PaintBasedCorrections'].some(k=>items(kid(d,k)).length)) note.add('옛날 방식의 그라디언트와 브러시');
