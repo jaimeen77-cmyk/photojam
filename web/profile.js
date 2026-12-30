@@ -77,12 +77,13 @@ function swap(from,to,n=33){
 const key=s=>s.toLowerCase().replace(/[^a-z0-9]/g,'');
 // 목록에 필요한 것만 읽는다. 표까지 읽는 parse는 고른 프로필에만 쓴다
 const head=buf=>{ const t=read(buf,[50936,50708,51109]); if(!t[50936]||!t[50708]) throw new Error('dcp'); return {name:t[50936],model:t[50708],ev:t[51109]?.[0]??null,buf}; };
-self.PhotoProfile={parse,develop,swap,head,key,
+self.PhotoProfile={parse,develop,swap,head,key,tools:{mul,by,inv,PRO,SRGB,plain,gam,lin,shift,bend}, // tools: src/camera-look.js가 쓴다
   // map: 이름 → 쓸 값 또는 그 값을 만드는 함수. 처음 쓸 때 만들고, 읽을 수 없으면 null로 남긴다
   pick(map,name){ const k=this.find([...map.keys()].map(n=>({name:n})),name)?.name; let v=map.get(k); if(typeof v==='function'){ try{ v=v(); }catch(e){ console.error(e); v=null; } map.set(k,v); } return v||null; },
   // 카메라 스타일 프로필에는 기본 노출 보정을 상쇄하는 값이 적혀 있다. 그 값으로 이 카메라의 기본 노출 보정을 안다
   lift:list=>-(list.find(p=>/^camera /i.test(p.name)&&p.ev!=null)?.ev||0),
   // 사전 설정이 가리키는 이름을 찾는다. v2는 색온도 숫자만 다르고 색은 같으므로, 정확한 이름이 없으면 짝을 쓴다
   find(list,name){ const b=s=>s.replace(/ v\d+$/i,'').toLowerCase(); return list.find(p=>p.name===name)||list.find(p=>b(p.name)===b(name))||null; },
-  label:n=>n.replace(/^Camera /,'카메라 ').replace(/^Adobe Standard/,'Adobe 표준')};
+  LOOK:'Photojam Camera', // RAW 안에 든 카메라 JPG에 맞춘 프로필(src/camera-look.js)의 이름
+  label:n=>n===self.PhotoProfile.LOOK?'카메라 JPG 색':n.replace(/^Camera /,'카메라 ').replace(/^Adobe Standard/,'Adobe 표준')};
 }
