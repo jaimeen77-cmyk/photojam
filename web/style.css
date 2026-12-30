@@ -129,6 +129,7 @@ body:not([data-tab=edit],[data-tab=preset]) #licBtn{display:none}
 .wheel input{width:100%;height:28px;margin:0;appearance:none;-webkit-appearance:none;background:none;cursor:pointer}.wheel input::-webkit-slider-runnable-track{height:3px;background:#a5a5a8}.wheel input::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;margin-top:-6.500px;border-radius:50%;background:var(--bg);border:3px solid #fff}
 #ptList,.ptList{display:flex;gap:4px;min-height:34px;margin:4px 0}#ptList.none{background:#4a4a4d;border-radius:3px}#ptList button,.ptList button{flex:1;min-height:34px;border-radius:3px;border:2px solid #0000;padding:0}#ptList .on,.ptList .on{border-color:#fff}#ptRows .s:has(:disabled){opacity:.5}
 #aim{position:absolute;inset:0;cursor:crosshair;touch-action:none}
+[data-ai=off] .fix{display:none!important}
 #panel #aiRow{border-top:1px solid #4a4a4d;margin-top:10px;padding-top:6px}
 /* 원색 막대 */
 #cst{--trk:linear-gradient(90deg,#4fa35a,#777,#c25bb8)}#c0h{--trk:linear-gradient(90deg,#c25bb8,#d8483f,#e0a83a)}#c0s{--trk:linear-gradient(90deg,#999,#d8483f)}#c1h{--trk:linear-gradient(90deg,#c9c23a,#45a83f,#43b5b0)}#c1s{--trk:linear-gradient(90deg,#999,#45a83f)}#c2h{--trk:linear-gradient(90deg,#43a5d0,#3b55d8,#9a4fd0)}#c2s{--trk:linear-gradient(90deg,#999,#3b55d8)}

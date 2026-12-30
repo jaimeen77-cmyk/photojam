@@ -16,6 +16,7 @@ function send(name,inputs,signal){
     .finally(()=>{ signal?.removeEventListener('abort',cut); clearTimeout(idle); idle=setTimeout(()=>stop(),60e3); }); // 1분 동안 안 쓰면 모델이 쓰던 메모리를 비운다
 }
 self.photoAI={
+  fix:document.documentElement.dataset.ai!=='off', // AI 노이즈 제거와 AI 선명 효과를 쓰는 앱인지. 안드로이드 앱과 시놀로지에서는 뺐다(scripts/build.sh)
   on:'', // 마지막으로 돌린 곳: webgpu 또는 wasm
   run(name,inputs,{signal}={}){ const r=line.then(()=>send(name,inputs,signal)); line=r.catch(()=>{}); return r; },
   // 어디서 돌지 미리 묻는다: webgpu 또는 wasm

@@ -66,7 +66,7 @@ self.PhotoSharpenPanel=({E,get,edit,store,say,changed,phone,active})=>{
   const before=E.onFree; E.onFree=()=>{ before?.(); on=ready=false; if(job){ const j=job; job=null; j.c.abort(); } };
   $('sharpGo').onclick=()=>{ if(active()) edit(P=>{ P.ais=60; }); }; $('sharpStop').onclick=()=>job?.c.abort();
   return { open(k,s){ key=k; sig=PhotoSharpen.tag(s+'|'+E.w+'x'+E.h)+'|'; on=true; }, get busy(){ return !!job; }, get saving(){ return saving; },
-    sync(){ if(on&&get().ais>0&&!ready&&!job) run(); else if(!get().ais&&job&&!job.c.signal.aborted) job.c.abort(); else note(); },
+    sync(){ if(photoAI.fix&&on&&get().ais>0&&!ready&&!job) run(); else if(!get().ais&&job&&!job.c.signal.aborted) job.c.abort(); else note(); },
     async settle(tell){ while(job){ tell('AI 선명 효과가 끝나기를 기다리고 있어요. ',$('sharpBar').value); await Promise.race([job.done,new Promise(r=>setTimeout(r,300))]); } } };
 };
 }

@@ -13,7 +13,7 @@ const DEF={basic:[['temp','색온도'],['tint','색조'],['exp','노출',-4,4,.0
     ['tw','트와일라이트 인핸서',0,100,1],['twt','따뜻함'],['atm','대기 (안개)',0,100,1],['att','종류',0,3,1,0,,['안개','층안개','옅은 안개','연무']],['atd','거리',0,100,1,50],['atb','밝기',0,100,1,60],
     ['ml','매직라이트',0,100,1],['mls','크기',0,100,1,40],['mln','빛줄기 수',4,16,2,8],['mlr','회전'],['mlf','부드럽게',0,100,1,30],['mlw','따뜻함',-100,100,1,20],['my','신비로운 효과',0,100,1],['mys','어두운 곳'],['myw','따뜻함'],
     ['lga','글로우',0,100,1],['lgt','종류',0,3,1,0,,['소프트 포커스','글로우','오톤','소프트 오톤']],['lgs','부드럽게',0,100,1,50],['lgb','밝기'],['lgc','대비'],['lgw','따뜻함']],
-  detail:[['ais','AI 선명 세기',0,100,1],['shp','선명하게',0,100,1],['srad','반경',.5,3,.1,1],['sdet','세부 사항',0,100,1,25],['smask','마스크',0,100,1],['ai','양',0,100,1],['nl','광도',0,100,1],['nd','질감 남기기',0,100,1,50],['nc','색상',0,100,1]],
+  detail:[['ais','AI 선명 세기',0,100,1],['shp','선명하게',0,100,1],['srad','반경',.5,3,.1,1],['sdet','세부 사항',0,100,1,25],['smask','마스크',0,100,1],['ai','양',0,100,1],['nl','광도',0,100,1],['nd','질감 남기기',0,100,1,50],['nc','색상',0,100,1]].filter(d=>photoAI.fix||d[0]!=='ai'&&d[0]!=='ais'),
   optics:[['fp','보라색',0,100,1],['fg','녹색',0,100,1],['dist','왜곡'],['lvig','주변부 밝기']],
   crop:[['angle','기울기',-20,20,.1],['pv','세로 원근',-100,100,.5],['ph','가로 원근',-100,100,.5]]}; // 이름, 표시, 최소, 최대, 단위, 기본값, 색이나 영역 번호, 막대 대신 고를 이름들(값은 순서)
 // 막대에 딸려서 접혀 있는 막대들
@@ -22,7 +22,7 @@ const ALL=Object.values(DEF).flat(), GEO=['rot','flip','angle','crop','pv','ph',
 const KEEP=[...GEO,'lvig','ca','fp','fg','srad','sdet','smask','nl','nd','nc','ai','ais','sr','rd','cam','erase','eyes','person']; // 기본 사전 설정을 골라도 그대로 두는 값
 // 보정을 복사하거나 사전 설정으로 저장할 때 고르는 묶음: 이름, 표시, 값, 처음에 켤지
 const names=s=>DEF[s].map(d=>d[0]), PARTS=[['light','빛 (노출, 대비, 밝은 영역…)',['exp','con','hi','sh','wh','bl'],true],['curve','곡선',['curve',...names('curve')],true],['wb','색온도와 색조',['temp','tint'],true],
-  ['color','색 (생동감, 채도, 흑백, 색상 혼합, 색 보정)',['vib','sat','bw','cam','pts',...names('mix'),...names('grade'),...names('calib')],true],['effect','텍스처, 부분 대비, 디헤이즈와 효과',['tex','cla','dhz','sun',...names('effect')],true],['detail','세부 사항 (선명하게, 노이즈 감소, AI 선명)',['sr',...names('detail').filter(k=>k!=='ai')],true],['ai','AI 노이즈 제거',['ai'],true],['optics','광학',['lens','ca',...names('optics')],true],['mask','마스크',['masks'],true],['crop','자르기와 수평',['rot','flip','angle','crop','pv','ph','pf'],false]];
+  ['color','색 (생동감, 채도, 흑백, 색상 혼합, 색 보정)',['vib','sat','bw','cam','pts',...names('mix'),...names('grade'),...names('calib')],true],['effect','텍스처, 부분 대비, 디헤이즈와 효과',['tex','cla','dhz','sun',...names('effect')],true],['detail','세부 사항 (선명하게, 노이즈 감소'+(photoAI.fix?', AI 선명)':')'),['sr',...names('detail').filter(k=>k!=='ai')],true],...(photoAI.fix?[['ai','AI 노이즈 제거',['ai'],true]]:[]),['optics','광학',['lens','ca',...names('optics')],true],['mask','마스크',['masks'],true],['crop','자르기와 수평',['rot','flip','angle','crop','pv','ph','pf'],false]];
 // 지난번에 고른 묶음. 0.6.71까지는 AI 노이즈 제거가 세부 사항에 들어 있었으므로, 그때 기억한 것은 세부 사항을 따른다
 const PICKS={get(m){ try{ const s=localStorage.getItem('photojam-parts-'+m); if(s===null) return null; const l=s.split(','); return l.includes('v2')||!l.includes('detail')?l:[...l,'ai']; }catch{ return null; } },put(m,l){ try{ localStorage.setItem('photojam-parts-'+m,[...l,'v2'].join()); }catch{} }};
 const ZERO=()=>({...Object.fromEntries(ALL.map(d=>[d[0],d[5]||0])),rot:0,flip:0,pf:0,lens:0,ca:0,bw:0,sr:0,rd:0,cam:'',curve:null,pts:[],sun:null,crop:{x:0,y:0,w:1,h:1},masks:[],erase:[],eyes:[],person:null,pre:null,log:[]}); // pre: 고른 프리셋과 적용 강도 (strength.js), log: 적용한 순서 (applied.js)
@@ -169,7 +169,7 @@ for(const [sec,list] of Object.entries(DEF)){
 }
 // 사진의 라이트룸 화면처럼 줄을 나누고, 묶음에 넣을 막대를 옮긴다
 const rowOf=k=>$(k).closest('.s'); for(const k of ['exp','hi','tex','vib','shp','gbl','ss','crs']) rowOf(k).classList.add('gap');
-$('aiSlot').append(rowOf('ai')); $('noise').append(rowOf('nl'),rowOf('nd'),rowOf('nc')); $('fringe').append(rowOf('fp'),rowOf('fg')); $('lensHand').append(rowOf('dist'),rowOf('lvig'));
+if(photoAI.fix) $('aiSlot').append(rowOf('ai')); $('noise').append(rowOf('nl'),rowOf('nd'),rowOf('nc')); $('fringe').append(rowOf('fp'),rowOf('fg')); $('lensHand').append(rowOf('dist'),rowOf('lvig'));
 { const t=(k,x)=>{ const h=document.createElement('h3'); h.textContent=x; rowOf(k).before(h); }; t('cst','어두운 영역'); t('c0h','빨강 기본'); t('c1h','녹색 기본'); t('c2h','파랑 기본'); }
 { const b=document.createElement('button'), i=document.createElement('p'); b.type='button'; b.id='sunPick'; b.className='wide'; b.textContent='사진에서 해의 자리 고르기'; b.setAttribute('aria-pressed',false); rowOf('srl').before(b); i.id='mlInfo'; i.className='hint'; rowOf('my').before(i); }
 // 색이나 영역을 고르는 단추. 누르면 할 일은 edit-panel.js가 정한다

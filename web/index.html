@@ -158,10 +158,10 @@
         <div class="chips"></div><div id="wheels"></div><div class="sliders"></div>
 </div></section>
       <section data-s="detail" class="acc"><h2><button type="button" class="fold"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>세부 사항</button><button type="button" class="reset" data-reset="detail">초기화</button></h2><div class="body">
-        <button id="sharpGo" type="button" class="ai"><svg viewBox="0 0 24 24"><path d="M12 5H6.500A1.500 1.500 0 0 0 5 6.500v11A1.500 1.500 0 0 0 6.500 19h11a1.500 1.500 0 0 0 1.500-1.500V12M17.500 3l.9 2.600 2.600.9-2.600.9-.9 2.600-.9-2.600-2.600-.9 2.600-.9zM11 10l.7 1.800 1.800.7-1.800.7L11 15l-.7-1.800-1.800-.7 1.800-.7z"/></svg>AI 선명 효과</button>
-        <progress id="sharpBar" max="1" value="0" aria-label="AI 선명 효과 진행" hidden></progress><p id="sharpInfo" class="hint" role="status"></p><button id="sharpStop" type="button" class="wide" hidden>그만하기</button>
+        <button id="sharpGo" type="button" class="ai fix"><svg viewBox="0 0 24 24"><path d="M12 5H6.500A1.500 1.500 0 0 0 5 6.500v11A1.500 1.500 0 0 0 6.500 19h11a1.500 1.500 0 0 0 1.500-1.500V12M17.500 3l.9 2.600 2.600.9-2.600.9-.9 2.600-.9-2.600-2.600-.9 2.600-.9zM11 10l.7 1.800 1.800.7-1.800.7L11 15l-.7-1.800-1.800-.7 1.800-.7z"/></svg>AI 선명 효과</button>
+        <progress id="sharpBar" class="fix" max="1" value="0" aria-label="AI 선명 효과 진행" hidden></progress><p id="sharpInfo" class="hint fix" role="status"></p><button id="sharpStop" type="button" class="wide fix" hidden>그만하기</button>
         <div class="sliders"></div>
-        <div id="aiRow"><label class="check"><input id="aiGo" type="checkbox">노이즈 축소 (AI)</label><div id="aiSlot"></div><progress id="aiBar" max="1" value="0" aria-label="AI 노이즈 제거 진행" hidden></progress><p id="aiInfo" class="hint" role="status"></p><button id="aiStop" type="button" hidden>그만하기</button>
+        <div id="aiRow"><label class="check fix"><input id="aiGo" type="checkbox">노이즈 축소 (AI)</label><div id="aiSlot" class="fix"></div><progress id="aiBar" class="fix" max="1" value="0" aria-label="AI 노이즈 제거 진행" hidden></progress><p id="aiInfo" class="hint fix" role="status"></p><button id="aiStop" type="button" class="fix" hidden>그만하기</button>
           <label class="check"><input id="rd" type="checkbox">RAW 세부 정보</label><label class="check"><input id="sr" type="checkbox">슈퍼 해상도</label><p id="srInfo" class="hint"></p></div>
         <div class="box" id="noise"><h3>수동 노이즈 감소</h3></div>
 </div></section>

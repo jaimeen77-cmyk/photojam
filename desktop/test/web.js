@@ -5,7 +5,7 @@
 //   node desktop/test/web.js plain      집 안에서 http로 열었을 때(브라우저가 일부 기능을 막는다)
 const { chromium } = require('playwright-core'), { execFileSync } = require('node:child_process');
 const assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
-const { nasFlow } = require('./nas-flow.js'), { SITE, fakeNas } = require('./fake-nas.js'), { dng } = require('./raw-flow.js'), fold = require('./fold.js'), ROOT = path.join(__dirname, '../..'), plain = process.argv.includes('plain');
+const nofix = require('./nofix.js'), { nasFlow } = require('./nas-flow.js'), { SITE, fakeNas } = require('./fake-nas.js'), { dng } = require('./raw-flow.js'), fold = require('./fold.js'), ROOT = path.join(__dirname, '../..'), plain = process.argv.includes('plain');
 
 // 고른 사진을 왼쪽 폴더로 끌기. https면 PC 폴더끼리, PC와 시놀로지 사이로 옮기고 되돌린다. http면 시놀로지로 복사만 된다
 async function drags(page, s, name, plain, photo) {
@@ -85,6 +85,7 @@ async function folders(context, page, site, plain, host, bad) {
     await page.click('#nasBtn'); await page.click('#nasOut'); await page.waitForSelector('html:not(.in)'); await login(page, me); await text(page, 'fileName', '섬.jpg');
     // 새 탭이나 다른 브라우저로 들어온 사람은 로그인부터 한다
     const other = await context.newPage(); await other.goto(url); await other.waitForSelector('#nasId'); assert.ok(!await other.isVisible('#open')); await other.close();
+    await nofix(page, path.join(site, fs.readdirSync(site).find(f => /^v\d+$/.test(f))));
     // 휴대폰: 사진을 골라 모은다. 또 고르면 더해지고, 같은 사진은 하나만 둔다
     const c = await context.browser().newContext({ viewport: { width: 393, height: 760 }, userAgent: 'Mozilla/5.0 (Linux; Android 14) Mobile', hasTouch: true, isMobile: true, ignoreHTTPSErrors: true }), p = await c.newPage(); p.setDefaultTimeout(30000); p.on('pageerror', e => bad.push(e.message)); p.on('console', m => { if (m.type() === 'error') bad.push('휴대폰 ' + m.text()); });
     try { await p.goto(url); await login(p); const add = async l => { if (!await p.isVisible('#addPc')) await p.locator('#treeBtn:visible, #rail [data-r=folder]:visible').first().click(); const [f] = await Promise.all([p.waitForEvent('filechooser'), p.click('#addPc')]); assert.ok(f.isMultiple()); await f.setFiles(l); };
