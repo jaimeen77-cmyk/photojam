@@ -114,7 +114,7 @@ async function phone(page) {
   await cache(page); const f = (n, w = 640) => ({ name: n + '.dng', mimeType: 'image/x-adobe-dng', buffer: dng(w, w * 2 / 3 & ~1, +n) }), n = counter(page), open = x => page.setInputFiles('#file', x);
   for (const i of ['1', '2', '1', '2']) { await open(f(i)); await shown(page, i + '.dng'); } assert.equal(n.n, 2);
   // 파일로 넣은 프로필은 기억한다. 다른 카메라의 것과 프로필이 아닌 파일은 섞이지 않는다
-  await open(f('1')); await shown(page, '1.dng'); assert.ok(await page.isDisabled('#cam')); const file = (name, buffer) => ({ name, mimeType: 'application/octet-stream', buffer });
+  await open(f('1')); await shown(page, '1.dng'); assert.deepEqual(await page.$$eval('#cam option', o => o.map(x => x.value)), ['', 'Photojam Camera']); assert.equal(await page.inputValue('#cam'), '', '견줄 카메라 JPG가 없는 RAW는 포토잼 기본으로 시작한다'); const file = (name, buffer) => ({ name, mimeType: 'application/octet-stream', buffer });
   await page.setInputFiles('#camFile', [...dcps('Photojam Test 1').map((b, i) => file(i + '.dcp', b)), file('다른 카메라.dcp', dcps('Photojam Test 2')[0]), file('사진.dcp', Buffer.from('아님'))]); await page.waitForFunction(() => /프로필 4개를 넣었어요.*1개는 뺐어요/.test(document.getElementById('msg').textContent)); await page.waitForTimeout(300);
   await profile(page, ['Camera BW', 'Camera SH v2']); await open(f('2')); await shown(page, '2.dng'); assert.deepEqual(await page.$$eval('#cam option', o => o.map(x => x.value)), ['', 'Photojam Camera', 'Camera SH v2']); assert.equal(n.n, 2);
   const slow = f('3', 3000); await open(slow); await page.waitForFunction(() => /현상/.test(document.getElementById('msg').textContent)); await open(f('1')); await shown(page, '1.dng'); await open(slow); await shown(page, '3.dng'); assert.equal(n.n, 3);
