@@ -1,0 +1,86 @@
+<x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="Adobe XMP Core 7.0-c000 1.000000, 0000/00/00-00:00:00        ">
+ <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <rdf:Description rdf:about=""
+    xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"
+   crs:PresetType="Normal"
+   crs:Cluster=""
+   crs:UUID="D6B4DCC179D9354B87B625DD828D3423"
+   crs:SupportsAmount2="False"
+   crs:SupportsAmount="False"
+   crs:SupportsColor="True"
+   crs:SupportsMonochrome="True"
+   crs:SupportsHighDynamicRange="True"
+   crs:SupportsNormalDynamicRange="True"
+   crs:SupportsSceneReferred="True"
+   crs:SupportsOutputReferred="True"
+   crs:RequiresRGBTables="False"
+   crs:ShowInPresets="True"
+   crs:ShowInQuickActions="False"
+   crs:CameraModelRestriction=""
+   crs:Copyright=""
+   crs:ContactInfo=""
+   crs:Version="18.3"
+   crs:CompatibleVersion="285212672"
+   crs:Table_212C31F5687724AB6B2B303DA7C5429C=")4000pY/cqk95Jaa=rEt9J*-(vw86r!Asnyvod[gZS!6oBS@Q3lSyqVA23|4EcqRVGti`?XbD/h#'q)AhxQ#wvyoKnDEtAD@/F{v^#nT:P+SF0MG7VZn8X#4Xbn]1#alj^z}vsgk/.Xs{LJFet+!R[}j1.*%3.D|Qqzka9#dhT-.wn1BTDkIbBHW/4Ul.s(6`4dwOxJ)r`se6q:Ku-MYY}tb[QFC9{c%IdXqEJgXl}ti#J{rP00hyuqn$k):Z0Gn7nLcjS@Q-Yb?=5-AnDXfKV(=zgwJX!t0cl!PwGRB)[R8WR/t.A@KVsxM.#:w?.kq%xwCQDjDtg:{7OUzA[-d5KbywEQ|GDz1"
+   crs:AllowFilters="1"
+   crs:HasSettings="True">
+   <crs:Name>
+    <rdf:Alt>
+     <rdf:li xml:lang="x-default">노이즈축소 70</rdf:li>
+    </rdf:Alt>
+   </crs:Name>
+   <crs:ShortName>
+    <rdf:Alt>
+     <rdf:li xml:lang="x-default"/>
+    </rdf:Alt>
+   </crs:ShortName>
+   <crs:SortName>
+    <rdf:Alt>
+     <rdf:li xml:lang="x-default"/>
+    </rdf:Alt>
+   </crs:SortName>
+   <crs:Group>
+    <rdf:Alt>
+     <rdf:li xml:lang="x-default"/>
+    </rdf:Alt>
+   </crs:Group>
+   <crs:Description>
+    <rdf:Alt>
+     <rdf:li xml:lang="x-default"/>
+    </rdf:Alt>
+   </crs:Description>
+   <crs:FilterList rdf:parseType="Resource">
+    <crs:Filters>
+     <rdf:Seq>
+      <rdf:li
+       crs:Name="Enhance"
+       crs:Title="$$$/CRaw/Filter/Title/Denoise=Denoise"
+       crs:FilterID="1"
+       crs:MinDisplayVersion="285212672"
+       crs:MinEditVersion="285212672"
+       crs:OrderIndexN="100000"
+       crs:OrderIndexD="1"
+       crs:SrcBoundsTop="0"
+       crs:SrcBoundsLeft="0"
+       crs:SrcBoundsBottom="5782"
+       crs:SrcBoundsRight="8662"
+       crs:DstBoundsTop="0"
+       crs:DstBoundsLeft="0"
+       crs:DstBoundsBottom="5782"
+       crs:DstBoundsRight="8662"
+       crs:SrcDefaultCropAreaTop="12"
+       crs:SrcDefaultCropAreaLeft="12"
+       crs:SrcDefaultCropAreaBottom="5772"
+       crs:SrcDefaultCropAreaRight="8652"
+       crs:DstDefaultCropAreaTop="12"
+       crs:DstDefaultCropAreaLeft="12"
+       crs:DstDefaultCropAreaBottom="5772"
+       crs:DstDefaultCropAreaRight="8652"
+       crs:ShouldDeleteImagesDueToUpstream="true"
+       crs:CompressedSettings="212C31F5687724AB6B2B303DA7C5429C"/>
+     </rdf:Seq>
+    </crs:Filters>
+   </crs:FilterList>
+  </rdf:Description>
+ </rdf:RDF>
+</x:xmpmeta>

@@ -125,6 +125,7 @@
         <div id="presetAmtRow" class="s off"><label for="presetAmt">적용 강도 <span id="presetAmtOf"></span></label><input id="presetAmtN" type="number" aria-label="적용 강도 값 (%)" min="0" max="200" step="1" inputmode="numeric" value="100" disabled><input id="presetAmt" type="range" min="0" max="200" step="1" value="100" disabled></div>
         <div id="presetInfo" hidden><b id="presetName"></b><p id="presetNote" class="hint"></p><div class="row"><button id="presetEdit" type="button">이름 바꾸기</button><button id="presetDel" type="button" class="danger">삭제</button></div></div>
         <div id="mine"></div>
+        <div class="row" id="presetBackRow" hidden><button id="presetBack" type="button">지운 포토잼 프리셋 되살리기</button></div>
         <h3>기본</h3><div id="presets" class="presets"></div></section>
       </div>
       <div class="pane" data-p="profile">
@@ -448,6 +449,7 @@
 <script src="xmp.js"></script>
 <script src="curve.js"></script>
 <script src="strength.js"></script>
+<script src="default-presets.js"></script>
 <script src="presets.js"></script>
 <script src="sync.js"></script>
 <script src="applied.js"></script>
