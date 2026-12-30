@@ -96,7 +96,7 @@ self.PhotoRetouch = ({E,get,edit,place,changed,say,store,phone,active,marked}) =
     // 보정값이 바뀔 때마다
     sync(){ const P=get(); tell();
       if(!auto) return; if(P.erase.length||eraser.on.length||eraser.loop) opened.then(()=>eraser.want(get().erase));
-      if(P.ai>0&&ai==='none'&&!job) runAi(); else if(!P.ai&&ai==='run'&&!job.c.signal.aborted) stopAi(true); else note(); lay(); },
+      if(photoAI.fix&&P.ai>0&&ai==='none'&&!job) runAi(); else if(!P.ai&&ai==='run'&&!job.c.signal.aborted) stopAi(true); else note(); lay(); },
     before:on=>eraser.hide(on),
     // 저장하기 전에 남은 계산이 끝나기를 기다린다
     async settle(tell){ await opened; while(eraser.loop||job){ tell(job?'AI 노이즈 제거가 끝나기를 기다리고 있어요. ':'지운 곳을 채우고 있어요.',job?$('aiBar').value:null); await Promise.race([eraser.loop,job?.done,new Promise(r=>setTimeout(r,300))].filter(Boolean)); } },

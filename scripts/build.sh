@@ -1,7 +1,7 @@
 #!/bin/sh
 # web/ 소스를 실행할 수 있는 형태로 모은다.
 #   app: 안드로이드 앱용(www/). 인터넷 없이 열리도록 앱 안의 글꼴을 쓴다.
-#   desktop: PC 앱용(desktop/www/). 내용은 app과 같다.
+#   desktop: PC 앱용(desktop/www/). AI 노이즈 제거와 AI 선명 효과는 여기에만 있다(web에도 있지만 배포하지 않는다).
 #   web: 웹용(dist-web/).
 #   nas: 시놀로지에 까는 웹 버전용(dist-nas/). 패키지로 묶는 일은 build-spk.sh가 한다.
 set -e
@@ -25,9 +25,16 @@ if [ "$OUT" != dist-web ]; then
   sed -i.bak '/fonts.googleapis.com/d' "$OUT/index.html"; rm "$OUT/index.html.bak"
   { echo '@font-face{font-family:Jua;src:url(jua-logo.woff2) format("woff2")}'; cat web/style.css; } > "$OUT/style.css"
 fi
+# 안드로이드 앱과 시놀로지에서는 AI 노이즈 제거와 AI 선명 효과를 뺀다. 화면은 data-ai를 보고 숨긴다(web/ai.js의 fix)
+# super.onnx는 슈퍼 해상도가 쓰므로 남긴다
+if [ "$OUT" = www ] || [ "$OUT" = dist-nas ]; then
+  rm "$OUT/vendor/models/denoise.onnx"
+  sed -i.bak 's/<html lang="ko">/<html lang="ko" data-ai="off">/' "$OUT/index.html"; rm "$OUT/index.html.bak"
+  grep -q 'data-ai="off"' "$OUT/index.html" || { echo "AI 노이즈 제거와 AI 선명 효과를 빼지 못했어요" >&2; exit 1; }
+fi
 if [ "$OUT" = dist-nas ]; then
   # data-nas: 화면이 자기가 깔린 시놀로지에 연결한다(web/nas-web.js)
-  sed -i.bak 's/<html lang="ko">/<html lang="ko" data-nas="web">/' "$OUT/index.html"
+  sed -i.bak 's/<html lang="ko"/& data-nas="web"/' "$OUT/index.html"
   # DSM의 웹 서버가 .mjs를 스크립트로 알려 주지 않으면 브라우저가 거절하므로 .js로 바꾼다
   for f in "$OUT"/vendor/ort/*.mjs; do mv "$f" "${f%.mjs}.js"; done
   sed -i.bak -e 's/ort\.webgpu\.min\.mjs/ort.webgpu.min.js/' \

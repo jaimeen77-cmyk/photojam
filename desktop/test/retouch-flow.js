@@ -99,6 +99,6 @@ async function phone(page) {
   await page.tap('#tabs [data-t=erase]'); assert.ok(await page.isVisible('#eraseSize')); await paint(page, '#eraseOk', () => page.tap('#eraseOk')); await page.tap('#eraseClear'); await gen(page, '#eraseOk');
   const seen = () => page.evaluate(() => { const b = document.getElementById('eraseOk'), r = b.getBoundingClientRect(); return r.height >= 44 && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === b; }), size = page.viewportSize();
   await stroke(page); assert.ok(await seen(), '지우기가 가려지지 않는다'); await page.setViewportSize({ width: size.height, height: size.width }); await page.waitForTimeout(300); assert.ok(await seen(), '눕혀도 보인다'); await shot(page, '62-휴대폰 눕혀 지우기'); await page.setViewportSize(size); await page.waitForTimeout(300); await page.tap('#eraseClear');
-  await fold.only(page, 'detail'); assert.ok(await page.isVisible('#aiGo')); await fold.only(page, 'basic'); assert.equal(await page.evaluate(() => document.body.classList.contains('erasing')), false);
+  await fold.only(page, 'basic'); assert.equal(await page.evaluate(() => document.body.classList.contains('erasing')), false);
 }
 module.exports = { engine, pc, phone };
