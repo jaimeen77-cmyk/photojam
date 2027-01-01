@@ -115,6 +115,7 @@ function refresh(){ clearTimeout(laterT); laterT=0; const at=looking?where(looki
   fail(used().map(w=>book(w.onPc,w.dir)).find(b=>b?.err)); $('gridTidy').hidden=!root||pcOn&&!pc.show; $('gridTidy').textContent=pcOn?'탐색기에서 열기':'정리'; $('gridTidy').title=(pcOn?'':'이름 변경, 공유: ')+here;
   if(picks.size>1||many&&picks.size){ const now=new Set(list.map(p=>p.key)); for(const k of [...picks]) if(!now.has(k)) picks.delete(k); if(many&&!picks.size){ many=false; sel=null; } if(picks.size&&!picks.has(sel)) sel=[...picks].pop(); } // 여러 장을 골랐을 때 안 보이게 된 사진은 고른 것에서 뺀다
   $('gridFilm').hidden=list.length<2; if(body.classList.contains('gridOn')) unseen(); search.draw(all); tree(); grid.draw(); film.draw(); panel.show(chosen()); count();
+  const n=where(); if(n>=0&&!body.classList.contains('filmOn')) body.classList.add('filmOn'); if(n>=0&&chase===cur) film.reveal(n); // 폴더를 읽기 전에 연 사진도 읽는 대로 아래에 사진 띠를 보여 준다
   const i=at<0?-1:where(looking); if(i>=0&&i!==at) grid.reveal(i); } // 화면 맞춤에서는 순서나 장수가 바뀌어도 보던 사진을 그대로 보여 준다
 const again=()=>{ refresh(); if(!looking||where(looking)<0) $('grid').scrollTop=0; }; // 조건이나 순서를 바꾼 뒤. 크게 보던 사진이 없으면 처음부터 보여 준다
 
@@ -215,6 +216,7 @@ function photos(host,row,film){
 const grid=photos($('grid'),false), film=photos($('film'),true,true), low=photos($('gridFilm'),true), where=(k=cur)=>list.findIndex(p=>p.key===k);
 const chosen=()=>{ const k=body.classList.contains('gridOn')?sel:cur; return k?all.find(p=>p.key===k)||null:null; };
 let openT=0;
+let chase=null; for(const e of ['wheel','pointerdown']) $('film').addEventListener(e,()=>{ chase=null; },{passive:true}); // 밖에서 연 사진. 폴더를 읽는 동안 사진 띠가 이 사진을 따라간다. 띠를 직접 움직이면 그만둔다
 /* 여러 장 고르기. picks: 고른 사진들, sel: 그 가운데 정보를 보여 주는 사진, from: 범위 선택을 시작한 사진 */
 const picked=()=>list.filter(p=>picks.has(p.key));
 function count(){ arrange.draw(); const n=picks.size; $('gridPick').hidden=n<2&&!many; $('pickInfo').textContent=n+'장 선택함'; const l=n&&!$('gridPick').hidden?picked():[]; $('pickMake').disabled=stills(l).length<2; $('pickSave').disabled=!sendable(l).length; $('infoSave').hidden=!sendable(n?picked():[chosen()].filter(Boolean)).length; const s=l.reduce((m,p)=>Math.min(m,info.stars(p)),l.length?5:0); for(const b of $('pickStars').children) b.classList.toggle('on',b.dataset.v<=s); $('infoMany').hidden=n<2; $('infoMany').textContent=n<2?'':n+'장 선택함. 별점, 내보내기, 이동, 삭제는 모두에 적용돼요.'; }
@@ -269,7 +271,7 @@ $('infoClose').onclick=unselect;
 function step(d){ const i=where(); let j=i+d; while(list[j]&&PhotojamSynology.plays(list[j].name)) j+=d; const p=list[j]; if(i<0||!p) return i>=0; opened(p.key); clearTimeout(openT); if(app.ready(p)) start(p); else { if(link(p.key)) app.peek(link(p.key)); openT=setTimeout(()=>start(p),250); } return true; }
 let way=1; // 바로 앞 사진으로 갔으면 -1. 미리 열 사진을 그쪽에서 고른다
 // k가 없으면 목록에 없는 사진을 "열기"로 연 것이다. 전에 고른 것을 잊어, 목록에 다녀와도 연 사진으로 돌아간다
-function opened(k){ if(!k&&sel){ many=false; picks.clear(); sel=from=last=null; count(); } if(cur===(k||null)) return; const was=where(); cur=k||null; way=was>0&&where()===was-1?-1:1; if(cur){ sel=cur; many=false; picks.clear(); picks.add(sel); from=sel; count(); } body.classList.toggle('filmOn',where()>=0); film.reveal(where()); grid.draw(); panel.show(chosen()); }
+function opened(k){ if(k!==chase) chase=null; if(!k&&sel){ many=false; picks.clear(); sel=from=last=null; count(); } if(cur===(k||null)) return; const was=where(); cur=k||null; way=was>0&&where()===was-1?-1:1; if(cur){ sel=cur; many=false; picks.clear(); picks.add(sel); from=sel; count(); } body.classList.toggle('filmOn',where()>=0); film.reveal(where()); grid.draw(); panel.show(chosen()); }
 // 목록에서 화살표로 옮기고(Shift와 함께면 범위를 넓히고), Ctrl+A로 모두 고르고, Esc로 하나만 남기고, Enter로 보정하고, Delete로 휴지통에 보내고, 0~5로 별을 매긴다
 addEventListener('keydown',e=>{ if(!body.classList.contains('gridOn')||document.querySelector('dialog[open]')||e.altKey) return;
   // Delete는 "모두 선택"이나 왼쪽 폴더의 네모를 누른 바로 뒤에도 된다. 글자를 쓰는 칸에서만 뺀다
@@ -319,7 +321,12 @@ function linked(i){ nasOn=i.on; roots.nas=i.ready?i.works:[]; if(!i.ready){ for(
 $('info').hidden=false; setSide(side); empty();
 // 내보낼 사진들. null이면 고르는 중이 아니라서 지금 연 사진을 내보낸다. cur: 사진 띠에서 고르지 않은, 지금 연 사진
 function targets(){ const g=body.classList.contains('gridOn'); if(!g&&!(ticking&&ticks.size)) return null; const all=g?picked():ticked(), l=sendable(all); return {list:l,all,skip:all.length-l.length,cur:!g&&!ticks.has(cur)&&list.find(p=>p.key===cur)||null}; }
-return { info:linked, addNas, facts:async p=>{ const m=await info.load(p); return {m,day:m.day||info.day(p)}; }, rail, dragOver:arrange.over, dragLeave:arrange.leave, drop:arrange.drop, show, step, opened, next(n){ const i=where(); return i<0?[]:Array.from({length:n},(_,k)=>list[i+way*(k+1)]).filter(p=>p&&!PhotojamSynology.plays(p.name)); }, closeTree:()=>closeTree()||(body.classList.contains('gridOn')?(many||picks.size>1)&&none():ticking&&(strip(false),true)), picked, // closeTree, back: 휴대폰의 뒤로 가기
+// 탐색기나 "열기"로 연 사진(o: main.js의 bring). 켜 둔 폴더는 그대로 두고 그 사진의 폴더도 켜고, 새로 생긴 파일까지 보이게 다시 읽는다
+let guest=false;
+function outside(o){ const {item,root:r,at}=o, p={...item,key:keyOf(true,item.ref.path),dir:at,out:true}; guest=true; roots.pc=o.dirs; setup(); if(search.active()) search.clear();
+  if(!shown(true,at)) mark(true,at,true); pcOn=true; root=r; here=at; reach(true,r,at); chase=p.key;
+  const x=book(true,r)?.x; if(x?.dirs.has(at)) put(x,{...item},at); read(true,r,true); refresh(); feed(); return p; }
+return { info:linked, addNas, outside, facts:async p=>{ const m=await info.load(p); return {m,day:m.day||info.day(p)}; }, rail, dragOver:arrange.over, dragLeave:arrange.leave, drop:arrange.drop, show, step, opened, next(n){ const i=where(); return i<0?[]:Array.from({length:n},(_,k)=>list[i+way*(k+1)]).filter(p=>p&&!PhotojamSynology.plays(p.name)); }, closeTree:()=>closeTree()||(body.classList.contains('gridOn')?(many||picks.size>1)&&none():ticking&&(strip(false),true)), picked, // closeTree, back: 휴대폰의 뒤로 가기
   // 목록 위에 열린 상세 정보나 검색 칸을 하나 닫는다. 검색 조건은 그대로 둔다
   back(){ if(!body.classList.contains('gridOn')) return false; if(body.classList.contains('picked')&&!body.classList.contains('infoOff')&&getComputedStyle($('info')).display!=='none'){ unselect(); return true; } if($('find').hidden) return false; $('findBtn').click(); return true; },
   onTarget:f=>{ target=f; },
@@ -336,9 +343,9 @@ return { info:linked, addNas, facts:async p=>{ const m=await info.load(p); retur
   // 목록에 있는 RAW를 찍은 카메라들. RAW를 열 때 나오는 이름처럼 회사 이름을 앞에 붙이고, 회사를 모르는 것은 열어 본 뒤에 나온다
   cameras:()=>[...new Set(all.filter(p=>PhotojamInfo.raw(p.name)).map(p=>info.get(p)?.cam).filter(Boolean).map(c=>/^(ILCE|ILME|ILCA|SLT|NEX|DSC|ZV)-/.test(c)?'Sony '+c:/^(DMC|DC)-/.test(c)?'Panasonic '+c:/^(X-|GFX)/.test(c)?'Fujifilm '+c:c).filter(c=>c.includes(' ')))],
   onBook(f){ onBook.push(f); for(const b of books.values()) if(b.x?.done) f(b.key+'/',stills(b.x.photos),b.x.bad>0); }, onDrop:f=>{ onDrop.push(f); },
-  async start(){ try{ const l=await pc?.info(), i=await ns.info(); nasOn=i.on; roots.pc=l?.dirs||[]; roots.nas=i.ready?i.works:[]; wake(l?.on&&l.dir?{onPc:true,dir:l.dir,at:l.at}:i.ready&&i.work?{onPc:false,...i.work}:works()[0]); }catch(e){ console.error(e); }
-    if(!works().length&&narrow.matches) try{ if(!localStorage.getItem('photojam-tree')){ localStorage.setItem('photojam-tree','1'); setSide('folder'); drawTree(true); } }catch{} // 휴대폰에서 처음 켜면 폴더창을 한 번 열어 보여 준다
-    return show(true); },
+  async start(quiet){ try{ const l=await pc?.info(), i=await ns.info(); nasOn=i.on; roots.pc=l?.dirs||[]; roots.nas=i.ready?i.works:[]; wake(l?.on&&l.dir?{onPc:true,dir:l.dir,at:l.at}:i.ready&&i.work?{onPc:false,...i.work}:works()[0]); }catch(e){ console.error(e); }
+    if(!quiet&&!works().length&&narrow.matches) try{ if(!localStorage.getItem('photojam-tree')){ localStorage.setItem('photojam-tree','1'); setSide('folder'); drawTree(true); } }catch{} // 휴대폰에서 처음 켜면 폴더창을 한 번 열어 보여 준다
+    return !quiet&&!guest&&show(true); }, // quiet: 사진을 열면서 켰으면 목록 대신 그 사진을 보여 준다
   // 보정한 사진은 목록에서도 보정한 모습으로 보인다
   edited(k,on,quiet){ on?edited.add(k):edited.delete(k); if(quiet) return; const p=list.find(p=>p.key===k); if(!p) return; const u=link(k); urls.delete(k); if(need(p)>=0){ wait.set(k,p); pump(); } if(u) setTimeout(()=>URL.revokeObjectURL(u),3000); grid.draw(); film.draw(); },
   // 새로 만든 파일을 바로 목록에 넣어 고르고, 폴더를 다시 읽는다

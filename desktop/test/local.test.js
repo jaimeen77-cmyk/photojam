@@ -1,6 +1,6 @@
 // PC 작업 폴더: 폴더 밖 막기, 목록, RAW 안의 작은 그림
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
-const { move, copy, put, trash, why, scan, thumb, part, preview, within, any, show } = require('../local.js');
+const { move, copy, put, trash, why, scan, thumb, part, preview, within, any, home, show } = require('../local.js');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'photojam-')), jpeg = Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.alloc(40000)]);
 test('고른 폴더 밖은 읽지 않는다', () => {
   const r = show(tmp); assert.equal(within(r, r + '/a/b.jpg'), path.join(tmp, 'a', 'b.jpg')); assert.equal(within(r, r), path.resolve(tmp)); assert.ok(within(r, r + '/..사진/a.jpg'));
@@ -20,6 +20,12 @@ test('RAW에서 카메라가 넣은 그림과 방향을 꺼낸다', async () => 
   const ifd = Buffer.alloc(2 + 24 + 4); ifd.writeUInt16LE(2, 0); [[0x201, b.length + jpeg.length + ifd.length], [0x202, big.length]].forEach(([t, v], i) => { const o = 2 + i * 12; ifd.writeUInt16LE(t, o); ifd.writeUInt16LE(4, o + 2); ifd.writeUInt32LE(1, o + 4); ifd.writeUInt32LE(v, o + 8); });
   const head = Buffer.concat([b, jpeg]); head.writeUInt32LE(head.length, 8 + 2 + 36); fs.writeFileSync(f, Buffer.concat([head, ifd, big])); assert.deepEqual((await thumb(f)).data, jpeg); assert.deepEqual((await thumb(f, null, true)).data, big, '얼굴을 찾을 때는 큰 그림'); assert.deepEqual((await thumb(f, null, 800)).data, big, '크게 보는 목록에서도');
   fs.writeFileSync(f, b); await assert.rejects(preview(f), /range/, '잘린 파일'); fs.writeFileSync(f, 'II'); await assert.rejects(preview(f));
+});
+test('밖에서 연 사진의 작업 폴더를 찾는다', () => {
+  const p = (...a) => path.join(tmp, ...a), s = (...a) => show(p(...a));
+  assert.deepEqual(home([], p('가', '1.arw')), { root: s('가'), at: s('가') }); assert.deepEqual(home([s('가')], p('가', '1.arw')), { root: s('가'), at: s('가') });
+  assert.deepEqual(home([s('가'), s('가', '나')], p('가', '나', '다', '1.arw')), { root: s('가', '나'), at: s('가', '나', '다') }, '가장 가까운 작업 폴더');
+  assert.deepEqual(home([s('가')], p('가나', '1.arw')), { root: s('가나'), at: s('가나') }, '이름의 앞만 같은 폴더'); assert.deepEqual(home([s('가')], p('가', '.숨김', '1.arw')), { root: s('가', '.숨김'), at: s('가', '.숨김') }, '목록에 안 나오는 폴더');
 });
 test('파일의 일부만 읽는다', async () => { const f = path.join(tmp, 'p.jpg'); fs.writeFileSync(f, '0123456789'); assert.equal((await part(f, 0, 4)).toString(), '0123'); assert.equal((await part(f, 8, 100)).toString(), '89'); assert.equal((await part(f, 50, 10)).length, 0); });
 test('옮길 때 덮어쓰지 않고, 실패하면 원본이 남는다', async () => {
