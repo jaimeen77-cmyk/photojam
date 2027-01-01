@@ -2,7 +2,7 @@
 //   const shots=PhotojamShots({...}); const c=await shots.frame(사진, 긴 변 픽셀 또는 0=원본 크기, 글=>…); … c.width=c.height=0; shots.close()
 // 한 번에 한 장씩만 연다. 메모리를 아끼려고 다 쓴 캔버스는 부른 쪽이 비우고, 다 끝나면 close()로 그래픽 메모리를 돌려준다
 //   자동 보정: const r=shots.ready(사진, 멈춤 신호)로 미리 읽고 현상해 두고, shots.auto(사진, 기억해 둔 값, 글=>…, r)로 잰다. ready는 여러 장을 함께 해도 된다. quick(파일, 멈춤 신호): 재는 데 쓸 작은 RAW 현상
-//   get: 기억해 둔 값, aiGet, aiKey: 기억해 둔 AI 결과와 그 이름, aiKeep(이름,결과): 기억해 두기, read(사진): 원본 파일, thumb(사진,크기): 목록의 그림, isRaw, bitmap, develop(파일,세밀하게,알림): RAW 현상. 현상해 둔 것이 없을 때만 알림을 부른다, profiles(E,파일이나 현상 결과): 카메라 프로필, begin(E,카메라,기억해 둔 값): 연 적이 없는 RAW의 처음 보정값 {p,find}, starts(사진): RAW 기본 프리셋으로 시작하는 사진인지, zero, same, phone
+//   get: 기억해 둔 값, aiGet, aiKey: 기억해 둔 AI 결과와 그 이름, aiKeep(이름,결과,남는 자리에만): 기억해 두기, read(사진): 원본 파일, thumb(사진,크기): 목록의 그림, isRaw, bitmap, develop(파일,세밀하게,알림): RAW 현상. 현상해 둔 것이 없을 때만 알림을 부른다, profiles(E,파일이나 현상 결과): 카메라 프로필, begin(E,카메라,기억해 둔 값): 연 적이 없는 RAW의 처음 보정값 {p,find}, starts(사진): RAW 기본 프리셋으로 시작하는 사진인지, zero, same, phone
 self.PhotojamShots=({get,aiGet,aiKey,aiKeep,read,thumb,isRaw,bitmap,develop,quick,profiles,begin,starts,zero,same,phone})=>{
 let E=null, last=Promise.resolve();
 const size=(w,h,n)=>{ const f=n?Math.min(1,n/Math.max(w,h)):1; return [Math.max(1,Math.round(w*f)),Math.max(1,Math.round(h*f))]; };
@@ -12,18 +12,18 @@ function shrink(src,n){ let w=src.width, h=src.height, from=src; const [W,H]=siz
 const long=b=>Math.max(b.width,b.height);
 
 // 사진을 연 뒤에 계산해야 하는 것을 모두 넣는다: 지우개, AI 노이즈 제거, AI 선명 효과, AI 마스크의 자리, 얼굴. E에 그 사진이 들어 있어야 한다
-// stop: 멈춤 신호. 주면 새로 계산한 AI 결과를 기억해 두고(aiKeep), 기억해 둔 이름들을 돌려준다. 그 사진을 열면 보정 화면이 그대로 쓴다
-async function extras(P,find,f,fine,p,tell,stop){ const keys=[];
+// 새로 계산한 AI 결과는 기억해 두어(aiKeep) 다시 내보내거나 그 사진을 열 때 그대로 쓴다
+// stop: 멈춤 신호. 미리 계산해 둘 때만 주고, 기억해 둔 이름들을 돌려준다. 없으면(내보내기, 만들기) 디스크 캐시에 남는 자리가 있을 때만 기억한다. 차례를 기다리는 다른 사진의 결과를 밀어내면 그 사진을 다시 계산해야 한다
+async function extras(P,find,f,fine,p,tell,stop){ const keys=[], keep=async(k,sig,pack)=>{ tell('결과를 저장하는 중이에요'); try{ await aiKeep(k,{sig,blob:await pack()},!stop); }catch(x){ if(stop) throw x; console.warn(x); } };
   const sig=[f.name,f.size].join('|')+(fine?'|fine':'')+'|'+E.w+'x'+E.h, id=aiKey(p.key,fine), tile=phone?256:512, pct=t=>q=>tell(t+' '+Math.round(q*100)+'%');
   // 지우개, AI 노이즈 제거, AI 선명 효과: 보정할 때 기억해 둔 결과를 쓰고, 없으면 다시 계산한다
   const er=new PhotoErase(E,{small:phone,busy(){},done(){},fail(){}});
   if(P.erase.length){ tell('지운 곳을 채우는 중이에요'); const old=await aiGet('fix:'+id); if(old?.sig===sig) for(const [i,v] of old.m) er.fills.set(i,v); await er.want(P.erase); }
   if(photoAI.fix&&P.ai>0){ const old=await aiGet('ai:'+id); let ok=false; if(old?.sig===PhotoDenoise.tag(sig)) try{ await PhotoDenoise.unpack(E,old.blob); ok=true; }catch(x){ console.warn(x); }
     if(!ok) await PhotoDenoise.run(E,(...a)=>er.before('under',...a),{tile,signal:stop,progress:pct('노이즈를 지우는 중이에요')}); E.touchRes(); er.layAll(); if(er.on.length) E.touchRes();
-    if(stop){ if(!ok){ tell('결과를 저장하는 중이에요'); await aiKeep('ai:'+id,{sig:PhotoDenoise.tag(sig),blob:await PhotoDenoise.pack(E,(...a)=>er.before('res',...a))}); } keys.push('ai:'+id); } }
-  if(photoAI.fix&&P.ais>0){ const old=await aiGet('ais:'+id), key=PhotoSharpen.tag(sig)+'|'+JSON.stringify(P.erase), px=old?.sig===key&&new Uint8Array(await new Response(old.blob.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()),
-      ok=px&&px.length===E.w*E.h; if(ok){ E.startSharp(); E.pokeSharp(0,0,E.w,E.h,px); } else await PhotoSharpen.run(E,{tile:phone?224:480,signal:stop,progress:pct('선명하게 하는 중이에요')}); E.touchSharp();
-    if(stop){ if(!ok){ tell('결과를 저장하는 중이에요'); await aiKeep('ais:'+id,{sig:key,blob:await PhotoSharpen.pack(E)}); } keys.push('ais:'+id); } }
+    if(!ok) await keep('ai:'+id,PhotoDenoise.tag(sig),()=>PhotoDenoise.pack(E,er)); keys.push('ai:'+id); }
+  if(photoAI.fix&&P.ais>0){ const name=PhotoSharpen.tag(sig)+'|', ok=await PhotoSharpen.unpack(E,await aiGet('ais:'+id),name,P.erase).catch(x=>{ console.warn(x); return false; });
+    if(!ok) await PhotoSharpen.run(E,{tile:phone?224:480,signal:stop,progress:pct('선명하게 하는 중이에요')}); E.touchSharp(); if(!ok) await keep('ais:'+id,name+JSON.stringify(P.erase),()=>PhotoSharpen.pack(E)); keys.push('ais:'+id); }
   if(find){ tell('마스크를 넣을 곳을 찾는 중이에요'); const found={}, out=[]; for(const m of PhotojamMasks.copy(find)){ let dead=false; m.id=Math.random().toString(36).slice(2); // app.js의 refit과 같은 규칙
       for(const q of [...m.parts]){ q.id=Math.random().toString(36).slice(2); if(q.kind!=='ai') continue; const k=q.what==='back'?'subject':q.what; if(!(k in found)) found[k]=await PhotojamAiMask.find(k,E,zero()); if(found[k]) q.data=found[k]; else { if(q.op==='int') dead=true; m.parts=m.parts.filter(o=>o!==q); } }
       if(!dead&&m.parts.length&&m.parts[0].op==='add') out.push(m); } P.masks=[...out,...P.masks].slice(0,16); }

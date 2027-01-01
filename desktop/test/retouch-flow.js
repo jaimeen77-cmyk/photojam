@@ -34,7 +34,7 @@ async function engine(page) {
       for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) big[c * n + i] = Math.round((.45 + t[i] * k) * 255) / 255; const d = await PhotoDenoise.tile(big, w, w), one = sd(big.map((v, i) => v + d[i])), low = await PhotoDenoise.coarse(big, d, w, w), all = sd(big.map((v, i) => v + d[i] + low[i % n])); out.coarse = [sd(big), one, all];
       // 모델이 색을 조금 바꿔도 넓은 곳의 평균은 그대로 두고, 잔 노이즈를 지우는 값은 남긴다
       const v = Float32Array.from({ length: n * 3 }, (x, i) => .01 + (i % 7 - 3) * .01), f = PhotoDenoise.level(v.slice(), w, w); out.level = [f.reduce((a, b) => Math.max(a, Math.abs(b)), 0), f.reduce((m, x, i) => Math.max(m, Math.abs(x - v[i] + .01)), 0)]; }
-    const blob = await PhotoDenoise.pack(E, (...a) => er.before('res', ...a)); await er.want([]); out.undone = diff(first, px()); const bare = px({ ai: 100 });
+    const blob = await PhotoDenoise.pack(E, er); await er.want([]); out.undone = diff(first, px()); const bare = px({ ai: 100 });
     await PhotoDenoise.unpack(E, blob); E.touchRes(); out.cache = diff(bare, px({ ai: 100 }));
     // 한 물체를 여러 번 칠하면 한 항목으로, 떨어진 곳은 따로. 붓 크기가 달라도 된다. 가까운 두 물체는 서로를 옮겨 오지 않는다
     const l = er.join([{ id: 'a', r: 12 / W, p: [200 / W, .5, 200 / W, .52] }, { id: 'far', r: 6 / W, p: [.1, .1] }, { id: 'b', r: 16 / W, p: [222 / W, .5] }, { id: 'c', r: 12 / W, p: [210 / W, 128 / H, 210 / W, 172 / H] }, { id: 'x', r: 12 / W, p: [190 / W, 135 / H, 230 / W, 165 / H] }, { id: 'y', r: 12 / W, p: [190 / W, 165 / H, 230 / W, 135 / H] }]);

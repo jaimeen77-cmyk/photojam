@@ -2,7 +2,7 @@
 // 보정값과 별점은 여기에 들지 않는다. 비워도 사진과 보정은 그대로다.
 //   AI 결과는 app.js의 저장소(IndexedDB)에 'ai:', 'ais:'로 두고 여기서는 크기만 센다. RAW는 한 장이 수백 MB라 브라우저의 파일 저장소(OPFS)에 픽셀을 두고, 나머지 값만 저장소에 둔다
 self.PhotojamDisk=({get,put,del,limit})=>{ // get, put, del: app.js의 저장소, limit(): 바이트
-  const NAME='photojam-raw'+(self.photojamNS||''), STEP=16<<20, raw=e=>e.k.startsWith('raw:');
+  const NAME='photojam-raw'+(self.photojamNS||''), STEP=16<<20, RAWS=4, raw=e=>e.k.startsWith('raw:');
   let list=null, line=Promise.resolve(); const queue=f=>{ const r=line.then(f); line=r.catch(e=>console.warn('디스크 캐시',e)); return r; }; // 한 번에 하나씩 해서 목록이 어긋나지 않게 한다
   const files=(async()=>{ try{ const d=await navigator.storage.getDirectory(); return await d.getDirectoryHandle(NAME,{create:true}); }catch{ return null; } })(); // 쓸 수 없는 브라우저에서는 RAW를 두지 않는다
   // RAW를 현상하는 프로그램이 바뀌면 옛 결과를 쓰지 않는다
@@ -15,11 +15,13 @@ self.PhotojamDisk=({get,put,del,limit})=>{ // get, put, del: app.js의 저장소
     save(); for(const k of ['aiList','aisList']) del(k); return list; }
   const save=()=>put('disk',list), sum=l=>l.reduce((n,e)=>n+e.n,0);
   async function drop(e){ list=list.filter(x=>x!==e); await del(e.k); if(raw(e)) await (await files)?.removeEntry(e.k.slice(4)).catch(()=>{}); }
-  // need: 새로 넣을 크기. RAW와 AI 결과 가운데 절반을 넘게 쓰는 쪽에서 오래된 것을 버린다. AI 결과는 다시 만드는 데 오래 걸려서 RAW에 밀려나지 않게 한다. keep: 버리지 않을 것
-  async function trim(need=0,keep='',isRaw=false){ const max=limit(); for(;;){ if(sum(list)+need<=max) return; const r=list.filter(raw), a=list.filter(e=>!raw(e)), many=sum(r)+(isRaw?need:0)>max/2; const e=[...(many?[a,r]:[r,a])].flatMap(l=>l.filter(e=>e.k!==keep)).at(-1); if(!e) return; await drop(e); } }
+  // need: 새로 넣을 크기. RAW가 4분의 1을 넘게 쓰면 RAW에서, 아니면 AI 결과에서 오래된 것을 버린다. RAW는 몇 초면 다시 현상하지만 AI 결과는 몇 분이 걸려서, RAW에 밀려나지 않게 한다. keep: 버리지 않을 것
+  async function trim(need=0,keep='',isRaw=false){ const max=limit(); for(;;){ if(sum(list)+need<=max) return; const r=list.filter(raw), a=list.filter(e=>!raw(e)), many=sum(r)+(isRaw?need:0)>max/RAWS; const e=[...(many?[a,r]:[r,a])].flatMap(l=>l.filter(e=>e.k!==keep)).at(-1); if(!e) return; await drop(e); } }
   return {
     // 저장소에 방금 넣은 AI 결과를 센다
     kept:(k,n)=>queue(async()=>{ await load(); list=[{k,n},...list.filter(e=>e.k!==k)]; await trim(0,k); await save(); }),
+    // 다른 AI 결과를 버리지 않고 넣을 수 있는지
+    room:(k,n)=>queue(async()=>{ await load(); const max=limit(); return sum(list.filter(e=>!raw(e)&&e.k!==k))+n<=max-max/RAWS; }),
     // 아직 버리지 않았는지
     has:k=>queue(async()=>(await load()).some(e=>e.k===k)),
     // 다시 썼으니 나중에 버린다

@@ -54,6 +54,8 @@ self.PhotoErase = class {
   geo(e){ const R=wide(e)*Math.max(this.E.w,this.E.h), f=Math.max(2,R*.14); return {R,f}; }
   box(e,pad){ const {w:W,h:H}=this.E; let a=1e9,b=1e9,c=-1e9,d=-1e9; for(const {p} of parts(e)) for(let i=0;i<p.length;i+=2){ const x=p[i]*W, y=p[i+1]*H; a=Math.min(a,x); c=Math.max(c,x); b=Math.min(b,y); d=Math.max(d,y); }
     const x=Math.max(0,Math.floor(a-pad)), y=Math.max(0,Math.floor(b-pad)); return {x,y,w:Math.min(W,Math.ceil(c+pad))-x,h:Math.min(H,Math.ceil(d+pad))-y}; }
+  // 그 획을 지울 때 원본을 고쳐 쓰는 네모난 자리
+  spot(e){ const {R,f}=this.geo(e); return this.box(e,R+f+20); }
   // 획 목록에 맞춰 조각을 빼고 더한다. 채우는 데 시간이 걸리므로 끝나면 풀리는 약속을 돌려준다
   want(list){ this.list=list; const g=this.gen; if(this.now?.ai&&!list.some(e=>e.id===this.now.id)) this.quit?.(); // 오래 걸리는 AI 계산은 취소하면 바로 멈춘다
     return this.loop??=this.go(g).finally(()=>{ if(g===this.gen){ this.loop=null; this.busy(null); } }); }
@@ -89,7 +91,7 @@ self.PhotoErase = class {
     return {w:cw,h:ch,px,k,from,box:[x0,y0,w,h],x:(x0+cx*sx)/E.w,y:(y0+cy*sy)/E.h,sx:sx/E.w,sy:sy/E.h}; // from: 원본 크기로 채웠을 때, 칸마다 옮겨 온 자리(box 안의 번호)
   }
   push(e){
-    const E=this.E, F=this.fills.get(e.id), {R,f}=this.geo(e), b=this.box(e,R+f+20), n=b.w*b.h, under=E.readSrc(b.x,b.y,b.w,b.h), over=under.slice(), d=field(E,e,b.x,b.y,1,1,b.w,b.h,R+f+1);
+    const E=this.E, F=this.fills.get(e.id), {R,f}=this.geo(e), b=this.spot(e), n=b.w*b.h, under=E.readSrc(b.x,b.y,b.w,b.h), over=under.slice(), d=field(E,e,b.x,b.y,1,1,b.w,b.h,R+f+1);
     const sx=F.sx*E.w, sy=F.sy*E.h, own=1/Math.max(1,sx,sy), a=new Float32Array(n), grain=new Int8Array(n*3);
     let s=1; for(const c of e.id) s=Math.imul(s,31)+c.charCodeAt(0)|0; const rnd=()=>{ s=s+0x6D2B79F5|0; let t=Math.imul(s^s>>>15,1|s); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; };
     // 줄여서 채운 곳은 노이즈가 사라져 매끈하므로 주변만큼 되살린다
@@ -113,8 +115,9 @@ self.PhotoErase = class {
   hide(on){ if(on===this.hidden) return; this.hidden=on; if(!this.on.length) return; const E=this.E;
     for(const it of on?[...this.on].reverse():this.on) E.writeSrc(it.x,it.y,it.w,it.h,this.loose(on?it.under:it.over)); E.touchSrc(); }
   // 조각을 얹기 전의 값. 원본 픽셀(key: under)이나 차이값(key: res)
-  before(key,x,y,w,h){ const d=key==='under'?this.E.readSrc(x,y,w,h):this.E.readRes(x,y,w,h); if(this.hidden&&key==='under') return d;
-    for(const it of [...this.on].reverse()){ if(!it[key]) continue; const a=Math.max(x,it.x), b=Math.max(y,it.y), c=Math.min(x+w,it.x+it.w), e=Math.min(y+h,it.y+it.h), m=key!=='under'?v=>v:this.E.isRaw?v=>v/21845-1:v=>v/255; if(a>=c) continue;
+  // tex, on: 저장하는 동안 다른 사진을 열었을 때, 앞 사진의 차이값 텍스처와 그 위에 얹은 조각들
+  before(key,x,y,w,h,tex=this.E.res,on=this.on){ const d=key==='under'?this.E.readSrc(x,y,w,h):this.E.peek(tex,x,y,w,h,0,new Uint8Array(w*h*4)); if(this.hidden&&key==='under') return d;
+    for(const it of [...on].reverse()){ if(!it[key]) continue; const a=Math.max(x,it.x), b=Math.max(y,it.y), c=Math.min(x+w,it.x+it.w), e=Math.min(y+h,it.y+it.h), m=key!=='under'?v=>v:this.E.isRaw?v=>v/21845-1:v=>v/255; if(a>=c) continue;
       for(let j=b;j<e;j++) for(let i=a,o=((j-y)*w+a-x)*4,s=((j-it.y)*it.w+a-it.x)*4;i<c;i++,o+=4,s+=4) for(let q=0;q<4;q++) d[o+q]=m(it[key][s+q]); }
     return d; }
 };

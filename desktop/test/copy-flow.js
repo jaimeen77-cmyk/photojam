@@ -40,6 +40,28 @@ async function pc(page, app, tmp, shot = async () => {}) {
   await page.evaluate(() => { self.slow = 0; }); await ran(); await open(fresh[0]); await quiet(); assert.deepEqual([await value('exp'), await value('ai'), await value('ais')], ['1', '60', '40']); assert.equal(await ran(), 'ai,ais');
   // AI 설정을 빼고 복사하면 묻지 않는다. 사진 띠에서도 똑같이 된다
   await right(strip(page, a)); await item('보정 복사').click(); await page.uncheck('#part_ai'); await page.uncheck('#part_ais'); await page.click('#partGo'); await said('복사했어요'); await page.click('#stripBtn'); await strip(page, b).click(); await strip(page, d).click(); await right(strip(page, d)); await shot('사진 띠 동기화'); await item('보정 동기화').click(); await said('2장에 붙여넣었어요'); assert.ok(!await page.isVisible('#whenBox')); await undo(2); await page.click('#stripBtn');
-  await page.evaluate(() => self.unstub()); await page.click('#syncHide'); console.log('우클릭 보정 복사와 동기화 확인 완료');
+  await page.click('#syncHide');
+  await again(page, app, tmp, { dir, photo, open, set, quiet, ran, grid });
+  await page.evaluate(() => self.unstub()); console.log('우클릭 보정 복사와 동기화 확인 완료');
+}
+// 내보낼 때 AI 결과를 다시 계산하지 않는지. 결과를 저장하는 동안 사진을 넘겨도, 선명하게 한 뒤에 더 지워도, 두 번 내보내도
+async function again(page, app, tmp, { dir, photo, open, set, quiet, ran, grid }) {
+  const out = path.join(tmp, '다시 계산하지 않기'), names = ['R1.jpg', 'R2.jpg'], count = await page.locator('#grid button').count(); fs.mkdirSync(out); names.forEach((n, i) => fs.writeFileSync(path.join(dir, n), Buffer.concat([photo, Buffer.from('또 다른 사진' + i)])));
+  if (!await page.isVisible('#grid')) await grid(); await page.click('#gridAgain'); await page.waitForFunction(n => document.querySelectorAll('#grid button').length === n, count + 2);
+  // 흉내 낸 결과에 눈에 띄는 무늬를 넣고, 큰 사진처럼 저장이 오래 걸리게 한다
+  await page.evaluate(() => { const D = PhotoDenoise, S = PhotoSharpen, was = [D.run, S.run, self.CompressionStream], fill = (n, f) => Uint8Array.from({ length: n }, (_, i) => f(i)); self.slowly = 120; self.unpattern = () => { [D.run, S.run, self.CompressionStream] = was; };
+    D.run = async E => { self.ran.push('ai'); E.startRes(D.SCALE); E.writeRes(0, 0, E.w, E.h, fill(E.w * E.h * 4, i => 118 + (i >> 9) % 20)); }; S.run = async E => { self.ran.push('ais'); E.startSharp(); E.pokeSharp(0, 0, E.w, E.h, fill(E.w * E.h, i => 100 + (i >> 5) % 56)); };
+    self.CompressionStream = function (k) { const z = new was[2](k), t = new TransformStream({ async transform(c, o) { await new Promise(r => setTimeout(r, self.slowly)); o.enqueue(c); } }); t.readable.pipeTo(z.writable); return { readable: z.readable, writable: t.writable }; }; });
+  const save = async (n, name, here) => { if (!here) { if (!await page.isVisible('#grid')) await grid(); await tile(page, n).click(); await page.click('#infoSave'); } else await page.click('#save'); await page.selectOption('#target', 'pc'); await app.evaluate(({ dialog }, d) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [d] }); }, out); await page.click('#dirPick'); await page.waitForFunction(d => document.getElementById('dir').textContent === d, out);
+    await page.selectOption('#size', '0'); await page.fill('#saveName', name); await page.click('#saveGo'); await page.waitForFunction(() => document.getElementById('saveInfo').textContent.includes('내보냈어요'), null, { timeout: 60000 }); await page.click('#saveCancel'); return fs.readFileSync(path.join(out, name + '.jpg')); };
+  const [x, y] = names; await open(y); await open(x); await ran(); await set('ai', '60'); await set('ais', '40'); await quiet(); await open(y); assert.equal(await ran(), 'ai,ais');
+  const a = await save(x, '넘긴 뒤'); assert.equal(await ran(), '', '저장하는 동안 사진을 넘겨도 그 결과를 쓴다'); await page.evaluate(() => { self.slowly = 0; });
+  await open(x); await quiet(); const b = await save(x, '연 채로', true); assert.equal(await ran(), ''); assert.ok(a.equals(b), '보던 것과 같은 사진이 나온다');
+  // 선명하게 한 뒤에 지운다
+  await page.click('#tabs [data-t=erase]'); const r = await page.locator('#stage').boundingBox(); await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await page.mouse.down(); await page.mouse.move(r.x + r.width / 2 + 20, r.y + r.height / 2 + 5, { steps: 3 }); await page.mouse.up(); await page.click('#eraseGo'); await page.waitForFunction(() => !document.getElementById('eraseInfo').textContent && !document.getElementById('eraseUndo').disabled, null, { timeout: 60000 }); await page.click('#tabs [data-t=edit]');
+  const c = await save(x, '지우고 연 채로', true); assert.ok(!c.equals(b)); await page.waitForTimeout(900); await open(y); const d = await save(x, '지우고 넘긴 뒤'); assert.equal(await ran(), '', '그 뒤에 지워도 다시 계산하지 않는다'); assert.ok(c.equals(d), '지운 자리까지 같다');
+  // 계산해 둔 것이 없으면 내보내면서 계산하고, 다음에는 그것을 쓴다
+  await page.evaluate(() => { self.keepPut = PhotoDenoise.tag; PhotoDenoise.tag = s => self.keepPut(s) + '새'; }); await save(x, '처음'); assert.equal(await ran(), 'ai'); await save(x, '다시'); assert.equal(await ran(), '', '내보내며 계산한 결과를 기억한다'); await page.evaluate(() => { PhotoDenoise.tag = self.keepPut; self.unpattern(); });
+  console.log('내보낼 때 AI 결과를 다시 쓰는지 확인 완료');
 }
 module.exports = { pc };

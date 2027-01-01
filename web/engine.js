@@ -816,8 +816,11 @@ self.PhotoEngine = class {
   startSharp(){ const gl=this.gl; this.dropSharp(); while(gl.getError()); const t=this.newTex(15,true); gl.texStorage2D(gl.TEXTURE_2D,1+Math.floor(Math.log2(Math.max(this.w,this.h))),gl.R8,this.w,this.h); if(gl.getError()){ gl.deleteTexture(t); throw new Error('memory'); } this.sharp=t; this.sharpOn=false; }
   pokeSharp(x,y,w,h,d){ const gl=this.gl; gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D,this.sharp); gl.pixelStorei(gl.UNPACK_ALIGNMENT,1); gl.texSubImage2D(gl.TEXTURE_2D,0,x,y,w,h,gl.RED,gl.UNSIGNED_BYTE,d); gl.pixelStorei(gl.UNPACK_ALIGNMENT,4); }
   touchSharp(){ const gl=this.gl; gl.activeTexture(gl.TEXTURE15); gl.bindTexture(gl.TEXTURE_2D,this.sharp); gl.generateMipmap(gl.TEXTURE_2D); this.sharpOn=true; }
-  dropSharp(){ if(this.sharp) this.gl.deleteTexture(this.sharp); this.sharp=null; this.sharpOn=false; }
-  dropRes(){ if(this.res) this.gl.deleteTexture(this.res); this.res=null; this.resOn=false; }
+  dropSharp(){ this.toss(this.sharp); this.sharp=null; this.sharpOn=false; }
+  // AI 결과를 저장하는 동안 다른 사진을 열어도 그 텍스처를 끝까지 읽을 수 있게 붙잡아 둔다. 돌려준 함수를 부르면 놓는다
+  hold(tex){ (this.held??=new Map()).set(tex,false); return ()=>{ const gone=this.held.get(tex); this.held.delete(tex); if(gone) this.gl.deleteTexture(tex); }; }
+  toss(tex){ if(!tex) return; if(this.held?.has(tex)) this.held.set(tex,true); else this.gl.deleteTexture(tex); }
+  dropRes(){ this.toss(this.res); this.res=null; this.resOn=false; }
   // 회전, 기울기, 원근, 렌즈 교정을 적용한 틀. w,h: 크기(px), cx,cy: 가운데가 옮겨진 거리, H: 틀에서 원본 방향으로 가는 3×3
   // 빈 모서리가 없도록 안쪽만 쓴다
   frame(P) {

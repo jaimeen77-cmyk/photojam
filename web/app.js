@@ -115,8 +115,10 @@ const undoable=()=>{ $('undo').disabled=at<1&&!retouch?.canBack; };
 // AI 결과를 기억하는 이름. RAW 세부 정보를 켠 것과 끈 것은 픽셀이 달라서 따로 둔다
 const aiKey=(k,fine)=>k+(fine?'|fine':'');
 // 따로 두기 전(0.6.59까지)에는 한 이름에 함께 두었다. 어느 쪽의 결과인지는 읽는 쪽이 sig로 확인한다
-const aiGet=async k=>{ disk.touch(k); return await get(k)||(k.endsWith('|fine')?get(k.slice(0,-5)):undefined); };
-const startRetouch=()=>{ retouch=PhotoRetouch({E,phone,say,get:()=>P,store:{get:aiGet,put,del,kept:disk.kept},place:()=>({box,dpr,crop:cropping?{x:0,y:0,w:1,h:1}:P.crop}),
+// 저장하는 중인 결과는 끝나기를 기다렸다가 쓴다. 계산이 끝나자마자 다른 사진으로 넘기고 내보내도 다시 계산하지 않는다
+const aiSaves=new Map(), aiHold=(k,p)=>{ aiSaves.set(k,p); p.catch(()=>{}).then(()=>{ if(aiSaves.get(k)===p) aiSaves.delete(k); }); return p; };
+const aiGet=async k=>{ await aiSaves.get(k)?.catch(()=>{}); disk.touch(k); return await get(k)||(k.endsWith('|fine')?get(k.slice(0,-5)):undefined); };
+const startRetouch=()=>{ retouch=PhotoRetouch({E,phone,say,get:()=>P,store:{get:aiGet,put,del,kept:disk.kept,hold:aiHold},place:()=>({box,dpr,crop:cropping?{x:0,y:0,w:1,h:1}:P.crop}),
   active:()=>loaded,edit:f=>{ f(P); commit(); },marked:undoable,
   changed:()=>{ paint(); drawPresets(); if(src&&!same(P,ZERO())){ clearTimeout(stampT); stampT=setTimeout(stamp,700); } }});
   eyes=PhotoRedEye({E,say,get:()=>P,place:()=>({box,dpr}),loaded:()=>loaded,paint,commit});
@@ -124,7 +126,7 @@ const startRetouch=()=>{ retouch=PhotoRetouch({E,phone,say,get:()=>P,store:{get:
     changed:()=>{ paint(); drawPresets(); if(src&&!same(P,ZERO())){ clearTimeout(stampT); stampT=setTimeout(stamp,700); } }});
   applied=PhotoApplied({E,get:()=>P,zero:ZERO,defs:DEF,subs:SUBS,unturn:p=>{ while(p.rot) spin(p,true); },flip:mirror,camera:n=>PhotoProfile.label(n),person,place:()=>({box,dpr,crop:cropping?FULL:P.crop}),loaded:()=>loaded,
     opened:()=>lib?.rail(),commit(){ if(same(P.crop,FULL)) ratio=0; commit(); drawPresets(); }});
-  sharp=PhotoSharpenPanel({E,phone,say,get:()=>P,store:{get:aiGet,put,del,kept:disk.kept},active:()=>loaded,edit:f=>{ f(P); commit(); },changed:()=>paint()});
+  sharp=PhotoSharpenPanel({E,phone,say,get:()=>P,store:{get:aiGet,put,del,kept:disk.kept,hold:aiHold},active:()=>loaded,edit:f=>{ f(P); commit(); },changed:()=>paint()});
   panel=PhotoEditPanel({E:()=>E,P:()=>P,stage:$('stage'),place:()=>({box,dpr}),loaded:()=>loaded,say,paint,commit,curve:drawCurve,subs:SUBS,
     live(){ for(const [k] of ALL) if(+$(k).value!==P[k]){ $(k).value=P[k]; if($(k+'N')) $(k+'N').value=P[k]; } panel.sync(); paint(); },
     opened(k){ if(k==='curve') drawHist(); },
@@ -516,7 +518,7 @@ const lib=ns?PhotojamLibrary(ns,folders,{open:openNas,peek:img=>waiting(img),men
 // 고른 사진으로 GIF, 영상 만들기 (make.js). 만든 파일은 첫 사진이 있는 폴더에 넣고 목록을 새로 고친다
 const folderOf=p=>p.ref.path.slice(0,p.ref.path.lastIndexOf('/'));
 const player=PhotojamPlayer({read:p=>readPhoto(p),store:{get,put}});
-let saving=null; const newShots=()=>PhotojamShots({quick:quickRaw,get,aiGet,aiKey,async aiKeep(k,v){ await put(k,v); await disk.kept(k,v.blob.size); },read:readPhoto,thumb:(p,n)=>lib.thumb(p,n),isRaw,bitmap,zero:ZERO,same,phone,profiles:(E,d)=>cams.lend(E,d),starts,begin:async(E,camera,e)=>onto(await rawStart(E,camera),e),
+let saving=null; const newShots=()=>PhotojamShots({quick:quickRaw,get,aiGet,aiKey,async aiKeep(k,v,spare){ if(spare&&!await disk.room(k,v.blob.size)) return; await put(k,v); await disk.kept(k,v.blob.size); },read:readPhoto,thumb:(p,n)=>lib.thumb(p,n),isRaw,bitmap,zero:ZERO,same,phone,profiles:(E,d)=>cams.lend(E,d),starts,begin:async(E,camera,e)=>onto(await rawStart(E,camera),e),
   // 내보내기와 만들기에서 현상한 것도 디스크 캐시에 둔다. 앞 사진을 다 쓴 뒤에 다음 사진을 현상해서 메모리에 쌓이지 않게 한다
   async develop(f,fine,told){ await saving; const id=await raws.id(f)+(fine?'|fine':''), d=raws.get(id)?.d||await develop(id,f,phone,fine,false,told); keepRaw(id,d); saving=saveRaws(); return d; }});
 const maker=lib&&PhotojamMake({ read:readPhoto, head:p=>(p.ref.pc?folders:ns).part(p.ref.path,0,65536),
