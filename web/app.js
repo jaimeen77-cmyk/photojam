@@ -485,7 +485,7 @@ async function openFile(f,keep,params,from=null,again=null,was=null){
   presets.opened(clean()?P.pre?.key:null); for(const m of [retouch,sharp]) m.open(aiKey(src?.key||own||'file',fine),[f.name,f.size].join('|')+(fine?'|fine':'')); person.open([src?.key||'file',f.name,f.size].join('|')); tools(); sync(); drawPresets(); if(src) planAhead(); if(!again) finish(was);
 }
 if(/Android/i.test(navigator.userAgent)) $('file').accept='*/*'; // 안드로이드 파일 선택기는 형식을 제한하면 RAW를 흐리게 막는다
-const openPC=f=>{ if(f) return openFile(new File([f.data],f.name),true); };
+const openPC=f=>{ if(f) return f.item&&lib?openNas(lib.outside(f)):openFile(new File([f.data],f.name),true); };
 $('open').onclick=()=>pc?pc.open().then(openPC).catch(e=>{ console.error(e); say('파일을 읽지 못했어요. 파일이 있는 곳에 연결되어 있는지 확인해 주세요.',6000); }):$('file').click();
 pc?.onFile(openPC);
 // 시놀로지 (설치형 앱): 고른 사진을 받아서 연다
@@ -494,20 +494,23 @@ const nasWeb=!pc&&!cap&&document.documentElement.dataset.nas==='web'; // 시놀�
 const nasApi=pc?pc.nas:cap?PhotojamNasAndroid(cap):nasWeb?PhotojamNasWeb():null;
 const folders=pc?{...pc.local,name:'PC'}:cap?PhotojamFoldersAndroid(cap,nasApi.stage):nasWeb?PhotojamFoldersWeb(phone):null; // 이 기기의 작업 폴더
 const readPhoto=async p=>{ const f=await(p.ref.pc?folders.open(p.ref.path):ns.read(p)); return new File([f.data],f.name); };
+// 0.7.3까지는 탐색기나 "열기"로 연 사진의 보정을 내용으로 만든 이름으로 기억했다. 처음 한 번 폴더의 사진으로 옮겨 이어서 하게 한다
+async function inherit(f,key){ if(await get('edit:'+key)||await get('hist:'+key)) return f; const k=await ownKey(f); if(await get('edit:'+k)) await carry(k,key); return f; }
+async function carry(a,b,left){ for(const [t,fine] of [['edit:'],['hist:'],['fix:'],['fix:',1],['poster:']]){ const x=t+aiKey(a,fine), y=t+aiKey(b,fine), v=await get(x); await(v?put(y,v):del(y)); if(!left) await del(x); } }
 let getting=0; // 고른 사진의 크기. 미리 받는 사진의 진행률과 섞이지 않게 한다
 async function openNas(p,img=''){
   const key=p.key||p.ref.path||p.ref.ns+':'+p.ref.id, at=p.time?[key,p.size,p.time].join('|'):'', kept=at&&raws.get(at)?.file, local=!!p.ref.pc, me=++fetching, was=seq, mine=()=>me===fetching&&was===seq;
   if(loaded&&src?.key===key&&src.size===p.size){ picking=false; waiting(null); say(''); lib.show(false); planAhead(); redo(); return; }
   going++; picking=true; ahead.stop(); getting=p.size; const soon=kept?null:ahead.file(at), load=()=>readPhoto(p);
   if(cropping) go('edit'); lib.show(false); lib.opened(key); waiting(img); say(kept?'':local?p.name+' 여는 중이에요':'시놀로지에서 '+p.name+' 받는 중이에요');
-  try{ const [f,e]=await Promise.all([kept||(soon?soon.catch(load):load()),get('edit:'+key)]); if(!mine()) return; const old=e?.size===p.size?e:null;
+  try{ const got=kept||(soon?soon.catch(load):load()), [f,e]=p.out?[await inherit(await got,key),await get('edit:'+key)]:await Promise.all([got,get('edit:'+key)]); if(!mine()) return; const old=e?.size===p.size?e:null;
     await openFile(f,true,old?.p,{key,at,path:p.ref.path||'',pc:local,size:p.size,img:old?.img||null,find:old?.find||null,rough:!!old?.rough,fresh:old?.fresh||false},null,old?.was); if(me===fetching){ waiting(null); lib.opened(src?.key); } }
   catch(e){ if(!e.nas) console.error(e); if(mine()){ waiting(null); lib.opened(src?.key); say(e.say?e.message:local?'파일을 읽지 못했어요. 옮겼거나 지워졌으면 새로고침을 눌러 주세요.':'시놀로지에서 사진을 받지 못했어요. '+(e.nas?e.message:''),8000); } }
   finally{ if(me===fetching){ picking=false; redo(); } } }
 const ns=nasApi?PhotojamNas(nasApi,p=>{ lib.closeTree(); openNas(p); }):null; // 휴대폰에서 폴더창이 연 사진을 가리지 않게 접는다
 const lib=ns?PhotojamLibrary(ns,folders,{open:openNas,peek:img=>waiting(img),menu:(e,t)=>menuAt(e,t),folderMenu:(e,name,items)=>menu.open(e,name,items),sync:(l,grid)=>syncer.open(l,grid).catch(console.error),work:on=>applied?.open(on),ready:p=>ahead.ready(p),make:(l,day,kind)=>{ ahead.stop(); maker.open(l,day,kind).catch(console.error); },save:()=>$('save').click(), play:p=>player.open(p),poster:p=>player.poster(p),picture:async k=>(await get('edit:'+k))?.img,
   // 옮긴 사진의 보정값과 지우개로 채운 그림을 새 자리로 옮긴다
-  async moved(a,b,path,onPc,left){ keepHist(); if(src?.key===a&&!left){ src.key=b; src.path=path; src.pc=onPc; put('src',src); showTarget(); } for(const [t,fine] of [['edit:'],['hist:'],['fix:'],['fix:',1],['poster:']]){ const x=t+aiKey(a,fine), y=t+aiKey(b,fine), v=await get(x); await(v?put(y,v):del(y)); if(!left) await del(x); } },
+  async moved(a,b,path,onPc,left){ keepHist(); if(src?.key===a&&!left){ src.key=b; src.path=path; src.pc=onPc; put('src',src); showTarget(); } await carry(a,b,left); },
   phone:phone||!!cap,
   map:(...a)=>pc?pc.map(...a).catch(e=>{ console.error(e); say('지도를 열지 못했어요.',5000); }):open(PhotojamMapUrl(...a),'_blank')}):null;
 // 고른 사진으로 GIF, 영상 만들기 (make.js). 만든 파일은 첫 사진이 있는 폴더에 넣고 목록을 새로 고친다
@@ -675,7 +678,7 @@ addEventListener('keyup',e=>{ if(e.key==='\\'||e.key==='₩') hold(false); });
   $('view').addEventListener('webglcontextlost',e=>{ e.preventDefault(); say('그래픽 메모리가 부족해 화면이 멈췄어요. 새로고침하면 이어서 할 수 있어요.'); });
   new ResizeObserver(paint).observe(st); startRetouch(); setBox=PhotojamSettingsBox({disk,presets,changed:()=>restart().catch(console.error),cameras:()=>lib?.cameras()||[],gl:()=>E.gl,pc,nas:ns}); hist=[clone(P)]; tab(); sync();
   for(const k of await keys()) if(String(k).startsWith('edit:')) lib?.edited(k.slice(5),true,true);
-  const start=await pc?.startFile().catch(()=>null); if(start){ await openPC(start); if(loaded) return; }
+  const start=await pc?.startFile().catch(()=>null); if(start){ if(start.item) await lib?.start(true); await openPC(start); if(loaded||start.item) return; }
   const f=await get('file'), p=await get('params'), n=await get('name'), s=await get('src'); if(seq) return;
   const home=!!lib&&await lib.start(); if(seq) return; // 작업 폴더가 있으면 사진 목록에서 시작한다
   if(f&&!s){ const k=await ownKey(f); for(const x of [0,1]){ const old='fix:'+aiKey('file',x), to='fix:'+aiKey(k,x), v=await get(old); if(v){ if(!await get(to)) await put(to,v); await del(old); } } if(seq) return; } // 0.6.64까지는 "열기"로 연 사진의 채운 그림을 한 자리에 두었다

@@ -13,9 +13,18 @@ function within(root, p) {
 }
 // 추가한 작업 폴더 가운데 하나 안이면 된다
 function any(roots, p) { for (const r of roots) try { return within(r, p); } catch {} throw new Error('denied'); }
+const HIDE = /^[.$@#]|^System Volume Information$/; // 목록에 보여 주지 않는 폴더
+// 사진이 든 폴더(at)와 그 작업 폴더(root). 추가한 작업 폴더(roots) 안이면 그 가운데 가장 가까운 것이고, 아니면 사진이 든 폴더 자체다
+function home(roots, file) {
+  const dir = path.dirname(path.resolve(file)); let best = null;
+  for (const r of roots) { try { within(r, dir); } catch { continue; }
+    const rel = show(path.relative(path.resolve(real(r)), dir)); if (rel.split('/').some(n => HIDE.test(n))) continue;
+    if (!best || r.length > best.root.length) best = { root: r, at: rel ? r + '/' + rel : r }; }
+  return best || { root: show(dir), at: show(dir) };
+}
 async function scan(dir) {
   const l = await fs.promises.readdir(dir, { withFileTypes: true }), at = show(dir), folders = [], items = [];
-  for (const e of l) if (e.isDirectory() && !/^[.$@#]|^System Volume Information$/.test(e.name)) folders.push({ id: at + '/' + e.name, name: e.name });
+  for (const e of l) if (e.isDirectory() && !HIDE.test(e.name)) folders.push({ id: at + '/' + e.name, name: e.name });
   const files = l.filter(e => e.isFile() && (PHOTO.test(e.name) || movie(e.name)) && !e.name.startsWith('.'));
   for (let i = 0; i < files.length; i += 64) items.push(...(await Promise.all(files.slice(i, i + 64).map(async e => {
     try { const s = await fs.promises.stat(path.join(dir, e.name)); return { name: e.name, size: s.size, time: s.mtimeMs / 1000, ref: { path: at + '/' + e.name, pc: true } }; } catch { return null; } }))).filter(Boolean));
@@ -96,4 +105,4 @@ async function trash(file, shell) {
 // 실패한 까닭을 화면에 넘길 말로
 const why = e => ({ ENOENT: 'gone', EEXIST: 'exists', EPERM: 'locked', EACCES: 'locked', EBUSY: 'locked', EROFS: 'locked', ENOSPC: 'full', trash: 'trash', name: 'name', 'same-dir': 'same-dir' })[e.code] || 'failed';
 const isPhoto = p => PHOTO.test(p);
-module.exports = { move, copy, put, trash, why, isPhoto, scan, thumb, part, preview, within, any, show, real };
+module.exports = { move, copy, put, trash, why, isPhoto, scan, thumb, part, preview, within, any, home, show, real };
