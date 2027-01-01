@@ -1,6 +1,6 @@
 // 인물수정 탭. 얼굴과 피부는 person-find.js가 찾고, 피부를 보정하는 일은 engine.js의 SkinEngine과 셰이더가 한다.
-// P.person: null이거나 {v:{항목:값}, s:{k:고른 스타일, n:강도}, c:{l,c,s,w,h: 입술, 볼, 섀도, 옷, 머리의 색}, hl:[머리선의 점마다 옮긴 거리], body:0이면 몸 피부는 빼기, fix:{얼굴 번호:[옮긴 거리 x, y, 배율, 각도]}}. 찾은 얼굴은 사진마다 다시 계산하므로 저장하지 않는다
-self.PhotoPerson = ({E,get,zero,place,loaded,shot,say,paint,commit,changed}) => {
+// P.person: null이거나 {v:{항목:값}, s:{k:고른 스타일, n:강도}, c:{l,c,s,w,h: 입술, 볼, 섀도, 옷, 머리의 색}, hl:[머리선의 점마다 옮긴 거리], body:0이면 몸 피부는 빼기, fix:{얼굴 번호:[옮긴 거리 x, y, 배율, 각도]}}. 찾은 얼굴은 보정값에 넣지 않고 디스크 캐시에 따로 둔다('face:'). 없으면 다시 찾는다
+self.PhotoPerson = ({E,get,zero,store,place,loaded,shot,say,paint,commit,changed}) => {
   const $=id=>document.getElementById(id), stage=$('stage'), svg=$('faceLayer'), {EYES,LIPS,moved,sum}=PhotojamPerson;
   // [제목, [[항목, 이름, 가장 작은 값(없으면 0)], …]]. 눈 모양은 뒤에 R, L을 붙여 눈마다 담는다(R: 사진 속 사람의 오른쪽 눈)
   const GROUPS=[
@@ -34,6 +34,7 @@ self.PhotoPerson = ({E,get,zero,place,loaded,shot,say,paint,commit,changed}) => 
   // 스타일 [이름표, 이름, 강도 100의 값]. 100은 고친 티가 나지 않을 만큼만. 강도(0~200)를 바꾸면 안의 항목이 함께 바뀐다
   const SETS=[['soft','자연스럽게',{sm:15,po:12,bl:25,ev:12,dk:15,wh:10,te:10}],['glow','화사하게',{sm:22,po:20,bl:35,ev:20,sh:16,br:12,dk:22,wh:16,ir:14,te:16}],['pro','프로필 사진',{sm:18,tx:4,po:18,bl:40,ev:16,sh:20,dk:20,wh:14,ir:16,bw:8,te:14}]];
   const kept=new Map(); // 최근 사진들에서 찾은 결과
+  let id='', tag='', seeking=false; // id, tag: 디스크 캐시에 둔 이름과 이름표, seeking: 기억해 둔 것이 없어서 정말로 찾는 중
   let on=false, key='', found=null, can=new Set(), job=null, failed=false, fitting=false, laid='', drag=null, side='', bare=false, lining=false; // lining: 머리선을 맞추는 중, side: 눈 모양을 바꿀 눈('', R, L), bare: 화장을 끄고 보는 중
   const raw=k=>get().person?.v?.[k]||0, both=k=>side?[k+side]:[k+'R',k+'L'], keys=k=>SHAPE.includes(k)?both(k):[k];
   const val=k=>{ const l=keys(k).map(raw); return l.every(v=>v===l[0])?l[0]:Math.round((l[0]+l[1])/2); }, to=(k,v)=>set({v:{...get().person?.v,...Object.fromEntries(keys(k).map(q=>[q,v]))}});
@@ -51,10 +52,12 @@ self.PhotoPerson = ({E,get,zero,place,loaded,shot,say,paint,commit,changed}) => 
   /* 찾기 */
   function find(again){
     if(job) return job; if(!loaded()) return Promise.resolve(); if(again){ kept.delete(key); found=null; } failed=false;
-    const me=shot(), k=key, mine=()=>me===shot()&&k===key;
+    const me=shot(), k=key, at='face:'+id, sig=tag, mine=()=>me===shot()&&k===key;
     const run=job=(async()=>{ await new Promise(r=>setTimeout(r,30)); if(!mine()) return;
-      const r=await PhotojamPerson.find(E,zero(),get().rot); if(!mine()) return; kept.set(k,r); while(kept.size>6) kept.delete(kept.keys().next().value); use(r); })()
-      .catch(e=>{ if(mine()){ console.error(e); failed=true; } }).finally(()=>{ if(job===run) job=null; if(mine()) show(); });
+      let r=again?null:await store.get(at).then(o=>PhotojamPerson.unpack(o,sig,get().rot)).catch(e=>{ console.warn(e); return null; }); if(!mine()) return;
+      if(!r){ seeking=true; show(); r=await PhotojamPerson.find(E,zero(),get().rot); if(!mine()) return; const found=r; store.hold(at,(async()=>{ const v=await PhotojamPerson.pack(found,sig); await store.put(at,v); await store.kept(at,v.blob.size); })()).catch(e=>console.warn('찾은 얼굴을 기억하지 못했어요',e)); }
+      kept.set(k,r); while(kept.size>6) kept.delete(kept.keys().next().value); use(r); })()
+      .catch(e=>{ if(mine()){ console.error(e); failed=true; } }).finally(()=>{ if(job===run){ job=null; seeking=false; } if(mine()) show(); });
     show(); return run;
   }
   function use(r){ found=r; laid=''; apply(); show(); changed(); }
@@ -116,7 +119,7 @@ self.PhotoPerson = ({E,get,zero,place,loaded,shot,say,paint,commit,changed}) => 
         if(l.length) requestAnimationFrame(next); }; next(); },300); }
   function show(){
     const n=found?.faces.length||0, any=!!(n||found?.body), p=get().person, cur=styleOf(p), off=k=>POSE.includes(k)?!found||!can.has(k):!any||FACE.includes(k)&&!n;
-    $('personInfo').textContent=job?'얼굴을 찾고 있어요.':failed?'얼굴을 찾지 못했어요. 얼굴 다시 찾기를 눌러 주세요.':!found?'':n?'얼굴 '+(n>1?n+'개를':'하나를')+' 찾았어요.':found.body?'얼굴은 찾지 못했지만 몸 피부는 찾았어요.':'사람을 찾지 못했어요. 사진이 누워 있으면 자르기에서 똑바로 돌린 뒤 다시 찾아 주세요.';
+    $('personInfo').textContent=job?seeking?'얼굴을 찾고 있어요.':'':failed?'얼굴을 찾지 못했어요. 얼굴 다시 찾기를 눌러 주세요.':!found?'':n?'얼굴 '+(n>1?n+'개를':'하나를')+' 찾았어요.':found.body?'얼굴은 찾지 못했지만 몸 피부는 찾았어요.':'사람을 찾지 못했어요. 사진이 누워 있으면 자르기에서 똑바로 돌린 뒤 다시 찾아 주세요.';
     for(const {k,r,n:i} of rows){ r.value=i.value=val(k); r.disabled=i.disabled=off(k); }
     for(const {k,d,r,n:i,label} of sets){ const other=!!cur&&cur.k!==k; r.value=i.value=cur?.k===k?cur.n:0; r.disabled=i.disabled=!any; d.classList.toggle('off',other); d.classList.toggle('on',cur?.k===k); label.title=r.title=other?'누르면 이 스타일로 바꿔요':'두 번 누르면 강도 100'; } setsOff.disabled=!p;
     const unseen=POSE.filter(k=>!can.has(k)); noBody.hidden=!found||!unseen.length; if(!noBody.hidden) noBody.textContent=!found.poses?.length||!can.size?'몸의 위치를 찾지 못한 사진이에요. 어깨가 보이는 사진에서 쓸 수 있어요.':'이 사진에 보이지 않는 곳은 바꿀 수 없어요: '+unseen.map(k=>LIST.find(l=>l[0]===k)[1]).join(', ')+'.'; if(!n) lining=false; lineBtn.disabled=off('hl'); lineOff.disabled=!p?.hl; lineBtn.classList.toggle('on',lining); lineBtn.setAttribute('aria-pressed',lining); heads.forEach(({s,list})=>s.classList.toggle('changed',list.some(k=>all(k).some(raw))));
@@ -164,12 +167,12 @@ self.PhotoPerson = ({E,get,zero,place,loaded,shot,say,paint,commit,changed}) => 
     // 적용한 보정 목록에 보일 줄 [이름, 표시, 값]과, 그 줄만 없애기
     rows:P=>[...changedRows(P),...(P.person?.body===0?[['body','몸 피부 빼기']]:[]),...(P.person?.fix?[['fix','얼굴 위치 맞추기']]:[])],
     drop,
-    // 사진을 연 뒤에 한 번. k: 사진마다 다른 이름
-    open(k){ key=k+'|'+E.w+'x'+E.h; found=job=null; failed=fitting=false; bare=E.skin.bare=lining=false; laid=''; drag=null; const r=kept.get(key); if(r){ kept.delete(key); kept.set(key,r); use(r); } show(); },
+    // 사진을 연 뒤에 한 번. k: 사진마다 다른 이름, at: 디스크 캐시에 둘 이름, sig: 같은 사진인지 확인할 이름표
+    open(k,at,sig){ key=k+'|'+E.w+'x'+E.h; id=at; tag=sig; seeking=false; found=job=null; failed=fitting=false; bare=E.skin.bare=lining=false; laid=''; drag=null; const r=kept.get(key); if(r){ kept.delete(key); kept.set(key,r); use(r); } show(); },
     show(v){ on=v; if(v&&loaded()&&!found&&!failed) find(); lay(); pics(); },
     // 보정값이 바뀔 때마다. 저장해 둔 보정값이 있는 사진은 탭을 열지 않아도 얼굴을 찾는다
     sync(){ if(get().person&&!found&&!failed) find(); apply(); show(); },
     // 저장하기 전에 찾기가 끝나기를 기다린다
-    async settle(tell){ while(job){ tell('얼굴을 찾고 있어요.'); await job; } if(get().person&&failed) say('얼굴을 찾지 못해서 인물수정은 빠졌어요.',6000); },
+    async settle(tell){ while(job){ tell(seeking?'얼굴을 찾고 있어요.':'준비하는 중이에요'); await Promise.race([job,new Promise(r=>setTimeout(r,300))]); } if(get().person&&failed) say('얼굴을 찾지 못해서 인물수정은 빠졌어요.',6000); },
   };
 };

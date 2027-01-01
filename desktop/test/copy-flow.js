@@ -1,5 +1,5 @@
 // 우클릭으로 보정 복사와 동기화(app.js의 copyFrom, sync.js의 quick과 early): 열지 않은 사진에서 복사하고, 여러 장에 바로 붙여넣고, AI 설정을 지금 한 번에 계산할지 사진을 열 때마다 할지 고른다
-const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), { dng } = require('./raw-flow.js');
+const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), { dng } = require('./raw-flow.js'), { draw: figure } = require('./person-flow.js');
 const tile = (page, n) => page.locator('#grid button', { has: page.locator('b', { hasText: n }) }), strip = (page, n) => page.locator('#film button', { has: page.locator('b', { hasText: n }) });
 
 async function pc(page, app, tmp, shot = async () => {}) {
@@ -62,6 +62,17 @@ async function again(page, app, tmp, { dir, photo, open, set, quiet, ran, grid }
   const c = await save(x, '지우고 연 채로', true); assert.ok(!c.equals(b)); await page.waitForTimeout(900); await open(y); const d = await save(x, '지우고 넘긴 뒤'); assert.equal(await ran(), '', '그 뒤에 지워도 다시 계산하지 않는다'); assert.ok(c.equals(d), '지운 자리까지 같다');
   // 계산해 둔 것이 없으면 내보내면서 계산하고, 다음에는 그것을 쓴다
   await page.evaluate(() => { self.keepPut = PhotoDenoise.tag; PhotoDenoise.tag = s => self.keepPut(s) + '새'; }); await save(x, '처음'); assert.equal(await ran(), 'ai'); await save(x, '다시'); assert.equal(await ran(), '', '내보내며 계산한 결과를 기억한다'); await page.evaluate(() => { PhotoDenoise.tag = self.keepPut; self.unpattern(); });
+  // 얼굴과 AI 마스크의 자리도 한 번만 찾는다. 인물 탭을 켜 두면 새로 연 사진의 얼굴도 찾으므로 탭을 옮겨 두고 연다. 모델은 진짜로 돌리고 몇 번 찾는지 센다
+  const faces = ['F1.png', 'F2.png', 'F3.png'], more = count + 2, png = Buffer.from((await page.evaluate(d => (0, eval)('(' + d + ')')().toDataURL('image/png'), figure.toString())).split(',')[1], 'base64'); faces.forEach((n, i) => fs.writeFileSync(path.join(dir, n), Buffer.concat([png, Buffer.from('사람' + i)])));
+  if (!await page.isVisible('#grid')) await grid(); await page.click('#gridAgain'); await page.waitForFunction(n => document.querySelectorAll('#grid button').length === n, more + 3);
+  await page.evaluate(() => { const A = PhotojamPerson, B = PhotojamAiMask, was = [A.find, B.find]; self.sought = []; self.unseek = () => { [A.find, B.find] = was; }; A.find = function (...a) { self.sought.push('face'); return was[0].apply(this, a); }; B.find = function (...a) { self.sought.push('mask'); return was[1].apply(this, a); }; });
+  const sought = () => page.evaluate(() => self.sought.splice(0).sort().join()), seen = () => page.waitForFunction(() => document.getElementById('personInfo').textContent.includes('찾았어요'), null, { timeout: 60000 }), [f, g, h] = faces;
+  await open(f); await page.click('#tabs [data-t=person]'); await seen(); await page.click('label[for=personSet_glow]'); await page.waitForTimeout(1200); assert.equal(await sought(), 'face'); const p = await save(f, '얼굴 연 채로', true); await page.click('#tabs [data-t=erase]'); await open(y); const q = await save(f, '얼굴 넘긴 뒤'); assert.equal(await sought(), '', '찾아 둔 얼굴을 쓴다'); assert.ok(p.equals(q), '인물수정이 보던 것과 같다');
+  const bare = await save(g, '얼굴 보정 없이'); assert.ok(!bare.equals(q)); assert.equal(await sought(), '');
+  // 붙여넣고 열지 않은 사진은 처음 내보낼 때 한 번만 찾는다
+  await open(f); await page.click('#tabs [data-t=mask]'); await page.click('#maskKinds button:text-is("피사체")'); await page.waitForFunction(() => document.querySelectorAll('#maskList .mk').length > 0, null, { timeout: 60000 }); await page.waitForTimeout(1200); await sought();
+  await page.evaluate(async ([from, to]) => { const d = await new Promise(r => { const q = indexedDB.open('photojam' + self.photojamNS, 1); q.onsuccess = () => r(q.result); }), t = d.transaction('s', 'readwrite'), s = t.objectStore('s'); s.getAllKeys().onsuccess = e => { const k = e.target.result.find(k => String(k).startsWith('edit:') && String(k).endsWith(from)); s.get(k).onsuccess = v => { const { masks, ...p } = v.target.result.p; self.hadMask = masks.length; for (const n of to) s.put({ p: { ...p, masks: [] }, find: masks, size: v.target.result.size }, k.replace(from, n)); }; }; await new Promise(r => { t.oncomplete = r; }); }, [f, [g, h]]);
+  assert.equal(await page.evaluate(() => self.hadMask), 1); await page.click('#tabs [data-t=erase]'); await open(y); await save(h, '마스크 처음'); assert.equal(await sought(), 'face,mask'); await save(h, '마스크 다시'); assert.equal(await sought(), '', '두 번째는 찾지 않는다'); await open(h); await page.click('#tabs [data-t=person]'); await seen(); await page.waitForTimeout(1500); assert.equal(await sought(), '', '열 때도 찾지 않는다'); await page.evaluate(() => self.unseek());
   console.log('내보낼 때 AI 결과를 다시 쓰는지 확인 완료');
 }
 module.exports = { pc };
