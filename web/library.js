@@ -193,7 +193,10 @@ function photos(host,row,film){
     mark(b,p); b.onclick=e=>film?pressFilm(p,e):row?pressLow(p,e):press(p,e); hold(b,film?()=>{ if(!ticks.has(p.key)) tick(p); }:()=>holdGrid(p)); if(!film) arrange.drag(b,p); b.addEventListener('contextmenu',e=>rightClick(e,p,film)); pad.append(b); return b; };
   const mark=(b,p)=>{ const me=p.key===(film?cur:sel), n=info.stars(p), on=film?ticking&&ticks.has(p.key):(many||picks.size>1)&&picks.has(p.key); b.classList.toggle('pick',on); b.classList.toggle('cur',me); b.classList.toggle('ed',edited.has(p.key)); b.classList.toggle('see',row&&!film&&p.key===looking); if(me) b.setAttribute('aria-current','true'); else b.removeAttribute('aria-current');
     if(row) b.setAttribute('aria-label',p.name+(on?', 선택함':'')); else if((b.dataset.n!==String(n)||b.dataset.on!==String(on))){ b.dataset.n=n; b.dataset.on=on; b.setAttribute('aria-label',p.name+(n?', 별 '+n+'개':'')+(on?', 선택함':'')); for(const s of b.lastChild.children) s.classList.toggle('on',s.dataset.v<=n); } };
-  function draw(){ q=false; const W=host.clientWidth, H=host.clientHeight; if(!W||!H) return;
+  function draw(){ q=false;
+    // 사진 띠의 스크롤 막대는 막대가 없을 때의 칸 크기로 미리 정한다. 저절로 나오게 두면 막대가 나와 칸이 작아지고, 작아져서 막대가 사라지고, 다시 커지기를 되풀이해 사진이 겹쳐 보인다
+    if(row&&host.clientWidth) host.style.overflowX=list.length*(host.offsetHeight-host.clientTop-6)-6>host.clientWidth-16?'scroll':'hidden'; // 칸은 높이-12, 사이는 6, 양옆 여백은 8씩
+    const W=host.clientWidth, H=host.clientHeight; if(!W||!H) return;
     const fit=!row&&view==='fit', tiny=!row&&view==='small'; let cols, w, h, gap=row?6:tiny?4:fit?20:10, step, from, to;
     if(row){ h=H-12; w=h; step=w+gap; pad.style.width=Math.max(0,list.length*step-gap)+'px'; from=Math.floor(host.scrollLeft/step)-3; to=Math.ceil((host.scrollLeft+W)/step)+3; }
     else { // 크게 보기부터는 바로 앞 크기보다 한 줄에 적어도 한 장 적게 놓는다

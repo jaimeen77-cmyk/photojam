@@ -14,6 +14,9 @@ const roots = page => page.locator('#tree .d:has(.rm) .nm').evaluateAll(l => l.m
 // 사진 띠에 이 사진들만 있고, 연 사진이 띠 안에 보인다
 const strip = async (page, files) => { await page.waitForFunction(l => { const b = [...document.querySelectorAll('#film button')].map(b => b.title.replace(/ \([\d.]+MB\)$/, '')); return b.length === l.length && l.every(f => b.includes(f)); }, files.map(u)).catch(async e => { throw new Error(files.map(u) + ' 대신 ' + await page.locator('#film button').evaluateAll(l => l.map(b => b.title)) + '\n' + e.message); });
   assert.ok(await page.isVisible('#film')); assert.ok(await page.evaluate(() => { const f = document.getElementById('film').getBoundingClientRect(), b = document.querySelector('#film .cur').getBoundingClientRect(); return b.left >= f.left - 1 && b.right <= f.right + 1; }), '연 사진이 띠에 보인다'); };
+// 화면 맞춤의 사진 띠: 사진이 띠를 거의 꽉 채우는 너비에서도 스크롤 막대가 나왔다 사라졌다 하며 칸의 크기가 계속 바뀌지 않는다
+const steady = async page => { await page.click('#gridSize [data-v=fit]'); await page.waitForSelector('#gridFilm button'); const bad = await page.evaluate(async () => { const f = document.getElementById('gridFilm'), out = [], wait = ms => new Promise(ok => setTimeout(ok, ms)); for (let w = 210; w <= 290; w += 5) { f.style.maxWidth = w + 'px'; await wait(300); const b = f.querySelector('button'); let n = 0, was = b.style.width; const o = new MutationObserver(() => { if (b.style.width !== was) { n++; was = b.style.width; } }); o.observe(b, { attributes: true }); await wait(250); o.disconnect(); if (n > 1) out.push(w + 'px에서 ' + n + '번'); } f.style.maxWidth = ''; return out; });
+  assert.deepEqual(bad, [], '사진 띠의 칸 크기가 계속 바뀐다'); await page.click('#gridSize [data-v=mid]'); };
 const shot = (page, n) => process.env.PHOTOJAM_SHOTS && page.waitForTimeout(1200).then(() => page.screenshot({ path: path.join(process.env.PHOTOJAM_SHOTS, '95-' + n + '.png') }));
 
 (async () => {
@@ -21,7 +24,7 @@ const shot = (page, n) => process.env.PHOTOJAM_SHOTS && page.waitForTimeout(1200
   fs.mkdirSync(data); fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({ local: { dirs: [old, pics].map(x => ({ dir: u(x), at: u(x) })), dir: u(old), on: true } }));
   let s = await launch();
   try { // 그냥 켜면 사진 목록. 0.7.3처럼 내용으로 기억한 보정을 하나 만들어 둔다
-    await s.page.waitForFunction(() => document.getElementById('gridInfo').textContent.startsWith('3장')); await s.page.setInputFiles('#file', { name: 'd1.jpg', mimeType: 'image/jpeg', buffer: fs.readFileSync(d) }); await opened(s.page, 'd1.jpg'); await fold.only(s.page, 'basic'); await s.page.fill('#expN', '1.3'); await s.page.press('#expN', 'Tab'); await s.page.waitForTimeout(2500);
+    await s.page.waitForFunction(() => document.getElementById('gridInfo').textContent.startsWith('3장')); await steady(s.page); await s.page.setInputFiles('#file', { name: 'd1.jpg', mimeType: 'image/jpeg', buffer: fs.readFileSync(d) }); await opened(s.page, 'd1.jpg'); await fold.only(s.page, 'basic'); await s.page.fill('#expN', '1.3'); await s.page.press('#expN', 'Tab'); await s.page.waitForTimeout(2500);
   } finally { await s.app.close(); }
   // 이미 있는 폴더의 사진으로 켠다
   s = await launch(a[1]);
