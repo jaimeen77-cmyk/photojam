@@ -4,9 +4,10 @@ const { _electron } = require('playwright-core'), assert = require('node:assert/
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'photojam-out-')), data = path.join(tmp, 'data'), photo = fs.readFileSync(path.join(__dirname, '../../web/sample.jpg')), u = p => p.split(path.sep).join('/');
 const old = path.join(tmp, 'RAW'), pics = path.join(tmp, '사진'), sub = path.join(pics, '2026'), fresh = path.join(tmp, '새 폴더'), other = path.join(tmp, '다른 폴더');
 const put = (d, n, t) => { const f = path.join(d, n); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(f, /dng$/.test(n) ? dng(600, 400, t) : photo); fs.utimesSync(f, 1.7e9 + t, 1.7e9 + t); return f; };
+const SIZE = { width: 1400, height: 900 }; // 깃허브의 윈도우는 화면이 좁아서 그대로 두면 왼쪽 폴더창이 접힌다
 async function launch(file) {
   const args = ['--user-data-dir=' + data, '--use-angle=swiftshader', '--enable-unsafe-swiftshader', ...(process.platform === 'linux' ? ['--no-sandbox'] : []), ...(file ? [file] : [])], exe = process.env.PHOTOJAM_EXE, env = { ...process.env, ...(process.platform === 'linux' && { LC_ALL: 'C.UTF-8' }) };
-  const app = await _electron.launch(exe ? { executablePath: exe, args, env } : { executablePath: require('electron'), args: [path.join(__dirname, '..'), ...args], env }), page = await app.firstWindow(); page.setDefaultTimeout(60000); page.on('pageerror', e => { console.error(e); process.exitCode = 1; }); return { app, page };
+  const app = await _electron.launch(exe ? { executablePath: exe, args, env } : { executablePath: require('electron'), args: [path.join(__dirname, '..'), ...args], env }), page = await app.firstWindow(); page.setDefaultTimeout(60000); await page.setViewportSize(SIZE); page.on('pageerror', e => { console.error(e); process.exitCode = 1; }); return { app, page };
 }
 const opened = (page, n) => page.waitForFunction(n => document.getElementById('fileName').textContent === n && !document.body.matches('.wait,.gridOn') && !/여는 중|현상/.test(document.getElementById('msg').textContent), n);
 const roots = page => page.locator('#tree .d:has(.rm) .nm').evaluateAll(l => l.map(b => b.title)), on = page => page.locator('#tree .d:has(.rm)').evaluateAll(l => l.filter(r => r.querySelector('input').checked || r.querySelector('input').indeterminate).map(r => r.querySelector('.nm').title));
