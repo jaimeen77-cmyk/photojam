@@ -391,3 +391,5 @@ kbd{padding:1px 6px;border:1px solid #58585c;border-bottom-width:2px;border-radi
 /* 좁은 휴대폰에서는 버전을 이름 아래에 적어 ! 단추의 자리를 낸다 */
 @media(max-width:430px){h1{display:grid;gap:3px;font-size:23px}h1 small{margin-left:1px;font-size:10px}body>header #helpBtn{width:32px;padding:0;margin-left:-4px}.gridOn>header button{padding:0 9px}}
 #whenNow,#whenOpen{display:block;width:100%;height:auto;margin-top:10px;padding:12px 14px;text-align:left;white-space:normal}#whenBox small{display:block;margin-top:4px;color:var(--dim);line-height:1.45;font-weight:400}#whenBox .row{margin-top:14px}
+/* 그림을 새것으로 갈아 끼우는 사이에 누르고 있어도 누른 것이 사라지지 않게, 누른 것은 그림이 아니라 칸이 받는다 */
+:is(#grid,#gridFilm,#film) button img{pointer-events:none}
