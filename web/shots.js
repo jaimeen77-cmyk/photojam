@@ -2,8 +2,8 @@
 //   const shots=PhotojamShots({...}); const c=await shots.frame(사진, 긴 변 픽셀 또는 0=원본 크기, 글=>…); … c.width=c.height=0; shots.close()
 // 한 번에 한 장씩만 연다. 메모리를 아끼려고 다 쓴 캔버스는 부른 쪽이 비우고, 다 끝나면 close()로 그래픽 메모리를 돌려준다
 //   자동 보정: const r=shots.ready(사진, 멈춤 신호)로 미리 읽고 현상해 두고, shots.auto(사진, 기억해 둔 값, 글=>…, r)로 잰다. ready는 여러 장을 함께 해도 된다. quick(파일, 멈춤 신호): 재는 데 쓸 작은 RAW 현상
-//   get: 기억해 둔 값, aiGet, aiKey: 기억해 둔 AI 결과와 그 이름, read(사진): 원본 파일, thumb(사진,크기): 목록의 그림, isRaw, bitmap, develop(파일,세밀하게,알림): RAW 현상. 현상해 둔 것이 없을 때만 알림을 부른다, profiles(E,파일이나 현상 결과): 카메라 프로필, begin(E,카메라,기억해 둔 값): 연 적이 없는 RAW의 처음 보정값 {p,find}, starts(사진): RAW 기본 프리셋으로 시작하는 사진인지, zero, same, phone
-self.PhotojamShots=({get,aiGet,aiKey,read,thumb,isRaw,bitmap,develop,quick,profiles,begin,starts,zero,same,phone})=>{
+//   get: 기억해 둔 값, aiGet, aiKey: 기억해 둔 AI 결과와 그 이름, aiKeep(이름,결과): 기억해 두기, read(사진): 원본 파일, thumb(사진,크기): 목록의 그림, isRaw, bitmap, develop(파일,세밀하게,알림): RAW 현상. 현상해 둔 것이 없을 때만 알림을 부른다, profiles(E,파일이나 현상 결과): 카메라 프로필, begin(E,카메라,기억해 둔 값): 연 적이 없는 RAW의 처음 보정값 {p,find}, starts(사진): RAW 기본 프리셋으로 시작하는 사진인지, zero, same, phone
+self.PhotojamShots=({get,aiGet,aiKey,aiKeep,read,thumb,isRaw,bitmap,develop,quick,profiles,begin,starts,zero,same,phone})=>{
 let E=null, last=Promise.resolve();
 const size=(w,h,n)=>{ const f=n?Math.min(1,n/Math.max(w,h)):1; return [Math.max(1,Math.round(w*f)),Math.max(1,Math.round(h*f))]; };
 // 크게 줄일 때도 자글거리지 않게 반씩 줄여 간다
@@ -11,6 +11,25 @@ function shrink(src,n){ let w=src.width, h=src.height, from=src; const [W,H]=siz
   for(;;){ const a=Math.max(W,Math.ceil(w/2)), b=Math.max(H,Math.ceil(h/2)), c=document.createElement('canvas'); c.width=a; c.height=b; const x=c.getContext('2d'); if(!x) throw new Error('canvas'); x.imageSmoothingQuality='high'; x.drawImage(from,0,0,a,b); if(from===src) src.close?.(); else from.width=from.height=0; from=c; w=a; h=b; if(a===W&&b===H) return c; } }
 const long=b=>Math.max(b.width,b.height);
 
+// 사진을 연 뒤에 계산해야 하는 것을 모두 넣는다: 지우개, AI 노이즈 제거, AI 선명 효과, AI 마스크의 자리, 얼굴. E에 그 사진이 들어 있어야 한다
+// stop: 멈춤 신호. 주면 새로 계산한 AI 결과를 기억해 두고(aiKeep), 기억해 둔 이름들을 돌려준다. 그 사진을 열면 보정 화면이 그대로 쓴다
+async function extras(P,find,f,fine,p,tell,stop){ const keys=[];
+  const sig=[f.name,f.size].join('|')+(fine?'|fine':'')+'|'+E.w+'x'+E.h, id=aiKey(p.key,fine), tile=phone?256:512, pct=t=>q=>tell(t+' '+Math.round(q*100)+'%');
+  // 지우개, AI 노이즈 제거, AI 선명 효과: 보정할 때 기억해 둔 결과를 쓰고, 없으면 다시 계산한다
+  const er=new PhotoErase(E,{small:phone,busy(){},done(){},fail(){}});
+  if(P.erase.length){ tell('지운 곳을 채우는 중이에요'); const old=await aiGet('fix:'+id); if(old?.sig===sig) for(const [i,v] of old.m) er.fills.set(i,v); await er.want(P.erase); }
+  if(photoAI.fix&&P.ai>0){ const old=await aiGet('ai:'+id); let ok=false; if(old?.sig===PhotoDenoise.tag(sig)) try{ await PhotoDenoise.unpack(E,old.blob); ok=true; }catch(x){ console.warn(x); }
+    if(!ok) await PhotoDenoise.run(E,(...a)=>er.before('under',...a),{tile,signal:stop,progress:pct('노이즈를 지우는 중이에요')}); E.touchRes(); er.layAll(); if(er.on.length) E.touchRes();
+    if(stop){ if(!ok){ tell('결과를 저장하는 중이에요'); await aiKeep('ai:'+id,{sig:PhotoDenoise.tag(sig),blob:await PhotoDenoise.pack(E,(...a)=>er.before('res',...a))}); } keys.push('ai:'+id); } }
+  if(photoAI.fix&&P.ais>0){ const old=await aiGet('ais:'+id), key=PhotoSharpen.tag(sig)+'|'+JSON.stringify(P.erase), px=old?.sig===key&&new Uint8Array(await new Response(old.blob.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()),
+      ok=px&&px.length===E.w*E.h; if(ok){ E.startSharp(); E.pokeSharp(0,0,E.w,E.h,px); } else await PhotoSharpen.run(E,{tile:phone?224:480,signal:stop,progress:pct('선명하게 하는 중이에요')}); E.touchSharp();
+    if(stop){ if(!ok){ tell('결과를 저장하는 중이에요'); await aiKeep('ais:'+id,{sig:key,blob:await PhotoSharpen.pack(E)}); } keys.push('ais:'+id); } }
+  if(find){ tell('마스크를 넣을 곳을 찾는 중이에요'); const found={}, out=[]; for(const m of PhotojamMasks.copy(find)){ let dead=false; m.id=Math.random().toString(36).slice(2); // app.js의 refit과 같은 규칙
+      for(const q of [...m.parts]){ q.id=Math.random().toString(36).slice(2); if(q.kind!=='ai') continue; const k=q.what==='back'?'subject':q.what; if(!(k in found)) found[k]=await PhotojamAiMask.find(k,E,zero()); if(found[k]) q.data=found[k]; else { if(q.op==='int') dead=true; m.parts=m.parts.filter(o=>o!==q); } }
+      if(!dead&&m.parts.length&&m.parts[0].op==='add') out.push(m); } P.masks=[...out,...P.masks].slice(0,16); }
+  if(P.person){ tell('얼굴을 찾는 중이에요'); const r=await PhotojamPerson.find(E,zero(),P.rot); E.skin.set(PhotojamPerson.plane(r,P.person.fix||{},true,P.person.v?.hl>0?P.person.hl||[]:null)); }
+  return keys;
+}
 async function draw(p,n,tell,like=n,exact=false){
   const got=await get('edit:'+p.key), e=got?.size===p.size?got:null, fresh=!e||!!e.fresh; let P={...zero(),...e?.p}, find=e?.find||null; const plain=!find&&same(P,zero())&&!(fresh&&starts(p));
   // 보정하면서 만들어 둔 그림(1080px)으로 되는 크기면 그것을 쓴다
@@ -26,18 +45,7 @@ async function draw(p,n,tell,like=n,exact=false){
   const cut=!!(d?d.halved&&!phone:E.shrunk), finish=async()=>{ const r=await E.render(P,n); r.canvas.reduced=r.reduced||cut&&!n; return r.canvas; };
   if(raw&&fresh){ await profiles(E,d); ({p:P,find}=await begin(E,d.camera,e)); } else if(P.cam) await profiles(E,d||f);
   if(plain) return finish();
-  const sig=[f.name,f.size].join('|')+(fine?'|fine':'')+'|'+E.w+'x'+E.h, id=aiKey(p.key,fine), tile=phone?256:512, pct=t=>q=>tell(t+' '+Math.round(q*100)+'%');
-  // 지우개, AI 노이즈 제거, AI 선명 효과: 보정할 때 기억해 둔 결과를 쓰고, 없으면 다시 계산한다
-  const er=new PhotoErase(E,{small:phone,busy(){},done(){},fail(){}});
-  if(P.erase.length){ tell('지운 곳을 채우는 중이에요'); const old=await aiGet('fix:'+id); if(old?.sig===sig) for(const [i,v] of old.m) er.fills.set(i,v); await er.want(P.erase); }
-  if(photoAI.fix&&P.ai>0){ const old=await aiGet('ai:'+id); let ok=false; if(old?.sig===PhotoDenoise.tag(sig)) try{ await PhotoDenoise.unpack(E,old.blob); ok=true; }catch(x){ console.warn(x); }
-    if(!ok) await PhotoDenoise.run(E,(...a)=>er.before('under',...a),{tile,progress:pct('노이즈를 지우는 중이에요')}); E.touchRes(); er.layAll(); if(er.on.length) E.touchRes(); }
-  if(photoAI.fix&&P.ais>0){ const old=await aiGet('ais:'+id), key=PhotoSharpen.tag(sig)+'|'+JSON.stringify(P.erase), px=old?.sig===key&&new Uint8Array(await new Response(old.blob.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
-    if(px&&px.length===E.w*E.h){ E.startSharp(); E.pokeSharp(0,0,E.w,E.h,px); } else await PhotoSharpen.run(E,{tile:phone?224:480,progress:pct('선명하게 하는 중이에요')}); E.touchSharp(); }
-  if(find){ tell('마스크를 넣을 곳을 찾는 중이에요'); const found={}, out=[]; for(const m of PhotojamMasks.copy(find)){ let dead=false; m.id=Math.random().toString(36).slice(2); // app.js의 refit과 같은 규칙
-      for(const q of [...m.parts]){ q.id=Math.random().toString(36).slice(2); if(q.kind!=='ai') continue; const k=q.what==='back'?'subject':q.what; if(!(k in found)) found[k]=await PhotojamAiMask.find(k,E,zero()); if(found[k]) q.data=found[k]; else { if(q.op==='int') dead=true; m.parts=m.parts.filter(o=>o!==q); } }
-      if(!dead&&m.parts.length&&m.parts[0].op==='add') out.push(m); } P.masks=[...out,...P.masks].slice(0,16); }
-  if(P.person){ tell('얼굴을 찾는 중이에요'); const r=await PhotojamPerson.find(E,zero(),P.rot); E.skin.set(PhotojamPerson.plane(r,P.person.fix||{},true,P.person.v?.hl>0?P.person.hl||[]:null)); }
+  await extras(P,find,f,fine,p,tell);
   return finish();
 }
 // 자동 보정에 쓸 원본을 읽고, RAW면 줄여서 현상해 둔다. 글이 바뀌면 그때 재고 있는 쪽(o.tell)에 알린다
@@ -48,8 +56,16 @@ async function auto(p,e,tell,r=ready(p)){ let P={...zero(),...e?.p}, find=e?.fin
   if(raw) E.setRaw16(d.px,d.w,d.h,d.lens,d.cam); else { const b=await bitmap(f); E.setImage(b); b.close?.(); } if(raw&&(!e||e.fresh)){ await profiles(E,d); ({p:P,find}=await begin(E,d.camera,e)); } else if(P.cam) await profiles(E,d||f);
   const q={...P,...PhotoAuto(E,P),...(E.lens?.d&&{lens:1,ca:1})}, o=E.outSize(q), [w,h]=size(o.w,o.h,800), c=document.createElement('canvas'); c.width=w; c.height=h; c.getContext('2d').putImageData(new ImageData(E.read(q,w,h),w,h),0,0);
   return {p:q,was:P,find,img:await new Promise(ok=>c.toBlob(ok,'image/jpeg',.85))}; }
+// 여러 장에 붙여넣은 AI 설정(sync.js)을 사진을 열기 전에 미리 계산해 둔다. e: 기억해 둔 값. was: 붙여넣기 전의 값, keys: 기억해 둔 AI 결과의 이름들. 작은 그림은 보정 화면이 남기는 것과 같은 1080px이다
+async function early(p,e,tell,stop){ let P={...zero(),...e.p}, find=e.find||null, was=e.was; tell('원본을 읽는 중이에요'); const f=await read(p), raw=await isRaw(f), fine=+!!(P.rd&&!phone); stop.throwIfAborted(); E??=new PhotoEngine(document.createElement('canvas'));
+  if(raw){ tell('RAW 파일을 여는 중이에요'); const d=await develop(f,fine,()=>{ try{ tell('RAW 파일을 현상하는 중이에요'); }catch{} }); stop.throwIfAborted(); E.setRaw16(d.px,d.w,d.h,d.lens,d.cam);
+    if(e.fresh){ await profiles(E,d); was=(await begin(E,d.camera,null)).p; ({p:P,find}=await begin(E,d.camera,e)); } else if(P.cam) await profiles(E,d); }
+  else { const b=await bitmap(f); E.setImage(b); b.close?.(); if(P.cam) await profiles(E,f); }
+  const keys=await extras(P,find,f,fine,p,tell,stop), o=E.outSize(P), [w,h]=size(o.w,o.h,1080), c=document.createElement('canvas'); stop.throwIfAborted(); c.width=w; c.height=h; c.getContext('2d').putImageData(new ImageData(E.read(P,w,h),w,h),0,0);
+  return {p:P,was,keys,img:await new Promise(ok=>c.toBlob(ok,'image/jpeg',.85))}; }
 return {
   ready,
+  early(p,e,tell,stop){ const r=last.then(()=>early(p,e,tell,stop)); last=r.catch(()=>{}); return r; },
   auto(p,e,tell=()=>{},got){ const r=last.then(()=>auto(p,e,tell,got)); last=r.catch(()=>{}); return r; },
   // 여러 번 불러도 차례대로 한 장씩 한다
   // like: 나중에 같은 사진을 이 크기로 또 꺼낼 때. RAW에 들어 있는 그림과 현상한 것은 자리가 조금 달라서, 두 번 모두 같은 쪽을 쓰게 한다
