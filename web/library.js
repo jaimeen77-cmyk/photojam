@@ -202,7 +202,9 @@ function photos(host,row,film){
       if(geo.step&&(geo.step!==step||geo.cols!==cols)){ const r=host.scrollTop/geo.step, i=Math.floor(r+(fit?.5:.01)); jump((Math.floor(i*geo.cols/cols)+(fit?0:Math.max(0,r-i)))*step); } // 칸의 크기가 바뀌어도 보던 사진을 그대로 보여 준다
       from=(Math.floor(host.scrollTop/step)-2)*cols; to=(Math.ceil((host.scrollTop+H)/step)+2)*cols; }
     geo={cols,step}; const px=(fit?Math.max(w,h):w)*(devicePixelRatio||1), n=row||px<=(tiny?280:200)?0:px<=640||!fit&&thrifty()?MID:BIG, now=new Map(); for(let i=Math.max(0,from);i<Math.min(list.length,to);i++) now.set(list[i],i);
-    for(const [p,b] of live) if(!now.has(p)){ b.remove(); live.delete(p); }
+    // 폴더를 다시 읽으면 같은 사진도 새 것으로 온다. 칸을 그대로 이어 써서, 그 사이에 누르고 있던 것이 사라지지 않게 한다
+    const old=new Map(); for(const [p,b] of live) if(!now.has(p)){ live.delete(p); old.set(p.key,[p,b]); }
+    if(old.size) for(const p of now.keys()){ const o=!live.has(p)&&old.get(p.key); if(o&&o[0].size===p.size&&o[0].time===p.time){ old.delete(p.key); o[1].n=undefined; live.set(p,o[1]); } } for(const [,b] of old.values()) b.remove();
     for(const [p,i] of now){ let b=live.get(p); if(!b) live.set(p,b=tile(p)); else mark(b,p); if(b.n===undefined||n>b.n) want(b,p,n); b.n=n; b.style.width=w+'px'; b.style.height=h+'px'; b.style.transform=row?`translateX(${i*step}px)`:`translate(${(i%cols)*(w+gap)}px,${Math.floor(i/cols)*step}px)`; } host.style.scrollSnapType=''; if(!row) follow(); }
   const soon=()=>{ if(!q){ q=true; requestAnimationFrame(draw); } };
   host.addEventListener('scroll',soon,{passive:true}); new ResizeObserver(soon).observe(host);

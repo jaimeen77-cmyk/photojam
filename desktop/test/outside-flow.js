@@ -52,6 +52,9 @@ const shot = (page, n) => process.env.PHOTOJAM_SHOTS && page.waitForTimeout(1200
     await page.fill('#expN', '0'); await page.press('#expN', 'Tab'); await page.waitForTimeout(1500); await send(a[2]); await opened(page, 'a3.jpg'); await send(d); await opened(page, 'd1.jpg'); await fold.only(page, 'basic'); assert.equal(await page.inputValue('#expN'), '0');
   } finally { await s.app.close(); }
   // 그냥 다시 켜면 추가된 폴더까지 그대로 목록에서 시작한다
-  s = await launch(); try { await s.page.waitForSelector('#grid', { state: 'visible' }); await s.page.waitForFunction(() => document.querySelectorAll('#tree .d .rm').length === 4); } finally { await s.app.close(); }
+  s = await launch(); try { await s.page.waitForSelector('#grid', { state: 'visible' }); await s.page.waitForFunction(() => document.querySelectorAll('#tree .d .rm').length === 4);
+    // 폴더를 다시 읽는 사이에 누르고 있던 사진도 골라진다
+    const { page } = s, t = page.locator('#grid button[title*="/새 폴더/c5.jpg"]'), r = await t.boundingBox(); assert.equal(await t.getAttribute('aria-current'), null); await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await page.mouse.down(); await page.evaluate(() => document.getElementById('gridAgain').click()); await page.waitForTimeout(1500); await page.mouse.up(); await page.waitForTimeout(300); assert.equal(await t.getAttribute('aria-current'), 'true', '다시 읽는 사이에 누른 사진');
+  } finally { await s.app.close(); }
   console.log('밖에서 연 사진의 작업 폴더 확인 완료');
 })().catch(e => { console.error(e); process.exitCode = 1; }).finally(() => fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }));
