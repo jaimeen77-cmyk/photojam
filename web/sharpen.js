@@ -18,9 +18,15 @@ self.PhotoSharpen={
   GAIN:255/127*S*3,
   // 기억해 둔 결과의 이름표. 계산 방법을 바꾸면 숫자를 올린다. 0.6.98까지의 결과(이름표 없음)는 한 픽셀 굵기의 무늬만 있어 화면에 맞춰 줄여 보면 사라졌다
   tag:sig=>sig+'|s2',
-  // 결과를 압축해 두었다가 같은 사진을 다시 열 때 쓴다. 그 사이 다른 사진을 열었으면 null
-  async pack(E){ const tex=E.sharp, w=E.w, h=E.h, R=256, rows=[]; for(let y=0;y<h;y+=R){ if(E.sharp!==tex) return null; const n=Math.min(R,h-y), d=E.peek(tex,0,y,w,n,0,new Uint8Array(w*n*4)), o=new Uint8Array(w*n); for(let i=0;i<o.length;i++) o[i]=d[i*4]; rows.push(o); await new Promise(r=>setTimeout(r)); }
+  // 결과를 압축해 두었다가 같은 사진을 다시 열 때 쓴다. 그 사이 다른 사진을 열어도 끝까지 저장한다
+  async pack(E){ const tex=E.sharp, w=E.w, h=E.h, R=256, rows=[], free=E.hold(tex); try{ for(let y=0;y<h;y+=R){ if(E.gl.isContextLost()) throw new Error('context'); const n=Math.min(R,h-y), d=E.peek(tex,0,y,w,n,0,new Uint8Array(w*n*4)), o=new Uint8Array(w*n); for(let i=0;i<o.length;i++) o[i]=d[i*4]; rows.push(o); await new Promise(r=>setTimeout(r)); } } finally{ free(); }
     return new Response(new Blob(rows).stream().pipeThrough(new CompressionStream('gzip'))).blob(); },
+  // 기억해 둔 결과를 넣는다. 쓸 수 없으면 false. name: 이름표(tag)와 '|', erase: 지금의 지우개 획
+  // 선명하게 한 뒤에 더 지운 것만 다르면 그대로 쓰고, 그 자리만 비운다. 보정 화면도 지운 자리를 그렇게 비우므로(engine.js의 writeSrc) 보던 것과 같다
+  async unpack(E,old,name,erase,signal){ if(!old?.sig?.startsWith(name)) return false; let was; try{ was=JSON.parse(old.sig.slice(name.length)); }catch{ return false; } if(was.length>erase.length||JSON.stringify(erase.slice(0,was.length))!==JSON.stringify(was)) return false;
+    const src=E.src, d=new Uint8Array(await new Response(old.blob.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); signal?.throwIfAborted(); if(E.src!==src) throw new DOMException('취소','AbortError'); if(d.length!==E.w*E.h) return false;
+    const er=new PhotoErase(E,{}); for(const e of erase.slice(was.length)){ const b=er.spot(e); for(let y=b.y;y<b.y+b.h;y++) d.fill(128,y*E.w+b.x,y*E.w+b.x+b.w); }
+    E.startSharp(); E.pokeSharp(0,0,E.w,E.h,d); return true; },
   // 겹칠 크기들. 0은 제 크기, 1은 절반. 5000만 화소를 화면에 맞추면 여섯 픽셀이 하나로 줄어서, 제 크기에서 찾은 무늬만으로는 아무것도 달라 보이지 않는다
   levels(w,h){ let n=0; while(Math.max(w,h)/2**(n+1)>=VIEW) n++; return Array.from({length:n+1},(_,i)=>n-i); },
   async run(E,{tile,signal,progress}){
@@ -56,13 +62,11 @@ self.PhotoSharpenPanel=({E,get,edit,store,say,changed,phone,active})=>{
   const $=id=>document.getElementById(id); let key='', sig='', job=null, saving=null, ready=false, on=false;
   const show=(t,p)=>{ $('sharpInfo').textContent=t; $('sharpBar').hidden=p==null; if(p!=null) $('sharpBar').value=p; };
   const note=()=>{ $('sharpGo').hidden=!!job||get().ais>0&&ready; $('sharpStop').hidden=!job; if(!job) show(ready&&get().ais>0?'막대로 세기를 바꿀 수 있어요.':'AI로 사진을 선명하게 하세요. 사진은 이 기기 안에서만 계산해요.'); };
-  const zip=(b,S)=>new Response(b.stream().pipeThrough(new S('gzip')));
-  async function save(){ const k=key, s=sig, blob=await PhotoSharpen.pack(E); if(!blob) return; await store.put('ais:'+k,{sig:s,blob}); await store.kept('ais:'+k,blob.size); }
+  function save(s){ const k='ais:'+key; return store.hold(k,(async()=>{ const blob=await PhotoSharpen.pack(E); await store.put(k,{sig:s,blob}); await store.kept(k,blob.size); })()); }
   function run(){ const c=new AbortController(), me=job={c}; note();
-    me.done=(async()=>{ show('준비하고 있어요',0); const old=await store.get('ais:'+key); c.signal.throwIfAborted(); let hit=false, was=JSON.stringify(get().erase);
-      if(old?.sig===sig+was){ const d=new Uint8Array(await zip(old.blob,DecompressionStream).arrayBuffer()); c.signal.throwIfAborted(); if(d.length===E.w*E.h){ E.startSharp(); E.pokeSharp(0,0,E.w,E.h,d); hit=true; } }
-      if(!hit) await PhotoSharpen.run(E,{tile:phone?224:480,signal:c.signal,progress:p=>show('사진을 선명하게 하고 있어요. '+Math.round(p*100)+'%',p)});
-      E.touchSharp(); ready=true; changed(); if(!hit){ const s=sig; sig+=was; const v=saving=save().catch(e=>console.warn('AI 선명 효과의 결과를 기억하지 못했어요',e)).finally(()=>{ if(saving===v) saving=null; }); sig=s; } })()
+    me.done=(async()=>{ show('준비하고 있어요',0); const old=await store.get('ais:'+key); c.signal.throwIfAborted(); const erase=structuredClone(get().erase), hit=await PhotoSharpen.unpack(E,old,sig,erase,c.signal);
+      if(!hit){ await saving; c.signal.throwIfAborted(); await PhotoSharpen.run(E,{tile:phone?224:480,signal:c.signal,progress:p=>show('사진을 선명하게 하고 있어요. '+Math.round(p*100)+'%',p)}); } // 앞 사진의 결과를 저장하는 중이면 끝난 뒤에 계산해서 그래픽 메모리에 셋이 쌓이지 않게 한다
+      E.touchSharp(); ready=true; changed(); if(!hit){ const v=saving=save(sig+JSON.stringify(erase)).catch(e=>console.warn('AI 선명 효과의 결과를 기억하지 못했어요',e)).finally(()=>{ if(saving===v) saving=null; }); } })()
     .catch(e=>{ if(job!==me) return; E.dropSharp(); if(!aborted(e)){ console.error(e); say(/memory|alloc/i.test(e.message)?'메모리가 부족해서 AI 선명 효과를 쓰지 못했어요.':'AI 선명 효과를 쓰지 못했어요. 다시 해 보세요.',6000); } edit(P=>{ P.ais=0; }); })
     .finally(()=>{ if(job===me){ job=null; note(); } }); }
   const before=E.onFree; E.onFree=()=>{ before?.(); on=ready=false; if(job){ const j=job; job=null; j.c.abort(); } };

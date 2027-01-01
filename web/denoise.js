@@ -77,11 +77,11 @@ self.PhotoDenoise = {
       E.writeRes(x,y,w,h,d); progress?.(++done/all);
     }
   },
-  // 차이값을 압축해 두었다가 같은 사진을 다시 열 때 쓴다
-  async pack(E,read){
-    const w=E.w, h=E.h, R=64; let y=0;
+  // 차이값을 압축해 두었다가 같은 사진을 다시 열 때 쓴다. 그 사이 다른 사진을 열어도 끝까지 저장한다. er: 그 사진의 지우개
+  async pack(E,er){
+    const w=E.w, h=E.h, R=64, tex=E.res, on=er.on, free=E.hold(tex), read=(...a)=>{ if(E.gl.isContextLost()) throw new Error('context'); return er.before('res',...a,tex,on); }; let y=0;
     const rows=new ReadableStream({pull(c){ if(y>=h) return c.close(); const n=Math.min(R,h-y), d=read(0,y,w,n); y+=n; c.enqueue(d); }});
-    return new Response(rows.pipeThrough(new CompressionStream('gzip'))).blob();
+    try{ return await new Response(rows.pipeThrough(new CompressionStream('gzip'))).blob(); } finally{ free(); }
   },
   async unpack(E,blob){
     const w=E.w, h=E.h, R=64, src=E.src; E.startRes(S/this.gain(E)); const res=E.res;
