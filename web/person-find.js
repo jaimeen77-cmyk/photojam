@@ -26,6 +26,7 @@ function crop(pyr,x,y,s,a,n,k=1,b=0){ const o=new Float32Array(n*n*3), W0=pyr[0]
   return o; }
 const run=(name,x,n)=>photoAI.run(name,{x:{data:x,dims:[1,n,n,3]}});
 
+const LAYERS=['face','body','hair','cloth']; // 네모마다 찾은 자리 그림
 const ANCHORS=[]; for(const [g,n] of [[16,2],[8,6]]) for(let y=0;y<g;y++) for(let x=0;x<g;x++) for(let i=0;i<n;i++) ANCHORS.push([(x+.5)/g,(y+.5)/g]);
 // 네모 하나에서 얼굴을 찾는다. 모델은 네모의 1/6보다 작은 얼굴을 놓치므로, find가 사진을 나눠 여러 번 부른다
 async function detect(pyr,x,y,s,out){ const {box,score}=await run('face',crop(pyr,x,y,s,0,128,2,-1),128), b=box.data;
@@ -122,6 +123,13 @@ self.PhotojamPerson={
     const r={faces:out,poses,segs,map,rot,hue,w:E.w,h:E.h}; r.body=this.plane(r).body; return r;
   },
   run, crop,
+  // 찾은 결과를 기억해 두었다가 그 사진을 다시 열거나 내보낼 때 쓴다. 찾는 방법을 바꾸면 이름표의 숫자를 올린다
+  // 지우개로 더 지우거나 돌린 뒤에도 그대로 쓴다. 보정 화면도 다시 찾기를 누르기 전에는 처음 찾은 자리를 쓰기 때문이다. 얼굴이 하나도 없던 사진만, 돌렸으면 다시 찾는다
+  tag:(name,size,E)=>[name,size,E.w+'x'+E.h,'p1'].join('|'),
+  async pack(r,sig){ const all=[], segs=r.segs.map(s=>{ const o={...s}; for(const k of LAYERS) if(s[k]){ all.push(s[k]); o[k]=s[k].length; } return o; });
+    return {sig,r:{...r,segs},blob:await new Response(new Blob(all).stream().pipeThrough(new CompressionStream('gzip'))).blob()}; },
+  async unpack(old,sig,rot=0){ if(old?.sig!==sig||!old.r.faces.length&&old.r.rot!==rot) return null;
+    const d=new Uint8Array(await new Response(old.blob.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); let at=0; const segs=old.r.segs.map(s=>{ const o={...s}; for(const k of LAYERS) if(s[k]) o[k]=d.subarray(at,at+=s[k]); return o; }); return at===d.length?{...old.r,segs}:null; },
   // 얼굴 자리와 점만 찾는다(사람별로 사진 찾기). px: RGBA, small: 이보다 작은 얼굴은 뺀다
   async look(px,w,h,small){ const pyr=pyramid(px,w,h), L=Math.max(w,h), found=[], pick=[], faces=[];
     for(const n of [1,2,4]){ const s=L/n, nx=Math.max(1,Math.ceil((w-s)/(s*.75)-.01)+1), ny=Math.max(1,Math.ceil((h-s)/(s*.75)-.01)+1); if(s*.7<small) break;

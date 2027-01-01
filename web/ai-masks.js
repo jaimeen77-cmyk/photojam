@@ -34,6 +34,9 @@ function tidy(m,part){ const {a,w,h}=m, id=new Int32Array(w*h), size=[0], st=[];
   return m; }
 
 self.PhotojamAiMask={
+  // 기억해 둔 자리가 있으면 그것을 쓰고, 없으면 찾아서 기억한다. get(이름), put(이름,{sig,m}), id: 사진의 이름, sig: 그 사진과 지운 곳. asking(): 정말로 찾을 때. 모델이나 찾는 방법을 바꾸면 숫자를 올린다
+  async recall(what,E,zero,{get,put,id,sig,asking}){ const k='spot:'+id, name=sig+'|m1', old=await get(k).catch(()=>null), m=old?.sig===name?old.m:{}; if(what in m) return m[what];
+    await asking?.(); const d=await this.find(what,E,zero); await Promise.resolve(put(k,{sig:name,m:{...m,[what]:d}})).catch(e=>console.warn('마스크의 자리를 기억하지 못했어요',e)); return d; },
   // what: subject(피사체), back(배경. 피사체를 뒤집어 쓴다), sky(하늘), person(인물). 찾지 못하면 null
   async find(what,E,zero){
     let m;

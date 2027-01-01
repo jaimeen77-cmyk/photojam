@@ -1,6 +1,6 @@
-// 디스크 캐시: 다시 만드는 데 오래 걸리는 것(현상한 RAW, AI 노이즈 제거와 AI 선명 효과의 결과)을 기기에 두고, 설정에서 정한 크기를 넘으면 오래 안 쓴 것부터 버린다.
+// 디스크 캐시: 다시 만드는 데 오래 걸리는 것(현상한 RAW, AI 노이즈 제거와 AI 선명 효과의 결과, 찾은 얼굴과 AI 마스크의 자리)을 기기에 두고, 설정에서 정한 크기를 넘으면 오래 안 쓴 것부터 버린다.
 // 보정값과 별점은 여기에 들지 않는다. 비워도 사진과 보정은 그대로다.
-//   AI 결과는 app.js의 저장소(IndexedDB)에 'ai:', 'ais:'로 두고 여기서는 크기만 센다. RAW는 한 장이 수백 MB라 브라우저의 파일 저장소(OPFS)에 픽셀을 두고, 나머지 값만 저장소에 둔다
+//   AI 결과는 app.js의 저장소(IndexedDB)에 'ai:', 'ais:', 'face:', 'spot:'으로 두고 여기서는 크기만 센다. RAW는 한 장이 수백 MB라 브라우저의 파일 저장소(OPFS)에 픽셀을 두고, 나머지 값만 저장소에 둔다
 self.PhotojamDisk=({get,put,del,limit})=>{ // get, put, del: app.js의 저장소, limit(): 바이트
   const NAME='photojam-raw'+(self.photojamNS||''), STEP=16<<20, RAWS=4, raw=e=>e.k.startsWith('raw:');
   let list=null, line=Promise.resolve(); const queue=f=>{ const r=line.then(f); line=r.catch(e=>console.warn('디스크 캐시',e)); return r; }; // 한 번에 하나씩 해서 목록이 어긋나지 않게 한다
@@ -24,6 +24,8 @@ self.PhotojamDisk=({get,put,del,limit})=>{ // get, put, del: app.js의 저장소
     room:(k,n)=>queue(async()=>{ await load(); const max=limit(); return sum(list.filter(e=>!raw(e)&&e.k!==k))+n<=max-max/RAWS; }),
     // 아직 버리지 않았는지
     has:k=>queue(async()=>(await load()).some(e=>e.k===k)),
+    // 사진을 다른 폴더로 옮겼을 때 AI 결과의 이름을 바꾼다
+    move:(a,b)=>queue(async()=>{ await load(); const e=list.find(e=>e.k===a), v=e&&await get(a); if(!v) return; await put(b,v); await del(a); list=list.filter(x=>x.k!==b).map(x=>x===e?{k:b,n:e.n}:x); await save(); }),
     // 다시 썼으니 나중에 버린다
     touch:k=>queue(async()=>{ await load(); const e=list.find(e=>e.k===k); if(e&&list[0]!==e){ list=[e,...list.filter(x=>x!==e)]; await save(); } }),
     // 현상해 둔 RAW. 없거나 온전하지 않으면 null
