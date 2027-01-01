@@ -281,6 +281,10 @@
   </form>
 </dialog>
 <dialog id="autoBox" aria-labelledby="autoTitle"><h2 id="autoTitle">자동 보정</h2><p id="autoInfo" role="status"></p><progress id="autoBar" max="1" value="0" aria-label="자동 보정한 정도"></progress><div class="row"><button id="autoStop" type="button">멈춤</button></div></dialog>
+<dialog id="whenBox" aria-labelledby="whenTitle"><h2 id="whenTitle">AI 설정을 언제 계산할까요?</h2><p id="whenWhat" class="hint"></p>
+  <button id="whenNow" type="button"><b id="whenNowText"></b><small>끝날 때까지 기다려야 하고, 큰 사진은 한 장에 몇 분 걸릴 수 있어요. 끝난 사진은 열면 바로 보여요.</small></button>
+  <button id="whenOpen" type="button"><b>사진을 열 때마다</b><small>기다리지 않아요. 사진을 열거나 내보낼 때 그 사진만 계산해요.</small></button>
+  <div class="row"><button id="whenNo" type="button">취소</button></div></dialog>
 <div id="ctx" role="menu" hidden></div>
 <dialog id="partBox" aria-labelledby="partTitle">
   <form id="partForm"><h2 id="partTitle"></h2>

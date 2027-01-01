@@ -338,8 +338,8 @@ return { info:linked, addNas, outside, facts:async p=>{ const m=await info.load(
   leap(d){ const i=d==='first'?0:d==='last'?list.length-1:(view==='fit'&&grid.top()>=0?grid.top():where(sel))+d, p=list[i]; if(!p) return; last=null; select(p); grid.reveal(i); },
   targets,
   trash,
-  // 우클릭 메뉴에서 사진들(l)에 할 일. make(종류), trash()이고, 지금 할 수 없으면 null이다
-  acts(l){ const s=stills(l); return {make:s.length>1?k=>app.make(s,p=>info.day(p),k):null,trash:arrange.able('trash',l)?()=>trash(l):null}; },
+  // 우클릭 메뉴에서 사진들(l)에 할 일. stills: 그중 보정할 수 있는 것, make(종류), trash()이고, 지금 할 수 없으면 null이다
+  acts(l){ const s=stills(l); return {stills:s,make:s.length>1?k=>app.make(s,p=>info.day(p),k):null,trash:arrange.able('trash',l)?()=>trash(l):null}; },
   // 다른 파일이 검색 조건을 더하는 곳 (photo-search.js의 FACETS 참고). f: {id,name,el,on(),test(사진),text(),clear()}
   addFilter:f=>search.add(f), filterChanged:()=>refresh(), photos:()=>stills(all), thumb:thumbOf,
   // 목록에 있는 RAW를 찍은 카메라들. RAW를 열 때 나오는 이름처럼 회사 이름을 앞에 붙이고, 회사를 모르는 것은 열어 본 뒤에 나온다

@@ -18,6 +18,9 @@ self.PhotoSharpen={
   GAIN:255/127*S*3,
   // 기억해 둔 결과의 이름표. 계산 방법을 바꾸면 숫자를 올린다. 0.6.98까지의 결과(이름표 없음)는 한 픽셀 굵기의 무늬만 있어 화면에 맞춰 줄여 보면 사라졌다
   tag:sig=>sig+'|s2',
+  // 결과를 압축해 두었다가 같은 사진을 다시 열 때 쓴다. 그 사이 다른 사진을 열었으면 null
+  async pack(E){ const tex=E.sharp, w=E.w, h=E.h, R=256, rows=[]; for(let y=0;y<h;y+=R){ if(E.sharp!==tex) return null; const n=Math.min(R,h-y), d=E.peek(tex,0,y,w,n,0,new Uint8Array(w*n*4)), o=new Uint8Array(w*n); for(let i=0;i<o.length;i++) o[i]=d[i*4]; rows.push(o); await new Promise(r=>setTimeout(r)); }
+    return new Response(new Blob(rows).stream().pipeThrough(new CompressionStream('gzip'))).blob(); },
   // 겹칠 크기들. 0은 제 크기, 1은 절반. 5000만 화소를 화면에 맞추면 여섯 픽셀이 하나로 줄어서, 제 크기에서 찾은 무늬만으로는 아무것도 달라 보이지 않는다
   levels(w,h){ let n=0; while(Math.max(w,h)/2**(n+1)>=VIEW) n++; return Array.from({length:n+1},(_,i)=>n-i); },
   async run(E,{tile,signal,progress}){
@@ -54,8 +57,7 @@ self.PhotoSharpenPanel=({E,get,edit,store,say,changed,phone,active})=>{
   const show=(t,p)=>{ $('sharpInfo').textContent=t; $('sharpBar').hidden=p==null; if(p!=null) $('sharpBar').value=p; };
   const note=()=>{ $('sharpGo').hidden=!!job||get().ais>0&&ready; $('sharpStop').hidden=!job; if(!job) show(ready&&get().ais>0?'막대로 세기를 바꿀 수 있어요.':'AI로 사진을 선명하게 하세요. 사진은 이 기기 안에서만 계산해요.'); };
   const zip=(b,S)=>new Response(b.stream().pipeThrough(new S('gzip')));
-  async function save(){ const k=key, s=sig, tex=E.sharp, w=E.w, h=E.h, R=256, rows=[]; for(let y=0;y<h;y+=R){ if(E.sharp!==tex) return; const n=Math.min(R,h-y), d=E.peek(tex,0,y,w,n,0,new Uint8Array(w*n*4)), o=new Uint8Array(w*n); for(let i=0;i<o.length;i++) o[i]=d[i*4]; rows.push(o); await new Promise(r=>setTimeout(r)); }
-    const blob=await zip(new Blob(rows),CompressionStream).blob(); await store.put('ais:'+k,{sig:s,blob}); await store.kept('ais:'+k,blob.size); }
+  async function save(){ const k=key, s=sig, blob=await PhotoSharpen.pack(E); if(!blob) return; await store.put('ais:'+k,{sig:s,blob}); await store.kept('ais:'+k,blob.size); }
   function run(){ const c=new AbortController(), me=job={c}; note();
     me.done=(async()=>{ show('준비하고 있어요',0); const old=await store.get('ais:'+key); c.signal.throwIfAborted(); let hit=false, was=JSON.stringify(get().erase);
       if(old?.sig===sig+was){ const d=new Uint8Array(await zip(old.blob,DecompressionStream).arrayBuffer()); c.signal.throwIfAborted(); if(d.length===E.w*E.h){ E.startSharp(); E.pokeSharp(0,0,E.w,E.h,d); hit=true; } }

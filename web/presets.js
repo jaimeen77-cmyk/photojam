@@ -5,7 +5,7 @@
 const $=id=>document.getElementById(id), uid=()=>Math.random().toString(36).slice(2,10), byName=(a,b)=>a.localeCompare(b,'ko',{numeric:true});
 const strip=l=>PhotojamMasks.copy(l).map(({pre,...m})=>({...m,parts:m.parts.map(({data,...p})=>p)})); // AI가 고른 자리는 사진마다 다시 찾는다
 
-// app: {loaded, P, parts: [[이름, 표시, 값들, 처음에 켤지]], picks: 지난번에 고른 묶음, apply(값, 붙이기인지), store, say, tile(단추 만들기), drawn}
+// app: {loaded, P, parts: [[이름, 표시, 값들, 처음에 켤지]], picks: 지난번에 고른 묶음, apply(값, 붙이기인지), store, say, tell(글): 사진 목록에서도 보이는 알림, name(), key(): 지금 연 사진, tile(단추 만들기), drawn}
 self.PhotojamPresets=app=>{
   let list=[], gone=[], cur=null, clip=null, mode='', asking=false; const mine=$('mine');
   const save=()=>app.store.put('presets',list.filter(p=>!p.std)), left=ids=>{ gone=ids; app.store.put('presetsGone',gone); };
@@ -32,9 +32,10 @@ self.PhotojamPresets=app=>{
   const boxes=$('partList'), picked=()=>app.parts.filter(([k])=>$('part_'+k).checked);
   for(const [k,label] of app.parts){ const l=document.createElement('label'); l.className='check'; l.innerHTML=`<input id="part_${k}" type="checkbox">`; l.append(label); boxes.append(l); }
   const remember=()=>app.picks.put(mode,picked().map(p=>p[0]));
-  function open(m){ if(!app.loaded()&&m!=='edit') return; mode=m; const p=find(cur); const was=app.picks.get(m);
+  // s: 지금 연 사진이 아니라 우클릭한 사진에서 복사할 때 {P, name, key}
+  let of=null; function open(m,s=null){ if(!app.loaded()&&m!=='edit'&&!s) return; mode=m; of=s; const p=find(cur); const was=app.picks.get(m);
     for(const [k,,,on] of app.parts) $('part_'+k).checked=was?was.includes(k):on;
-    $('partTitle').textContent={copy:'보정 복사',save:'사전 설정으로 저장',edit:'사전 설정 이름 바꾸기'}[m]; $('partGo').textContent=m==='copy'?'복사':'저장'; $('partNames').hidden=m==='copy'; $('partWhat').hidden=m==='edit'; $('partMsg').textContent='';
+    $('partTitle').textContent={copy:'보정 복사',save:'사전 설정으로 저장',edit:'사전 설정 이름 바꾸기'}[m]+(s?' ('+s.name+')':''); $('partGo').textContent=m==='copy'?'복사':'저장'; $('partNames').hidden=m==='copy'; $('partWhat').hidden=m==='edit'; $('partMsg').textContent='';
     $('newName').value=m==='edit'?p.name:''; $('newGroup').value=m==='edit'?p.group:'내 사전 설정'; $('groupList').replaceChildren(...[...new Set(['내 사전 설정',...list.map(p=>p.group)])].map(g=>{ const o=document.createElement('option'); o.value=g; return o; }));
     $('partBox').showModal(); if(m!=='copy') $('newName').focus(); }
   // 고른 항목의 지금 값
@@ -43,7 +44,7 @@ self.PhotojamPresets=app=>{
   $('partForm').onsubmit=e=>{ e.preventDefault(); const no=t=>{ $('partMsg').textContent=t; }, name=$('newName').value.trim(), group=$('newGroup').value.trim()||'내 사전 설정';
     if(mode!=='edit'&&!picked().length) return no('담을 항목을 하나 이상 골라 주세요.'); if(mode!=='copy'&&!name) return no('이름을 적어 주세요.');
     if(mode!=='copy'&&list.some(p=>p.name===name&&p.group===group&&(mode==='save'||p.id!==cur))) return no('이 묶음에 같은 이름이 있어요. 다른 이름을 적어 주세요.');
-    if(mode==='copy'){ remember(); clip={...take(),from:app.name()}; app.store.put('clip',{...clip}); clip.fresh=true; sync(); app.say(document.body.classList.contains('filmOn')?'보정을 복사했어요. 아래 사진 띠에서 선택을 눌러 여러 장에 붙여넣거나, 다른 사진을 열고 붙여넣기를 누르세요.':'보정을 복사했어요. 다른 사진을 열고 붙여넣기를 누르세요.',6000); }
+    if(mode==='copy'){ remember(); clip={...take(of?.P),from:of?of.name:app.name(),key:of?of.key:app.key()}; app.store.put('clip',{...clip}); clip.fresh=true; sync(); if(of) app.tell('‘'+of.name+'’의 보정을 복사했어요. 사진을 여러 장 고르고 우클릭해서 보정 동기화를 누르세요.'); else app.say(document.body.classList.contains('filmOn')?'보정을 복사했어요. 아래 사진 띠에서 선택을 눌러 여러 장에 붙여넣거나, 다른 사진을 열고 붙여넣기를 누르세요.':'보정을 복사했어요. 다른 사진을 열고 붙여넣기를 누르세요.',6000); }
     else if(mode==='save'){ remember(); const t=take(), p={id:uid(),name,group,...t,masks:t.masks||[],note:[]}; list=[...list,p]; cur=p.id; save(); render(); app.say('‘'+name+'’ 사전 설정을 저장했어요.',4000); }
     else { Object.assign(find(cur),{name,group,std:false}); save(); render(); }
     $('partBox').close(); };
@@ -61,6 +62,6 @@ self.PhotojamPresets=app=>{
   const cut=({v,masks},ks)=>{ const keys=new Set(app.parts.filter(p=>ks.includes(p[0])).flatMap(p=>p[2])); return {v:Object.fromEntries(Object.entries(v).filter(([k])=>keys.has(k))),masks:ks.includes('mask')?masks:null}; };
   // 설정의 RAW 기본 프리셋(settings.js)에서 고를 것들과, id로 찾기
   const all=async()=>{ await ready; return [...app.basic,...[...list].sort((a,b)=>byName(a.group,b.group)||byName(a.name,b.name))]; };
-  return { all, at:async id=>id?(await all()).find(p=>p.id===id)||null:null, take, cut, get clip(){ return clip; }, load, paste, copy:()=>open('copy'), sync, opened(id=null){ cur=find(id)?id:null; info(); sync(); }, get cur(){ return find(cur); }, tiles:()=>[...mine.querySelectorAll('button')].map(b=>[b,find(b.dataset.id)]) };
+  return { all, at:async id=>id?(await all()).find(p=>p.id===id)||null:null, take, cut, get clip(){ return clip; }, load, paste, copy:s=>open('copy',s), sync, opened(id=null){ cur=find(id)?id:null; info(); sync(); }, get cur(){ return find(cur); }, tiles:()=>[...mine.querySelectorAll('button')].map(b=>[b,find(b.dataset.id)]) };
 };
 }

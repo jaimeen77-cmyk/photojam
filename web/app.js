@@ -22,9 +22,9 @@ const ALL=Object.values(DEF).flat(), GEO=['rot','flip','angle','crop','pv','ph',
 const KEEP=[...GEO,'lvig','ca','fp','fg','srad','sdet','smask','nl','nd','nc','ai','ais','sr','rd','cam','erase','eyes','person']; // 기본 사전 설정을 골라도 그대로 두는 값
 // 보정을 복사하거나 사전 설정으로 저장할 때 고르는 묶음: 이름, 표시, 값, 처음에 켤지
 const names=s=>DEF[s].map(d=>d[0]), PARTS=[['light','빛 (노출, 대비, 밝은 영역…)',['exp','con','hi','sh','wh','bl'],true],['curve','곡선',['curve',...names('curve')],true],['wb','색온도와 색조',['temp','tint'],true],
-  ['color','색 (생동감, 채도, 흑백, 색상 혼합, 색 보정)',['vib','sat','bw','cam','pts',...names('mix'),...names('grade'),...names('calib')],true],['effect','텍스처, 부분 대비, 디헤이즈와 효과',['tex','cla','dhz','sun',...names('effect')],true],['detail','세부 사항 (선명하게, 노이즈 감소'+(photoAI.fix?', AI 선명)':')'),['sr',...names('detail').filter(k=>k!=='ai')],true],...(photoAI.fix?[['ai','AI 노이즈 제거',['ai'],true]]:[]),['optics','광학',['lens','ca',...names('optics')],true],['mask','마스크',['masks'],true],['crop','자르기와 수평',['rot','flip','angle','crop','pv','ph','pf'],false]];
-// 지난번에 고른 묶음. 0.6.71까지는 AI 노이즈 제거가 세부 사항에 들어 있었으므로, 그때 기억한 것은 세부 사항을 따른다
-const PICKS={get(m){ try{ const s=localStorage.getItem('photojam-parts-'+m); if(s===null) return null; const l=s.split(','); return l.includes('v2')||!l.includes('detail')?l:[...l,'ai']; }catch{ return null; } },put(m,l){ try{ localStorage.setItem('photojam-parts-'+m,[...l,'v2'].join()); }catch{} }};
+  ['color','색 (생동감, 채도, 흑백, 색상 혼합, 색 보정)',['vib','sat','bw','cam','pts',...names('mix'),...names('grade'),...names('calib')],true],['effect','텍스처, 부분 대비, 디헤이즈와 효과',['tex','cla','dhz','sun',...names('effect')],true],['detail','세부 사항 (선명하게, 노이즈 감소)',['sr',...names('detail').filter(k=>k!=='ai'&&k!=='ais')],true],...(photoAI.fix?[['ai','AI 노이즈 제거와 양',['ai'],true],['ais','AI 선명과 세기',['ais'],true]]:[]),['optics','광학',['lens','ca',...names('optics')],true],['mask','마스크',['masks'],true],['crop','자르기와 수평',['rot','flip','angle','crop','pv','ph','pf'],false]];
+// 지난번에 고른 묶음. AI 노이즈 제거는 0.6.71까지, AI 선명은 0.7.4까지 세부 사항에 들어 있었으므로, 그때 기억한 것은 세부 사항을 따른다
+const PICKS={get(m){ try{ const s=localStorage.getItem('photojam-parts-'+m); if(s===null) return null; const l=s.split(','); return l.includes('v3')||!l.includes('detail')?l:[...l,'ais',...(l.includes('v2')?[]:['ai'])]; }catch{ return null; } },put(m,l){ try{ localStorage.setItem('photojam-parts-'+m,[...l,'v3'].join()); }catch{} }};
 const ZERO=()=>({...Object.fromEntries(ALL.map(d=>[d[0],d[5]||0])),rot:0,flip:0,pf:0,lens:0,ca:0,bw:0,sr:0,rd:0,cam:'',curve:null,pts:[],sun:null,crop:{x:0,y:0,w:1,h:1},masks:[],erase:[],eyes:[],person:null,pre:null,log:[]}); // pre: 고른 프리셋과 적용 강도 (strength.js), log: 적용한 순서 (applied.js)
 const PRESETS=[['원본',{}],['선명한 풍경',{con:14,hi:-35,sh:28,vib:38,cla:28,shp:30}],['따뜻한 오후',{exp:.15,temp:28,tint:5,hi:-25,sh:15,vib:15,vig:-15}],
   ['맑고 투명',{exp:.35,con:-8,hi:-20,sh:30,wh:15,temp:-8,vib:18}],['필름',{con:-10,hi:-30,bl:35,temp:10,tint:-6,sat:-18,grain:35,vig:-12}],
@@ -210,7 +210,7 @@ async function applySet(p,whole){ if(applying||!loaded) return false; applying=t
     P.pre=whole?null:strength.start(was,v,r?P.masks.filter(m=>m.pre):[],p.id,p.name); commit(); if(g!==shape()) drawPresets();
     say((whole?'보정을 붙여넣었어요.':'')+(fail?' 마스크는 만들지 못했어요.':r?.lost.length?' 이 사진에서 찾지 못해 마스크를 뺐어요: '+r.lost.join(', ')+'.':'')+(far?' 자동 수평은 사진이 많이 바뀌어서 넣지 않았어요.':''),fail||far||r?.lost.length?7000:whole?2500:0); return true; }
   finally{ applying=false; } }
-const presets=PhotojamPresets({loaded:()=>loaded,P:()=>P,parts:PARTS,picks:PICKS,apply:applySet,store:{get,put},say,name:()=>name,mark:()=>markPresets(),basic:PRESETS.slice(1).map(([name,v])=>({id:'기본|'+name,name,group:'기본',v,masks:[]})),drawn:()=>{ markPresets(); drawPresets(); },
+const presets=PhotojamPresets({loaded:()=>loaded,P:()=>P,parts:PARTS,picks:PICKS,apply:applySet,store:{get,put},say,tell:t=>syncer.say(t),name:()=>name,key:()=>src?.key||'',mark:()=>markPresets(),basic:PRESETS.slice(1).map(([name,v])=>({id:'기본|'+name,name,group:'기본',v,masks:[]})),drawn:()=>{ markPresets(); drawPresets(); },
   fit:p=>{ for(const k in p.v) if(LIMIT[k]) p.v[k]=Math.max(LIMIT[k][0],Math.min(LIMIT[k][1],p.v[k])); return p; }});
 
 // 여러 장에 한꺼번에 붙여넣은 보정(sync.js)을 그 사진을 처음 열 때 마무리한다: 붙여넣기 전으로 실행 취소할 수 있게 하고, AI 마스크의 자리를 찾고, 작은 그림을 다시 만든다
@@ -241,12 +241,16 @@ async function restart(){ if(!loaded||!E.isRaw) return; const shot=seq, me=resta
 
 const syncer=PhotojamSync({store:{get,put,del},parts:PARTS,picks:PICKS,zero:ZERO,same,order:(l,p)=>applied.order(l,p),clip:()=>presets.clip,take:(p,k)=>presets.take(p,k),cut:(c,k)=>presets.cut(c,k),
   live:()=>loaded&&src?{key:src.key,name,P,plain:clean()}:null,apply:p=>applySet(p,true),starts:p=>starts(p),reset(p){ P=p?clone({...ZERO(),...p}):base(); if(src) src.find=null; commit(); drawPresets(); if(!p) seek(); },edited:(k,on)=>lib?.edited(k,on),thumb:(p,n)=>lib.thumb(p,n),
-  auto:()=>autoNow(),shots:()=>newShots(),many:()=>phone||mem<=4?1:Math.max(1,Math.min(3,(navigator.hardwareConcurrency||2)>>1))}); // many: 자동 보정에서 함께 현상할 장수. a1 II 한 장에 메모리를 400MB쯤 쓴다
+  async settle(tell){ await retouch.settle(tell); await sharp.settle(tell); },has:k=>disk.has(k),auto:()=>autoNow(),shots:()=>newShots(),many:()=>phone||mem<=4?1:Math.max(1,Math.min(3,(navigator.hardwareConcurrency||2)>>1))}); // many: 자동 보정에서 함께 현상할 장수. a1 II 한 장에 메모리를 400MB쯤 쓴다
 // 우클릭 메뉴(context.js): 사진 목록, 사진 띠, 보정 화면의 사진에서 똑같이 나온다. t: lib.targets()와 같은 모양, null이면 지금 연 사진
 // 사진 목록과 사진 띠에서는 만들기 창의 종류와 삭제도 바로 고른다. 만들기는 두 장부터 된다
+// 맨 위는 한 장이면 보정 복사, 여러 장이면 보정 동기화다. 방금 복사한 것이 있으면 창을 거치지 않고 그것을 붙여넣는다
 const MAKES=[['stack','초점 합성'],['gif','GIF 만들기'],['video','영상 만들기'],['pano','파노라마 만들기']];
+// 열지 않은 사진은 기억해 둔 보정에서 복사한다. p가 없으면 지금 연 사진
+async function copyFrom(p){ if(!p||loaded&&src?.key===p.key) return presets.copy({P,name,key:src?.key||''}); const e=await get('edit:'+p.key); if(e?.size!==p.size) return syncer.say('‘'+p.name+'’에는 복사할 보정이 없어요. 먼저 보정한 다음 복사해 주세요.');
+  presets.copy({P:{...ZERO(),...e.p,masks:[...e.find||[],...e.p.masks||[]]},name:p.name,key:p.key}); }
 const menu=PhotojamMenu(), menuAt=(e,t)=>{ const l=t?.list, n=l?l.length+(t.cur?1:0):1, all=t?.all, can=all?.length?lib.acts(all):null;
-  menu.open(e,all?all.length===1?all[0].name:all.length+'장 선택함':name,[['내보내기',()=>openSave(t),!n],['자동 보정',()=>!l||l.length===1&&src?.key===l[0].key&&loaded?autoNow():syncer.auto(l).catch(console.error),l&&!l.length],
+  menu.open(e,all?all.length===1?all[0].name:all.length+'장 선택함':name,[all?.length>1?['보정 동기화',()=>syncer.quick(can.stills,body.classList.contains('gridOn')).catch(console.error),!can.stills.length]:['보정 복사',()=>copyFrom(all?.[0]).catch(console.error),!!all&&!n],['내보내기',()=>openSave(t),!n],['자동 보정',()=>!l||l.length===1&&src?.key===l[0].key&&loaded?autoNow():syncer.auto(l).catch(console.error),l&&!l.length],
     ...can?[...MAKES.map(([k,t])=>[t+(all.length<2?' (두 장부터)':''),()=>can.make(k),!can.make]),['삭제',can.trash,!can.trash,'danger']]:[]]); };
 $('stage').addEventListener('pointerdown',e=>{ if(e.button===2&&e.pointerType==='mouse') e.stopPropagation(); },true); // 오른쪽 단추로는 칠하거나 끌지 않는다
 $('stage').addEventListener('contextmenu',e=>{ if(e.pointerType==='touch'||!loaded||body.classList.contains('wait')||/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return; e.preventDefault(); menuAt(e,lib?.targets()||null); });
@@ -512,7 +516,7 @@ const lib=ns?PhotojamLibrary(ns,folders,{open:openNas,peek:img=>waiting(img),men
 // 고른 사진으로 GIF, 영상 만들기 (make.js). 만든 파일은 첫 사진이 있는 폴더에 넣고 목록을 새로 고친다
 const folderOf=p=>p.ref.path.slice(0,p.ref.path.lastIndexOf('/'));
 const player=PhotojamPlayer({read:p=>readPhoto(p),store:{get,put}});
-let saving=null; const newShots=()=>PhotojamShots({quick:quickRaw,get,aiGet,aiKey,read:readPhoto,thumb:(p,n)=>lib.thumb(p,n),isRaw,bitmap,zero:ZERO,same,phone,profiles:(E,d)=>cams.lend(E,d),starts,begin:async(E,camera,e)=>onto(await rawStart(E,camera),e),
+let saving=null; const newShots=()=>PhotojamShots({quick:quickRaw,get,aiGet,aiKey,async aiKeep(k,v){ await put(k,v); await disk.kept(k,v.blob.size); },read:readPhoto,thumb:(p,n)=>lib.thumb(p,n),isRaw,bitmap,zero:ZERO,same,phone,profiles:(E,d)=>cams.lend(E,d),starts,begin:async(E,camera,e)=>onto(await rawStart(E,camera),e),
   // 내보내기와 만들기에서 현상한 것도 디스크 캐시에 둔다. 앞 사진을 다 쓴 뒤에 다음 사진을 현상해서 메모리에 쌓이지 않게 한다
   async develop(f,fine,told){ await saving; const id=await raws.id(f)+(fine?'|fine':''), d=raws.get(id)?.d||await develop(id,f,phone,fine,false,told); keepRaw(id,d); saving=saveRaws(); return d; }});
 const maker=lib&&PhotojamMake({ read:readPhoto, head:p=>(p.ref.pc?folders:ns).part(p.ref.path,0,65536),

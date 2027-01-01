@@ -20,6 +20,8 @@ self.PhotojamDisk=({get,put,del,limit})=>{ // get, put, del: app.js의 저장소
   return {
     // 저장소에 방금 넣은 AI 결과를 센다
     kept:(k,n)=>queue(async()=>{ await load(); list=[{k,n},...list.filter(e=>e.k!==k)]; await trim(0,k); await save(); }),
+    // 아직 버리지 않았는지
+    has:k=>queue(async()=>(await load()).some(e=>e.k===k)),
     // 다시 썼으니 나중에 버린다
     touch:k=>queue(async()=>{ await load(); const e=list.find(e=>e.k===k); if(e&&list[0]!==e){ list=[e,...list.filter(x=>x!==e)]; await save(); } }),
     // 현상해 둔 RAW. 없거나 온전하지 않으면 null
