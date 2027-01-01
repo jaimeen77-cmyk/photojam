@@ -26,6 +26,13 @@ const folder = () => cfg.saveDir || path.join(app.getPath('pictures'), '포토�
 const readPhoto = async p => ({ name: path.basename(p), data: await fs.promises.readFile(p) });
 const photoArg = argv => argv.slice(1).find(a => !a.startsWith('-') && [...RAW, ...PHOTO].includes(path.extname(a).slice(1).toLowerCase()) && fs.existsSync(a));
 
+// 탐색기나 "열기"로 연 사진. 그 폴더가 작업 폴더에 없으면 추가하고, 목록의 사진과 같은 모양으로 화면에 넘긴다
+async function bring(p) {
+  p = path.resolve(p); const s = await fs.promises.stat(p), name = path.basename(p); if (!local.isPhoto(p)) return readPhoto(p);
+  const { root, at } = local.home(dirs().map(d => d.dir), p); setLocal(root, at);
+  return { item: { name, size: s.size, time: s.mtimeMs / 1000, ref: { path: at + '/' + name, pc: true } }, root, at, dirs: dirs() };
+}
+
 function handle(name, fn) {
   ipcMain.handle(name, (e, ...a) => { if (!e.senderFrame?.url.startsWith(ORIGIN + '/')) throw new Error('denied'); return fn(...a); });
 }
@@ -34,7 +41,7 @@ handle('open', async () => {
     filters: [{ name: '사진과 RAW', extensions: [...PHOTO, ...RAW] }, { name: '모든 파일', extensions: ['*'] }] });
   if (r.canceled) return null;
   setCfg({ openDir: path.dirname(r.filePaths[0]) });
-  return readPhoto(r.filePaths[0]);
+  return bring(r.filePaths[0]);
 });
 handle('folder', folder);
 handle('choose-folder', async () => {
@@ -108,7 +115,7 @@ handle('update-install', () => { if (updated) require('electron-updater').autoUp
 handle('gpu', v => { if (['high', 'low', 'auto'].includes(v) && v !== (cfg.gpu || 'auto')) setCfg({ gpu: v }); });
 handle('restart', () => { if (updated) return require('electron-updater').autoUpdater.quitAndInstall(true, true); app.relaunch(); app.quit(); }); // 받아 둔 새 버전이 있으면 설치하고 다시 켠다
 
-handle('start-file', () => { const p = photoArg(process.argv); return p ? readPhoto(p) : null; });
+handle('start-file', () => { const p = photoArg(process.argv); return p ? bring(p) : null; });
 
 function createWindow() {
   const b = cfg.bounds || {};
@@ -128,7 +135,7 @@ if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', async (_, argv) => {
     if (!win) return; if (win.isMinimized()) win.restore(); win.focus();
-    const p = photoArg(argv); if (p) try { win.webContents.send('file', await readPhoto(p)); } catch (e) { console.error(e); }
+    const p = photoArg(argv); if (p) try { win.webContents.send('file', await bring(p)); } catch (e) { console.error(e); }
   });
   app.on('window-all-closed', () => app.quit());
   app.whenReady().then(() => {
