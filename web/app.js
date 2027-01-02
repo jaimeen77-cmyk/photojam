@@ -224,7 +224,7 @@ const low=async b=>{ const i=b&&await createImageBitmap(b).catch(()=>null); if(!
 // auto: 설정의 RAW 기본 프리셋에 든 마스크라는 표시. 찾은 것을 사진의 처음 모습에도 넣고, 보정한 것으로 치지 않는다
 let loose={}; // "열기"로 연 사진은 src가 없어서 여기에 둔다
 async function finish(was){ const s=src||loose, shot=seq; if(was&&!at){ hist=[{...ZERO(),...was},clone(P)]; at=1; sync(); } if(!s.find){ if(!src) return; if(s.rough||await low(s.img)){ if(src!==s) return; s.rough=false; stampT=setTimeout(stamp,700); } return; }
-  if(applying) return; applying=true;
+  while(applying){ await new Promise(r=>setTimeout(r,50)); if(shot!==seq||!s.find) return; } applying=true; // 앞 사진의 자리를 찾는 일이 덜 끝났으면 기다린다. 그냥 두면 이 사진에는 마스크가 들어가지 않는다
   try{ const r=await refit(s.find); if(!r||shot!==seq) return; s.find=null; s.rough=false; if(s.auto){ s.auto=false; const was=base(), out=r.out.map(m=>({...m,pre:true})), {id,name}=first, add=p=>{ const q={...p,masks:[...PhotojamMasks.copy(out),...p.masks].slice(0,16)}; if(out.length&&(!p.pre||p.pre.key===id)) q.pre={key:id,name,amt:100,from:{},to:{},...p.pre,masks:Object.fromEntries(out.map(m=>[m.id,m.amt]))}; q.log=applied.order(p.log,q); return q; };
       hist=hist.map((h,i)=>i===at||alike(h,was)?add(h):h); P=clone(hist[at]); first={...first,p:add(was),find:null}; if(!clean()) remember(true); }
     else { P.masks=[...r.out,...P.masks].slice(0,16); P.log=applied.order(P.log,P); hist[at]=clone(P); remember(true); } if(src) put('src',s); sync(); say(r.lost.length?'이 사진에서 찾지 못해 마스크를 뺐어요: '+r.lost.join(', ')+'.':'',7000); }
@@ -517,7 +517,7 @@ async function openNas(p,img=''){
   catch(e){ if(!e.nas) console.error(e); if(mine()){ waiting(null); lib.opened(src?.key); say(e.say?e.message:local?'파일을 읽지 못했어요. 옮겼거나 지워졌으면 새로고침을 눌러 주세요.':'시놀로지에서 사진을 받지 못했어요. '+(e.nas?e.message:''),8000); } }
   finally{ if(me===fetching){ picking=false; redo(); } } }
 const ns=nasApi?PhotojamNas(nasApi,p=>{ lib.closeTree(); openNas(p); }):null; // 휴대폰에서 폴더창이 연 사진을 가리지 않게 접는다
-const lib=ns?PhotojamLibrary(ns,folders,{open:openNas,peek:img=>waiting(img),menu:(e,t)=>menuAt(e,t),folderMenu:(e,name,items)=>menu.open(e,name,items),sync:(l,grid)=>syncer.open(l,grid).catch(console.error),work:on=>applied?.open(on),ready:p=>ahead.ready(p),make:(l,day,kind)=>{ ahead.stop(); maker.open(l,day,kind).catch(console.error); },save:()=>$('save').click(), play:p=>player.open(p),poster:p=>player.poster(p),picture:async(k,p)=>{ const e=await get('edit:'+k); return e?.img||(e?.rough&&p?syncer.sketch(p):null); }, read:(dir,r)=>relay?.folder(dir,r.items,r.side), rated:(p,n)=>relay?.touch(p.key,'star',n,p.size),
+const lib=ns?PhotojamLibrary(ns,folders,{open:openNas,peek:img=>waiting(img),menu:(e,t)=>menuAt(e,t),folderMenu:(e,name,items)=>menu.open(e,name,items),sync:(l,grid)=>syncer.open(l,grid).catch(console.error),work:on=>applied?.open(on),ready:p=>ahead.ready(p),make:(l,day,kind)=>{ ahead.stop(); maker.open(l,day,kind).catch(console.error); },save:()=>$('save').click(), play:p=>player.open(p),poster:p=>player.poster(p),picture:async(k,p)=>{ const e=await get('edit:'+k); return e?.img||(e?.rough&&p&&k[0]==='/'?syncer.sketch(p):null); }, read:(dir,r)=>relay?.folder(dir,r.items,r.side), rated:(p,n)=>relay?.touch(p.key,'star',n,p.size),
   // 옮긴 사진의 보정값과 지우개로 채운 그림을 새 자리로 옮긴다
   async moved(a,b,path,onPc,left,size){ keepHist(); if(src?.key===a&&!left){ src.key=b; src.path=path; src.pc=onPc; put('src',src); showTarget(); } await carry(a,b,left); if(!left) relay?.left(a); const n=lib.given.get(b); if(n!==undefined) relay?.touch(b,'star',n,size); },
   phone:phone||!!cap,
