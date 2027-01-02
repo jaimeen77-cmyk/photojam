@@ -31,17 +31,22 @@ class Mix{
   // 한 장만 색을 크게 바꿨으면 기준 사진의 색을 먼저 k번 사진의 색에 가깝게 옮긴다(3×3). 그러지 않으면 바뀐 색을 움직인 것으로 잘못 본다. 거의 같으면 그대로 쓴다
   tinted(k){ const r=this.l[this.ref].c, c=this.l[k].c, lin=this.lin??=Float32Array.from({length:65281},(_,i)=>(i/65280)**2.2), step=3*Math.max(1,Math.round(r.length/3/40000)), P=[];
     for(let p=0;p<r.length;p+=step){ let ok=true; for(let q=0;q<3;q++) if(r[p+q]<2560||r[p+q]>62720||c[p+q]<2560||c[p+q]>62720) ok=false; if(ok) P.push(p); } if(P.length<500) return r;
-    const M=[]; for(let q=0;q<3;q++){ let m=null; for(let it=0;it<8;it++){ const X=new Float64Array(9), Y=new Float64Array(3); for(const p of P){ const v=[lin[r[p]],lin[r[p+1]],lin[r[p+2]]], y=lin[c[p+q]], e=m?(m[0]*v[0]+m[1]*v[1]+m[2]*v[2]-y)/(y+.02):0, w=1/((y+.02)**2*(1+(e/.15)**2)); for(let i=0;i<3;i++){ Y[i]+=w*v[i]*y; for(let j=0;j<3;j++) X[i*3+j]+=w*v[i]*v[j]; } } m=A.solve(X,Y,3); if(!m) return r; } const s=m[0]+m[1]+m[2]; if(!(s>1e-4)) return r; M.push([m[0]/s,m[1]/s,m[2]/s]); } // 밝기 차이는 tables가 맞추므로 흰색은 흰색으로 둔다
+    // 밝기만 다르면 빨강, 초록, 파랑의 비율은 거의 같다. 사진의 4분의 1 넘게 비율이 달라졌을 때만 색을 바꾼 것으로 본다. 움직인 것은 그보다 좁다
+    const far=P.map(p=>{ const a=lin[r[p]], b=lin[r[p+1]], d=lin[r[p+2]], A=lin[c[p]], B=lin[c[p+1]], C=lin[c[p+2]], t=a+b+d, T=A+B+C; return Math.abs(a/t-A/T)+Math.abs(b/t-B/T)+Math.abs(d/t-C/T); }).sort((a,b)=>a-b)[P.length*.75|0]; if(far<.06) return r;
+    // 드문 색도 넓은 잿빛만큼 중요하게 본다: 비슷한 색끼리 묶어 묶음마다 같은 무게를 준다
+    const kind=P.map(p=>{ const a=lin[r[p]], b=lin[r[p+1]], d=lin[r[p+2]], t=a+b+d; return (a/t*12|0)*12+(d/t*12|0); }), many=new Float64Array(200); for(const q of kind) many[q]++; const fair=kind.map(q=>1/(many[q]+P.length*.005));
+    const M=[]; for(let q=0;q<3;q++){ let m=null; for(let it=0;it<8;it++){ const X=Float64Array.of(1e-9,0,0,0,1e-9,0,0,0,1e-9), Y=new Float64Array(3); for(let n=0;n<P.length;n++){ const p=P[n], v=[lin[r[p]],lin[r[p+1]],lin[r[p+2]]], y=lin[c[p+q]], e=m?(m[0]*v[0]+m[1]*v[1]+m[2]*v[2]-y)/(y+.02):0, w=fair[n]/((y+.02)**2*(1+(e/.15)**2)); for(let i=0;i<3;i++){ Y[i]+=w*v[i]*y; for(let j=0;j<3;j++) X[i*3+j]+=w*v[i]*v[j]; } } m=A.solve(X,Y,3); if(!m) return r; } const s=m[0]+m[1]+m[2]; if(!(s>1e-4)) return r; M.push([m[0]/s,m[1]/s,m[2]/s]); } // 밝기 차이는 tables가 맞추므로 흰색은 흰색으로 둔다
     if(M.every((m,q)=>Math.abs(m[q]-1)<.15)) return r;
     const o=new Uint16Array(r.length); for(let p=0;p<r.length;p+=3) for(let q=0;q<3;q++){ const m=M[q], v=m[0]*lin[r[p]]+m[1]*lin[r[p+1]]+m[2]*lin[r[p+2]]; o[p+q]=v<=0?0:v>=1?65280:v**(1/2.2)*65280; } return o; }
   // 기준 사진의 색이 k번 사진에서는 어떤 색일지(색마다 256칸). 두 장의 밝기 순위를 견줘서 구한다
   tables(k,r){ const count=c=>[0,1,2].map(q=>{ const n=new Float64Array(256); for(let i=q;i<c.length;i+=3) n[c[i]>>8]++; return n; }), R=count(r), I=count(this.l[k].c);
     return R.map((r,q)=>{ const o=new Float32Array(256), n=I[q]; let s=0, t=0, j=0; for(let v=0;v<256;v++){ const at=s+r[v]/2; s+=r[v]; while(j<255&&t+n[j]<at){ t+=n[j]; j++; } o[v]=Math.min(255,j+(n[j]?Math.min(1,Math.max(0,(at-t)/n[j])):0)); } return o; }); }
   // 사람이나 물결처럼 그 사이 움직인 곳(0~1). 그 자리는 기준 사진의 모습을 k번 사진의 밝기로 바꿔 쓴다. 없으면 null
-  moved(k){ if(k===this.ref) return null; const {w,h}=this, c=this.l[k].c, r=this.tinted(k), T=this.tables(k,r), m=new Float32Array(w*h), N=7;
+  moved(k){ if(k===this.ref) return null; const raw=this.l[this.ref].c, a=this.differ(k,raw); if(!a) return a; const t=this.tinted(k), b=t===raw?a:this.differ(k,t); return !b||b.size<a.size?b:a; } // 색을 옮겨 본 것과 그대로인 것 가운데 다른 곳이 적은 쪽
+  differ(k,r){ const {w,h}=this, c=this.l[k].c, T=this.tables(k,r), m=new Float32Array(w*h), N=7;
     for(let i=0,p=0;i<m.length;i++,p+=3) for(let q=0;q<3;q++){ const v=r[p+q]>>8, x=c[p+q]/256, lo=v<=N+3?0:T[q][v-N], hi=v>=252-N?255:T[q][v+N], e=x<lo?lo-x:x>hi?x-hi:0; if(e>m[i]) m[i]=e; }
-    const z=Math.max(w,h)/1500; S.blur(m,w,h,1.6*z); let on=0; for(let i=0;i<m.length;i++){ m[i]=ease(m[i],9,20); on+=m[i]>.5; } if(on<12*z*z) return null;
-    S.blur(m,w,h,5*z); for(let i=0;i<m.length;i++) m[i]=ease(m[i],.04,.3); S.blur(m,w,h,1.5*z); return {m,T,r}; }
+    const z=Math.max(w,h)/1500; S.blur(m,w,h,1.6*z); let on=0; for(let i=0;i<m.length;i++){ m[i]=ease(m[i],9,20); on+=m[i]>.5; } if(on<12*z*z) return null; const size=on;
+    S.blur(m,w,h,5*z); for(let i=0;i<m.length;i++) m[i]=ease(m[i],.04,.3); S.blur(m,w,h,1.5*z); return {m,T,r,size}; }
   // k번 사진의 색 셋(0~1)
   planes(k,fix){ const {w,h}=this, c=this.l[k].c, g=fix&&this.ghost[k], r=g?.r; return [0,1,2].map(q=>{ const o=new Float32Array(w*h); for(let i=0,p=q;i<o.length;i++,p+=3){ let v=c[p]/256; const a=g?g.m[i]:0; if(a>.002){ const u=r[p]/256, b=Math.min(254,u|0), t=g.T[q]; v+=(t[b]+(t[b+1]-t[b])*(u-b)-v)*a; } o[i]=v/255; } return o; }); }
   // 얼마나 알맞게 찍혔는지: 밝기가 가운데에 가깝고, 색이 있고, 무늬가 보일수록 크다
