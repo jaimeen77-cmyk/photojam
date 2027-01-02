@@ -1,8 +1,9 @@
 // 지우개와 AI 노이즈 제거의 화면. 계산은 erase.js와 denoise.js, 사진과 보정값은 app.js가 준 함수로 다룬다
-self.PhotoRetouch = ({E,get,edit,place,changed,say,store,phone,active,marked}) => {
+self.PhotoRetouch = ({E,get,edit,place,changed,say,store,phone,active,marked,waits}) => {
   const $=id=>document.getElementById(id), body=document.body, stage=$('stage'), top=$('paint');
   let key='', sig='', opened=Promise.resolve(), ai='none', job=null, saving=null, auto=false, busy=null, stroke=null, hover=null, erasing=false, painted=[], here=false;
   // painted: 칠해 두고 아직 지우기를 누르지 않은 획, here: 지우기 탭을 보고 있는지
+  // waits(): RAW 세부 정보 때문에 곧 다시 현상한다. 사라질 픽셀로 계산하지 않게 기다린다
   // ai: none(계산 안 함), run(계산 중), ready(막대가 바로 들음)
 
   /* 지우개 */
@@ -77,8 +78,8 @@ self.PhotoRetouch = ({E,get,edit,place,changed,say,store,phone,active,marked}) =
     const k='ai:'+key, s=PhotoDenoise.tag(sig); return store.hold(k,(async()=>{ const blob=await PhotoDenoise.pack(E,eraser); await store.put(k,{sig:s,blob}); await store.kept(k,blob.size); })());
   }
   function stopAi(user){ if(!job) return; job.user=user; const j=job; j.c.abort(); photoAI.stop(); if(!user){ job=null; ai='none'; } }
-  function note(){ const on=ai==='run'; $('aiGo').checked=on||get().ai>0; $('aiStop').hidden=!on; if(!on) show(ai==='ready'&&get().ai>0?'막대로 세기를 바꿀 수 있어요.':NOTE); }
-  $('aiGo').onchange=()=>{ if(!active()) $('aiGo').checked=false; else if(!$('aiGo').checked&&job) stopAi(true); else edit(P=>{ P.ai=$('aiGo').checked?50:0; }); };
+  function note(){ const on=ai==='run'; $('aiGo').checked=on||get().ai>0; $('aiStop').hidden=!on; if(!on) show(ai==='ready'&&get().ai>0?'막대로 세기를 바꿀 수 있어요.':get().ai>0&&waits()?'RAW 세부 정보를 먼저 적용하고 있어요.':NOTE); }
+  $('aiGo').onchange=()=>{ if(!active()) $('aiGo').checked=false; else if(!$('aiGo').checked&&job) stopAi(true); else edit(P=>{ P.ai=$('aiGo').checked?50:0; },'ai'); };
   $('aiStop').onclick=()=>stopAi(true);
 
   // 다른 사진을 열면 엔진이 텍스처를 버리면서 부른다
@@ -95,7 +96,7 @@ self.PhotoRetouch = ({E,get,edit,place,changed,say,store,phone,active,marked}) =
     // 보정값이 바뀔 때마다
     sync(){ const P=get(); tell();
       if(!auto) return; if(P.erase.length||eraser.on.length||eraser.loop) opened.then(()=>eraser.want(get().erase));
-      if(photoAI.fix&&P.ai>0&&ai==='none'&&!job) runAi(); else if(!P.ai&&ai==='run'&&!job.c.signal.aborted) stopAi(true); else note(); lay(); },
+      if(photoAI.fix&&P.ai>0&&ai==='none'&&!job&&!waits()) runAi(); else if(!P.ai&&ai==='run'&&!job.c.signal.aborted) stopAi(true); else note(); lay(); },
     before:on=>eraser.hide(on),
     // 저장하기 전에 남은 계산이 끝나기를 기다린다
     async settle(tell){ await opened; while(eraser.loop||job){ tell(job?'AI 노이즈 제거가 끝나기를 기다리고 있어요. ':'지운 곳을 채우고 있어요.',job?$('aiBar').value:null); await Promise.race([eraser.loop,job?.done,new Promise(r=>setTimeout(r,300))].filter(Boolean)); } },
