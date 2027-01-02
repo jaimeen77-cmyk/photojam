@@ -26,10 +26,10 @@ function strip(){ $('makeList').replaceChildren(...list.map((p,i)=>{ const b=el(
   const i=list.indexOf(cur); $('makePrev').disabled=i<1; $('makeNext').disabled=i<0||i===list.length-1; $('makeDrop').disabled=i<0||list.length<3; }
 addEventListener('pointermove',e=>{ if(!drag||!drag.on&&Math.abs(e.clientX-drag.x)<6) return; drag.on=true; const l=[...$('makeList').children], to=l.findIndex(b=>{ const r=b.getBoundingClientRect(); return e.clientX<r.right; }), at=list.indexOf(drag.p), j=to<0?list.length-1:to; if(j!==at){ list.splice(at,1); list.splice(j,0,drag.p); drag.moved=true; cur=drag.p; strip(); } });
 addEventListener('pointerup',()=>{ const d=drag; drag=null; if(d?.moved) reordered(); });
-const reordered=()=>{ $('makeSort').value=''; strip(); draw(); look(); };
+const changed=()=>{ kept=null; $('makeMsg').textContent=''; strip(); draw(); look(); }, reordered=()=>{ $('makeSort').value=''; changed(); }; // 사진이나 순서가 바뀌면 저장하지 못한 앞의 결과는 버린다
 const shift=d=>{ const i=list.indexOf(cur); if(i<0||!list[i+d]) return; list.splice(i,1); list.splice(i+d,0,cur); reordered(); $('makeList').children[i+d].scrollIntoView({block:'nearest',inline:'nearest'}); };
 $('makePrev').onclick=()=>shift(-1); $('makeNext').onclick=()=>shift(1); $('makeDrop').onclick=()=>{ const i=list.indexOf(cur), was=$('makeSort').value; list.splice(i,1); cur=list[Math.min(i,list.length-1)]; reordered(); $('makeSort').value=was; };
-$('makeSort').onchange=()=>{ const f=ORDER[$('makeSort').value]; if(f){ list.sort(f); strip(); look(); } };
+$('makeSort').onchange=()=>{ const f=ORDER[$('makeSort').value]; if(f){ list.sort(f); changed(); } };
 
 // 그림이 없는 동안에는 까만 화면 대신 안내를 보인다. 예시가 없는 종류(GIF, 영상)는 바로 그려지므로 실패했을 때만 보인다
 function card(title,why='',bad=false){ $('makeCard').hidden=!title; if(!title) return; const s=now.sample; $('makeCardTitle').textContent=title; $('makeWhy').textContent=why; $('makeCard').classList.toggle('bad',bad); $('makeSample').innerHTML=s?.svg||''; $('makeSampleSay').textContent=s?(bad?'이런 사진이 필요해요: ':'예시: ')+s.text:''; }

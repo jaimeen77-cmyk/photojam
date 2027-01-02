@@ -15,8 +15,9 @@ self.PhotoCombine=(kind,n,frame,{phone=false,step}={})=>{
 self.PhotoCombineKinds=(make,{phone=false}={})=>{
   const {choice,range}=PhotojamMake, wait=ms=>new Promise(r=>setTimeout(r,ms)); let now=null, idle=0; // now: {id, c, live, say, frame, line}. 지금 고른 사진들로 하고 있는 계산
   const drop=()=>{ clearTimeout(idle); now?.c.stop(); now=null; };
+  // 만들다가 멈췄으면(making) 그 계산은 곧 끝나므로 이어 쓰지 않고 새로 시작한다
   // 설정을 바꾸면 live가 잠깐 거짓이 되었다가 새것으로 바뀐다. 조금 기다려도 그대로면 창을 닫았거나 멈춘 것이다
-  function get(kind,list,how){ const id=kind+'|'+list.map(p=>p.key).join('|'); if(now?.id!==id||now.c.dead){ drop(); const me=now={id,line:Promise.resolve()};
+  function get(kind,list,how){ if(now?.making&&!now.making()) drop(); const id=kind+'|'+list.map(p=>p.key).join('|'); if(now?.id!==id||now.c.dead){ drop(); const me=now={id,line:Promise.resolve()};
       me.c=PhotoCombine(kind,list.length,async(i,edge,like)=>{ for(let k=0;k<10&&!me.live();k++) await wait(50); if(!me.live()){ if(now===me) drop(); throw new DOMException('취소','AbortError'); }
         try{ return await me.frame(list[i],edge,like); }catch(e){ throw e.nas||e.say?e:Object.assign(new Error(list[i].name+' 사진을 열지 못했어요. 이 사진을 빼고 다시 해 주세요.'),{say:true,cause:e}); } },{phone,step:(t,p)=>{ if(me.live()) me.say(t,p); }}); }
     clearTimeout(idle); return Object.assign(now,how); }
@@ -27,8 +28,8 @@ self.PhotoCombineKinds=(make,{phone=false}={})=>{
     async preview(list,{canvas,live,say,show,frame}){ if(many(list)) throw Object.assign(new Error(many(list)),{say:true}); const s=get(id,list,{live,say,frame});
       const r=s.line.then(()=>live()?s.c.preview({...o}):null); s.line=r.catch(()=>{}); // 막대를 끄는 동안 밀린 것은 건너뛴다
       try{ const d=await r; if(!d||!live()) return; canvas.width=d.view.width; canvas.height=d.view.height; canvas.getContext('2d').putImageData(d.view,0,0); show(); say(d.note); } finally{ rest(s); } },
-    async make(list,{progress,live,frame}){ if(many(list)) throw Object.assign(new Error(many(list)),{say:true}); const s=get(id,list,{live,say:progress,frame}), poll=setInterval(()=>{ if(!live()&&now===s) drop(); },200); // 멈추면 하던 계산을 바로 끝낸다
-      try{ const r=await s.c.make({...o}); return {blob:r.done,name:list[0].name.replace(/\.[^.]+$/,'')+'_'+name.replace(' ','')+'.jpg',note:[r.w+'×'+r.h+' 크기예요.',r.note].filter(Boolean).join(' ')}; } finally{ clearInterval(poll); rest(s); } } }); };
+    async make(list,{progress,live,frame}){ if(many(list)) throw Object.assign(new Error(many(list)),{say:true}); const s=get(id,list,{live,say:progress,frame}), poll=(s.making=live,setInterval(()=>{ if(!live()&&now===s) drop(); },200)); // 멈추면 하던 계산을 바로 끝낸다
+      try{ const r=await s.c.make({...o}); return {blob:r.done,name:list[0].name.replace(/\.[^.]+$/,'')+'_'+name.replace(' ','')+'.jpg',note:[r.w+'×'+r.h+' 크기예요.',r.note].filter(Boolean).join(' ')}; } finally{ clearInterval(poll); s.making=null; rest(s); } } }); };
   // 예시 그림. 같은 풍경(산과 해, 앞의 꽃)을 창마다 다르게 보여 준다
   // 시놀로지 웹 버전은 <base>가 있어 use의 #주소가 브라우저마다 다르게 풀릴 수 있다. 그래서 그림을 그대로 되풀이해 넣는다
   const back='<rect width="300" height="100" fill="#8ec5e8"/><circle cx="222" cy="24" r="12" fill="#ffe08a"/><path d="M0 74 48 30 84 62 132 16 190 70 236 40 300 78V100H0Z" fill="#54788f"/><path d="M0 84Q75 66 150 82T300 80V100H0Z" fill="#5f9a5a"/>', far='<g transform="translate(-90)">'+back+'</g>', blur=s=>'<g filter="url(#mkBlur)">'+s+'</g>';

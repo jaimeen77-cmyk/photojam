@@ -28,16 +28,22 @@ const ease=(v,a,b)=>{ const t=v<=a?0:v>=b?1:(v-a)/(b-a); return t*t*(3-2*t); };
 class Mix{
   // l: {번호, 칸마다의 색 W×H×3 (0~255의 256배)}들, ref: 기준 사진이 l에서 몇 번째인지
   constructor(l,ref,w,h){ Object.assign(this,{l,ref,w,h,ghost:null}); }
+  // 한 장만 색을 크게 바꿨으면 기준 사진의 색을 먼저 k번 사진의 색에 가깝게 옮긴다(3×3). 그러지 않으면 바뀐 색을 움직인 것으로 잘못 본다. 거의 같으면 그대로 쓴다
+  tinted(k){ const r=this.l[this.ref].c, c=this.l[k].c, lin=this.lin??=Float32Array.from({length:65281},(_,i)=>(i/65280)**2.2), step=3*Math.max(1,Math.round(r.length/3/40000)), P=[];
+    for(let p=0;p<r.length;p+=step){ let ok=true; for(let q=0;q<3;q++) if(r[p+q]<2560||r[p+q]>62720||c[p+q]<2560||c[p+q]>62720) ok=false; if(ok) P.push(p); } if(P.length<500) return r;
+    const M=[]; for(let q=0;q<3;q++){ let m=null; for(let it=0;it<8;it++){ const X=new Float64Array(9), Y=new Float64Array(3); for(const p of P){ const v=[lin[r[p]],lin[r[p+1]],lin[r[p+2]]], y=lin[c[p+q]], e=m?(m[0]*v[0]+m[1]*v[1]+m[2]*v[2]-y)/(y+.02):0, w=1/((y+.02)**2*(1+(e/.15)**2)); for(let i=0;i<3;i++){ Y[i]+=w*v[i]*y; for(let j=0;j<3;j++) X[i*3+j]+=w*v[i]*v[j]; } } m=A.solve(X,Y,3); if(!m) return r; } const s=m[0]+m[1]+m[2]; if(!(s>1e-4)) return r; M.push([m[0]/s,m[1]/s,m[2]/s]); } // 밝기 차이는 tables가 맞추므로 흰색은 흰색으로 둔다
+    if(M.every((m,q)=>Math.abs(m[q]-1)<.15)) return r;
+    const o=new Uint16Array(r.length); for(let p=0;p<r.length;p+=3) for(let q=0;q<3;q++){ const m=M[q], v=m[0]*lin[r[p]]+m[1]*lin[r[p+1]]+m[2]*lin[r[p+2]]; o[p+q]=v<=0?0:v>=1?65280:v**(1/2.2)*65280; } return o; }
   // 기준 사진의 색이 k번 사진에서는 어떤 색일지(색마다 256칸). 두 장의 밝기 순위를 견줘서 구한다
-  tables(k){ const count=c=>[0,1,2].map(q=>{ const n=new Float64Array(256); for(let i=q;i<c.length;i+=3) n[c[i]>>8]++; return n; }), R=this.counts??=count(this.l[this.ref].c), I=count(this.l[k].c);
+  tables(k,r){ const count=c=>[0,1,2].map(q=>{ const n=new Float64Array(256); for(let i=q;i<c.length;i+=3) n[c[i]>>8]++; return n; }), R=count(r), I=count(this.l[k].c);
     return R.map((r,q)=>{ const o=new Float32Array(256), n=I[q]; let s=0, t=0, j=0; for(let v=0;v<256;v++){ const at=s+r[v]/2; s+=r[v]; while(j<255&&t+n[j]<at){ t+=n[j]; j++; } o[v]=Math.min(255,j+(n[j]?Math.min(1,Math.max(0,(at-t)/n[j])):0)); } return o; }); }
   // 사람이나 물결처럼 그 사이 움직인 곳(0~1). 그 자리는 기준 사진의 모습을 k번 사진의 밝기로 바꿔 쓴다. 없으면 null
-  moved(k){ if(k===this.ref) return null; const {w,h}=this, c=this.l[k].c, r=this.l[this.ref].c, T=this.tables(k), m=new Float32Array(w*h), N=7;
+  moved(k){ if(k===this.ref) return null; const {w,h}=this, c=this.l[k].c, r=this.tinted(k), T=this.tables(k,r), m=new Float32Array(w*h), N=7;
     for(let i=0,p=0;i<m.length;i++,p+=3) for(let q=0;q<3;q++){ const v=r[p+q]>>8, x=c[p+q]/256, lo=v<=N+3?0:T[q][v-N], hi=v>=252-N?255:T[q][v+N], e=x<lo?lo-x:x>hi?x-hi:0; if(e>m[i]) m[i]=e; }
     const z=Math.max(w,h)/1500; S.blur(m,w,h,1.6*z); let on=0; for(let i=0;i<m.length;i++){ m[i]=ease(m[i],9,20); on+=m[i]>.5; } if(on<12*z*z) return null;
-    S.blur(m,w,h,5*z); for(let i=0;i<m.length;i++) m[i]=ease(m[i],.04,.3); S.blur(m,w,h,1.5*z); return {m,T}; }
+    S.blur(m,w,h,5*z); for(let i=0;i<m.length;i++) m[i]=ease(m[i],.04,.3); S.blur(m,w,h,1.5*z); return {m,T,r}; }
   // k번 사진의 색 셋(0~1)
-  planes(k,fix){ const {w,h}=this, c=this.l[k].c, r=this.l[this.ref].c, g=fix&&this.ghost[k]; return [0,1,2].map(q=>{ const o=new Float32Array(w*h); for(let i=0,p=q;i<o.length;i++,p+=3){ let v=c[p]/256; const a=g?g.m[i]:0; if(a>.002){ const u=r[p]/256, b=Math.min(254,u|0), t=g.T[q]; v+=(t[b]+(t[b+1]-t[b])*(u-b)-v)*a; } o[i]=v/255; } return o; }); }
+  planes(k,fix){ const {w,h}=this, c=this.l[k].c, g=fix&&this.ghost[k], r=g?.r; return [0,1,2].map(q=>{ const o=new Float32Array(w*h); for(let i=0,p=q;i<o.length;i++,p+=3){ let v=c[p]/256; const a=g?g.m[i]:0; if(a>.002){ const u=r[p]/256, b=Math.min(254,u|0), t=g.T[q]; v+=(t[b]+(t[b+1]-t[b])*(u-b)-v)*a; } o[i]=v/255; } return o; }); }
   // 얼마나 알맞게 찍혔는지: 밝기가 가운데에 가깝고, 색이 있고, 무늬가 보일수록 크다
   score([R,G,B]){ const {w,h}=this, o=new Float32Array(w*h); for(let y=0,i=0;y<h;y++) for(let x=0;x<w;x++,i++){ const a=R[i], b=G[i], c=B[i], m=(a+b+c)/3, sat=Math.sqrt(((a-m)**2+(b-m)**2+(c-m)**2)/3), l=x?i-1:i, r=x<w-1?i+1:i, u=y?i-w:i, d=y<h-1?i+w:i, L=j=>(R[j]+G[j]+B[j])/3;
       o[i]=(Math.abs(4*m-L(l)-L(r)-L(u)-L(d))+.03)*(sat+.06)*Math.exp(-((a-.5)**2+(b-.5)**2+(c-.5)**2)/.08)+1e-9; } return o; }
