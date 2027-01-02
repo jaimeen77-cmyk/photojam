@@ -65,12 +65,19 @@ self.PhotojamSync=app=>{
   const id=()=>Math.random().toString(36).slice(2,10);
 
   // 목록의 작은 그림에 보정을 입힌다. 사진을 열지 않으므로 대강의 모습이다
+  async function small(E,p,q){ const b=await createImageBitmap(await app.thumb(p,800)); E.setImage(b); b.close(); const o=E.outSize(q), f=Math.min(1,800/Math.max(o.w,o.h)), w=Math.max(1,Math.round(o.w*f)), h=Math.max(1,Math.round(o.h*f)), c=document.createElement('canvas'); c.width=w; c.height=h;
+    c.getContext('2d').putImageData(new ImageData(E.read(q,w,h),w,h),0,0); return new Promise(ok=>c.toBlob(ok,'image/jpeg',.85)); }
   async function thumbs(l,me){ if(!l.length) return; const E=new PhotoEngine(document.createElement('canvas'));
     try{ for(const {p,q} of l){ if(me!==turn) return; try{
-        const b=await createImageBitmap(await app.thumb(p,800)); E.setImage(b); b.close(); const o=E.outSize(q), f=Math.min(1,800/Math.max(o.w,o.h)), w=Math.max(1,Math.round(o.w*f)), h=Math.max(1,Math.round(o.h*f)), c=document.createElement('canvas'); c.width=w; c.height=h;
-        c.getContext('2d').putImageData(new ImageData(E.read(q,w,h),w,h),0,0); const img=await new Promise(ok=>c.toBlob(ok,'image/jpeg',.85)), now=await app.store.get('edit:'+p.key);
+        const img=await small(E,p,q), now=await app.store.get('edit:'+p.key);
         if(me!==turn||!img||!now?.rough||!app.same(now.p,q)) continue; await app.store.put('edit:'+p.key,{...now,img}); app.edited(p.key,true); }catch(e){ console.warn('작은 그림',e); } await new Promise(r=>setTimeout(r)); } }
     finally{ E.gl.getExtension('WEBGL_lose_context')?.loseContext(); } }
+
+  // 다른 기기에서 보정해 그림이 아직 없는 사진의 작은 그림. 목록에 보일 때 한 장씩 만든다
+  let desk=null, deskT=0, line=Promise.resolve();
+  function sketch(p){ const r=line.then(async()=>{ const e=await app.store.get('edit:'+p.key); if(!e?.rough||e.img||e.size!==p.size) return e?.img; clearTimeout(deskT); desk??=new PhotoEngine(document.createElement('canvas'));
+      try{ const img=await small(desk,p,e.p), now=await app.store.get('edit:'+p.key); if(img&&now?.rough&&!now.img&&app.same(now.p,e.p)) await app.store.put('edit:'+p.key,{...now,img},true); return img; }
+      finally{ deskT=setTimeout(()=>{ desk?.gl.getExtension('WEBGL_lose_context')?.loseContext(); desk=null; },10000); } }); line=r.catch(()=>{}); return r.catch(e=>{ if(['network','timeout','auth','signed-out','cert'].includes(e.nas?.code)) throw e; console.warn('작은 그림',e); return null; }); }
 
   // 붙여넣은 AI 설정을 한 장씩 계산해 둔다. 멈추거나 열지 못한 사진은 붙여넣은 그대로 남아서, 그 사진을 열 때 계산한다. left: 그렇게 남은 사진들
   async function early(l){ const ctl=halt=new AbortController(), stop=ctl.signal, left=new Set(l.map(d=>d.p.key)), made=[], bad=[], t0=performance.now(); let shots=null, i=0; wait('AI 설정 계산','AI 설정을 계산한 정도');
@@ -110,6 +117,6 @@ self.PhotojamSync=app=>{
   $('syncHide').onclick=()=>done('');
   // 연 적이 없던 사진을 열면서 기본 프리셋을 얹었으면, 되돌릴 때 따로 고친 것으로 치지 않는다
   const opened=(key,q,find)=>{ const d=last?.find(d=>d.p.key===key); if(d){ d.q=structuredClone(q); d.find=find; } };
-  return { open, quick, auto, opened, say:t=>done(t), close(){ if($('whenBox').open){ say(null); return true; } if(!$('syncBox').open) return false; $('syncBox').close(); return true; } };
+  return { open, quick, auto, opened, sketch, say:t=>done(t), close(){ if($('whenBox').open){ say(null); return true; } if(!$('syncBox').open) return false; $('syncBox').close(); return true; } };
 };
 }
