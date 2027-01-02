@@ -50,7 +50,8 @@ async function landmarks(pyr,f,least=0){ let {x,y,s,a}=f, sure=0; s*=1.5; let q=
 const SURE=.72; // 더 찾을 얼굴은 얼굴 자리 모델이 이만큼 확실하다고 본 것만. 낮추면 손이나 무늬를 얼굴로 잘못 고른다
 const OFF=.15; // settle이 봐주는 거리(얼굴 크기가 1). 바로 찾은 얼굴들은 모두 이 안에 든다
 // 찾은 자리의 피부 그림(얼굴 크기의 2.6배)에서 가운데가 얼굴 피부로 보이는 정도(0~1). 손, 발, 바퀴, 무늬를 얼굴로 잘못 고른 것을 거른다
-function skinny({n,face}){ let t=0,k=0; for(let j=0;j<n;j++) for(let i=0;i<n;i++) if(Math.hypot(i+.5-n/2,j+.5-n/2)<n*.3){ t+=face[j*n+i]; k++; } return t/k/255; }
+// 아주 작은 얼굴은 피부 모델도 놓치므로, 두 모델 가운데 하나가 아주 확실하다고 보면 이것을 묻지 않는다(사람 없는 사진 165장에서 정한 값)
+function skinny({n,face}){ let t=0,k=0; for(let j=0;j<n;j++) for(let i=0;i<n;i++) if(Math.hypot(i+.5-n/2,j+.5-n/2)<n*.15){ t+=face[j*n+i]; k++; } return t/k/255; }
 // 옆얼굴, 고개 숙인 얼굴, 가린 얼굴은 두 눈으로 잰 기울기가 틀려서 점이 엉뚱한 곳에 붙고, 점 모델도 얼굴이 아니라고 본다
 // 기울기와 크기를 바꿔 가며 맞춰 보고, 눈과 코와 입이 얼굴 자리 모델이 짚은 곳에 가장 가까운 것을 고른다. 다 어긋나면 null
 async function settle(pyr,f){ let top=null;
@@ -123,7 +124,7 @@ self.PhotojamPerson={
     for(const f of best(found).slice(0,40)){ const g=await landmarks(pyr,f); if(!g) missed.push(f); else if(!faces.some(e=>same(e,g))) faces.push(g); }
     // 바로 찾지 못한 얼굴: 옆얼굴 등, 작은 얼굴, 누운 얼굴. 손으로 맞춘 자리(fix)가 얼굴의 번호를 쓰므로, 더 찾은 얼굴은 늘 뒤에 둔다
     await scan(pyr,6,.7,missed,0,SURE); for(const t of [1,-1,2]) for(const n of [1,2]) await scan(pyr,n,.5,missed,t*Math.PI/2,SURE);
-    const more=[]; for(const f of best(missed.filter(f=>f.p>=SURE)).slice(0,24)){ if([...faces,...more].some(e=>same(e,f))) continue; const g=await settle(pyr,f); if(!g||[...faces,...more].some(e=>same(e,g))) continue; g.seg=await skin(pyr,g.x,g.y,g.s*2.6,g.a,faces.length+more.length<3); if(!f.t&&f.p>.85||skinny(g.seg)>.1) more.push(g); }
+    const more=[]; for(const f of best(missed.filter(f=>f.p>=SURE)).slice(0,24)){ if([...faces,...more].some(e=>same(e,f))) continue; const g=await settle(pyr,f); if(!g||[...faces,...more].some(e=>same(e,g))) continue; g.seg=await skin(pyr,g.x,g.y,g.s*2.6,g.a,faces.length+more.length<3); if(!f.t&&(f.p>.9||g.sure>6)||skinny(g.seg)>.5) more.push(g); }
     faces.sort(big).push(...more.sort(big)); faces.length=Math.min(faces.length,16);
     const segs=[await skin(pyr,w/2,h/2,L,0)], near=[]; for(const [i,f] of faces.entries()) near.push(f.seg||await skin(pyr,f.x,f.y,f.s*2.6,f.a,i<3));
     // 몸: 얼굴마다 그 아래를 보고, 얼굴이 없으면 사람으로 보이는 곳을 두르는 네모에서 찾는다
