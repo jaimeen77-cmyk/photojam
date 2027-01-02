@@ -26,10 +26,10 @@ function strip(){ $('makeList').replaceChildren(...list.map((p,i)=>{ const b=el(
   const i=list.indexOf(cur); $('makePrev').disabled=i<1; $('makeNext').disabled=i<0||i===list.length-1; $('makeDrop').disabled=i<0||list.length<3; }
 addEventListener('pointermove',e=>{ if(!drag||!drag.on&&Math.abs(e.clientX-drag.x)<6) return; drag.on=true; const l=[...$('makeList').children], to=l.findIndex(b=>{ const r=b.getBoundingClientRect(); return e.clientX<r.right; }), at=list.indexOf(drag.p), j=to<0?list.length-1:to; if(j!==at){ list.splice(at,1); list.splice(j,0,drag.p); drag.moved=true; cur=drag.p; strip(); } });
 addEventListener('pointerup',()=>{ const d=drag; drag=null; if(d?.moved) reordered(); });
-const reordered=()=>{ $('makeSort').value=''; strip(); draw(); look(); };
+const changed=()=>{ kept=null; $('makeMsg').textContent=''; strip(); draw(); look(); }, reordered=()=>{ $('makeSort').value=''; changed(); }; // 사진이나 순서가 바뀌면 저장하지 못한 앞의 결과는 버린다
 const shift=d=>{ const i=list.indexOf(cur); if(i<0||!list[i+d]) return; list.splice(i,1); list.splice(i+d,0,cur); reordered(); $('makeList').children[i+d].scrollIntoView({block:'nearest',inline:'nearest'}); };
 $('makePrev').onclick=()=>shift(-1); $('makeNext').onclick=()=>shift(1); $('makeDrop').onclick=()=>{ const i=list.indexOf(cur), was=$('makeSort').value; list.splice(i,1); cur=list[Math.min(i,list.length-1)]; reordered(); $('makeSort').value=was; };
-$('makeSort').onchange=()=>{ const f=ORDER[$('makeSort').value]; if(f){ list.sort(f); strip(); look(); } };
+$('makeSort').onchange=()=>{ const f=ORDER[$('makeSort').value]; if(f){ list.sort(f); changed(); } };
 
 // 그림이 없는 동안에는 까만 화면 대신 안내를 보인다. 예시가 없는 종류(GIF, 영상)는 바로 그려지므로 실패했을 때만 보인다
 function card(title,why='',bad=false){ $('makeCard').hidden=!title; if(!title) return; const s=now.sample; $('makeCardTitle').textContent=title; $('makeWhy').textContent=why; $('makeCard').classList.toggle('bad',bad); $('makeSample').innerHTML=s?.svg||''; $('makeSampleSay').textContent=s?(bad?'이런 사진이 필요해요: ':'예시: ')+s.text:''; }
@@ -51,7 +51,8 @@ $('makeNo').onclick=()=>{ if(!busy()) return box.close(); stop(); $('makeMsg').t
 $('makeForm').onsubmit=e=>{ e.preventDefault(); if(!$('makeGo').disabled) go(); };
 const why=e=>e.nas||e.say?e.message:/memory|alloc|canvas|too-large/i.test(e.message)?'메모리가 부족해요. 크기를 줄이거나 사진 수를 줄여서 다시 해 주세요.':'';
 
-async function go(){ const k=now, l=[...list], me=++runs, live=()=>me===runs&&box.open; work=1; turn++; kept=null; $('makeMsg').textContent=''; const say=(t,q)=>{ if(!live()) return; $('makeDo').textContent=t; if(q!=null) $('makeBar').value=q; }; say('준비하는 중이에요',0); draw();
+// 막대를 놓자마자 만들기를 누르면 기다리던 미리보기가 뒤늦게 시작해 만드는 일을 멈추게 하므로, 그 미리보기는 취소한다
+async function go(){ const k=now, l=[...list], me=++runs, live=()=>me===runs&&box.open; work=1; turn++; clearTimeout(lookT); kept=null; $('makeMsg').textContent=''; const say=(t,q)=>{ if(!live()) return; $('makeDo').textContent=t; if(q!=null) $('makeBar').value=q; }; say('준비하는 중이에요',0); draw();
   navigator.wakeLock?.request('screen').then(w=>{ if(live()&&busy()) wake=w; else w.release(); },()=>{}); // 휴대폰 화면이 꺼지면 계산이 멈춘다
   let r=null; try{ r=await k.make(l,{progress:say,live,head,read,frame:(p,n,like)=>shots().frame(p,n,t=>say(p.name+': '+t),like)}); if(!live()) return;
     if(!r?.blob) throw new Error('blob'); say('원본이 있는 폴더에 저장하는 중이에요',1); const n=await save(r,l[0]); if(!live()) return note(n+' 파일을 저장했어요.'); finish(); note(n+' 파일을 '+folder(l[0])+' 폴더에 만들었어요.'+(r.note?' '+r.note:''),r); }

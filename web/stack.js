@@ -3,8 +3,8 @@
 //   sharp, Pick: 칸마다 얼마나 또렷한지 재고 가장 또렷한 사진의 번호를 적는다. 사진을 한 장씩만 보므로 장수가 많아도 메모리가 늘지 않는다
 {
 const A=self.PhotoAlign;
-// l: {w,h,d}들. 가운데 사진을 기준으로, 이웃한 것끼리 맞춘 것을 이어 간다(초점이 가까운 사진이 가장 닮았다). 결과: 기준의 자리 → 그 사진의 자리, 못 맞춘 사진은 null
-function line(l,step){ const mid=l.length>>1, out=l.map(()=>null), py=new Map(), get=i=>{ if(!py.has(i)) py.set(i,A.pyramid(A.gray(l[i]))); return py.get(i); }; out[mid]={...A.SAME}; let n=1; step?.(n);
+// l: {w,h,d}들. mid: 기준 사진(없으면 가운데), gray: 밝기를 꺼내는 법. 기준에서 시작해 이웃한 것끼리 맞춘 것을 이어 간다(초점이 가까운 사진이 가장 닮았다). 결과: 기준의 자리 → 그 사진의 자리, 못 맞춘 사진은 null
+function line(l,step,gray=A.gray,mid=l.length>>1){ const out=l.map(()=>null), py=new Map(), get=i=>{ if(!py.has(i)) py.set(i,A.pyramid(gray(l[i]))); return py.get(i); }; out[mid]={...A.SAME}; let n=1; step?.(n);
   for(const e of [-1,1]){ let was=mid; for(let i=mid+e;i>=0&&i<l.length;i+=e){ if(l[i].w===l[mid].w&&l[i].h===l[mid].h){ const {p,score}=A.follow(get(was),get(i)); if(score>.6){ out[i]=A.join(p,out[was]); py.delete(was); was=i; } } if(was!==i) py.delete(i); step?.(++n); } py.clear(); }
   return out; }
 // 모든 사진이 덮는 가운데 네모 [x0,y0,x1,y1]. 자리는 0~1
