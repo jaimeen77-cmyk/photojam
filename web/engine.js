@@ -365,8 +365,8 @@ ${full?'  c=effects(c,fuv,frame);':''}
   o=vec4(clamp(c,0.,1.),1.);
 }`;
 const VERT = `#version 300 es
-in vec2 p; out vec2 vUV; uniform float uFlip;
-void main(){ vUV=p*.5+.5; if(uFlip>.5) vUV.y=1.-vUV.y; gl_Position=vec4(p,0,1); }`;
+in vec2 p; out vec2 vUV; uniform float uFlip; uniform vec4 uPart; // uPart: 사진의 일부만 그릴 때 그 시작(xy)과 잘라 낸 크기(zw). 0이면 전체
+void main(){ vUV=p*.5+.5; if(uFlip>.5) vUV.y=1.-vUV.y; vUV=uPart.xy+vUV*(1.-uPart.zw); gl_Position=vec4(p,0,1); }`;
 // 효과용 흐린 그림. uMode 0: 그대로, 1: 밝은 곳만 골라서, 2: 해(uS)에서 뻗어 오는 빛, 3: 가장 어두운 채널과 밝기, 4: 한쪽으로만 끌리게, 5: 해(uS)를 가운데 두고 도는 쪽으로 흐리기(uD: 각도, 가로세로 비율). 0, 1, 3, 4는 uD 방향으로 흐린다
 const BLUR = `#version 300 es
 precision highp float; in vec2 vUV; out vec4 o; uniform sampler2D uT; uniform vec2 uD,uS; uniform int uMode; uniform float uPick;
@@ -700,7 +700,7 @@ self.PhotoEngine = class {
     this.canvas=canvas;
     const gl=this.gl=canvas.getContext('webgl2',{antialias:false,alpha:false,powerPreference:self.PhotojamSettings?.power||'high-performance'});
     if(!gl) throw new Error('webgl2');
-    this.max=gl.getParameter(gl.MAX_TEXTURE_SIZE);
+    this.max=gl.getParameter(gl.MAX_TEXTURE_SIZE); this.span=Math.min(...gl.getParameter(gl.MAX_VIEWPORT_DIMS),32768);
     this.half=!!(gl.getExtension('EXT_color_buffer_float')||gl.getExtension('EXT_color_buffer_half_float'));
     gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
@@ -712,7 +712,7 @@ self.PhotoEngine = class {
   // 사진을 그리는 셰이더를 고른다
   use(full) {
     if(!this.main[+full]){
-      const gl=this.gl, pr=this.program(VERT,FRAG(full)), loc={}; gl.useProgram(pr); for(const n of ['uSrc','uGF','uCrop','uGl','uH','uFrame','uCen','uSize','uLens','uCaR','uCaB','uVg','uCa','uBase','uFlip','uRes','uAi','uMask','uAdj','uMaskN','uShow','uTone','uCv','uMix','uGrd','uCal','uHsl','uGr','uGb','uPrim','uProf','uLut','uTo','uFrom','uHs','uLk','uHsN','uLkN','uPcv','uEye','uEyeK','uEyeN','uSharp','uAis','uFx','uPtN','uPtShow','uPtA','uPtB','uStar','uStarN','uSun','uSkin','uSkinAt','uSkinF','uSkA','uSkB','uSkC','uSkPx','uSkinGain','uMd','uMs','uMfN',...Object.keys(U)]) loc[n]=gl.getUniformLocation(pr,n);
+      const gl=this.gl, pr=this.program(VERT,FRAG(full)), loc={}; gl.useProgram(pr); for(const n of ['uSrc','uGF','uCrop','uPart','uGl','uH','uFrame','uCen','uSize','uLens','uCaR','uCaB','uVg','uCa','uBase','uFlip','uRes','uAi','uMask','uAdj','uMaskN','uShow','uTone','uCv','uMix','uGrd','uCal','uHsl','uGr','uGb','uPrim','uProf','uLut','uTo','uFrom','uHs','uLk','uHsN','uLkN','uPcv','uEye','uEyeK','uEyeN','uSharp','uAis','uFx','uPtN','uPtShow','uPtA','uPtB','uStar','uStarN','uSun','uSkin','uSkinAt','uSkinF','uSkA','uSkB','uSkC','uSkPx','uSkinGain','uMd','uMs','uMfN',...Object.keys(U)]) loc[n]=gl.getUniformLocation(pr,n);
       gl.uniform1i(loc.uSrc,0); gl.uniform1i(loc.uGF,1); gl.uniform1i(loc.uGl,6); gl.uniform1i(loc.uMask,3); gl.uniform1i(loc.uRes,7); gl.uniform1i(loc.uTone,8); gl.uniform1i(loc.uHs,9); gl.uniform1i(loc.uLk,10); gl.uniform1i(loc.uPcv,11); gl.uniform1i(loc.uSharp,15); gl.uniform1i(loc.uSkin,12); gl.uniform1i(loc.uSkinAt,13); gl.uniform1i(loc.uSkinF,14); gl.uniform1i(loc.uMs,4); gl.uniform1i(loc.uMd,5);
       this.main[+full]={pr,loc}; }
     ({pr:this.pr,loc:this.loc}=this.main[+full]);
@@ -863,7 +863,7 @@ self.PhotoEngine = class {
     const any=this.profile(P.cam), pr=any?.lut?null:any, n=(m,e)=>m?[m.s,m.h,m.v,e?1:0]:[0,0,0,0]; gl.uniform1i(l.uProf,pr?1:0); gl.uniform1i(l.uLut,any?.lut?1:0);
     if(any?.lut){ gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_3D,any.tex[0]); }
     if(pr){ gl.uniformMatrix3fv(l.uTo,true,pr.to); gl.uniformMatrix3fv(l.uFrom,true,pr.from); v('uHsN',n(pr.hs,pr.hsEnc)); v('uLkN',n(pr.look,pr.lookEnc)); [gl.TEXTURE_3D,gl.TEXTURE_3D,gl.TEXTURE_2D].forEach((k,i)=>{ gl.activeTexture(gl.TEXTURE9+i); gl.bindTexture(k,pr.tex[i]); }); }
-    gl.uniform1f(l.uBase,pr?pr.ev:this.base); gl.uniform1f(l.uFlip,flip?1:0);
+    gl.uniform1f(l.uBase,pr?pr.ev:this.base); gl.uniform1f(l.uFlip,flip?1:0); gl.uniform4f(l.uPart,0,0,0,0);
     for(const k in U) gl.uniform1f(l[k],(P[U[k][0]]??U[k][2]??0)*U[k][1]);
     this.colors(P); this.effects(P,f);
     { const k=this.resOn?this.resScale*255/127:0, p=PhotoDenoise.power(P.ai)*k; gl.uniform4f(l.uAi,p,p,p,PhotoDenoise.deep(P.ai)*k); } gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D,this.resOn?this.res:this.src);
@@ -959,9 +959,11 @@ self.PhotoEngine = class {
     const gl=this.gl; if(this.src) this.prepare(P); gl.bindFramebuffer(gl.FRAMEBUFFER,null);
     gl.viewport(0,0,this.canvas.width,this.canvas.height); gl.disable(gl.SCISSOR_TEST); gl.clearColor(.149,.149,.153,1); gl.clear(gl.COLOR_BUFFER_BIT);
     if(!this.src) return;
-    const y=this.canvas.height-box.y-box.h;
-    gl.enable(gl.SCISSOR_TEST); gl.scissor(box.x,y,box.w,box.h); gl.viewport(box.x,y,box.w,box.h);
-    this.uniforms(P,full?FULL:P.crop,true,show); gl.drawArrays(gl.TRIANGLES,0,3); gl.disable(gl.SCISSOR_TEST);
+    // 크게 확대해 그래픽 장치가 그릴 수 있는 크기를 넘으면(넘는 만큼 찌그러진다) 화면에 보이는 부분만 그린다
+    let r=box; const big=Math.max(box.w,box.h)>this.span; if(big){ const x=Math.max(0,box.x), y=Math.max(0,box.y); r={x,y,w:Math.min(this.canvas.width,box.x+box.w)-x,h:Math.min(this.canvas.height,box.y+box.h)-y}; if(r.w<1||r.h<1) return; }
+    const y=this.canvas.height-r.y-r.h;
+    gl.enable(gl.SCISSOR_TEST); gl.scissor(r.x,y,r.w,r.h); gl.viewport(r.x,y,r.w,r.h);
+    this.uniforms(P,full?FULL:P.crop,true,show); if(big) gl.uniform4f(this.loc.uPart,(r.x-box.x)/box.w,(r.y-box.y)/box.h,1-r.w/box.w,1-r.h/box.h); gl.drawArrays(gl.TRIANGLES,0,3); gl.disable(gl.SCISSOR_TEST);
   }
   // 화면 밖에서 W×H로 그렸을 때의 (tx,ty,w,h) 조각을 읽는다. 0행이 사진의 위쪽이다.
   read(P,W,H,tx=0,ty=0,w=W,h=H,ready) {
