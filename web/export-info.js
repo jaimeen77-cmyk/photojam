@@ -19,10 +19,10 @@ async function read(get,size){
   const [,ex]=got; if(m.lens&&/^[ -~]+$/.test(m.lens)) ex.set(0xa434,{type:2,b:chars(m.lens+'\0')}); if(m.iso&&!ex.has(0x8827)) ex.set(0x8827,{type:3,b:u16(Math.min(65535,m.iso))});
   return got;
 }
-// 새 파일의 폭과 높이를 넣어 EXIF 자료로 만든다. 그림은 이미 바로 세워져 있어 방향은 늘 1이다
+// 새 파일의 폭과 높이를 넣어 EXIF 자료로 만든다. 그림은 이미 바로 세워져 있어 방향은 늘 1이다. 만든 프로그램에는 포토잼을 적어, 사진 고르기가 원본과 구별한다
 function tiff(got,w,h,most=MOST){
   const [cam,ex,gps]=got.map(g=>new Map([...g].filter(([,e])=>e.b.length<=most)));
-  cam.set(0x112,{type:3,b:u16(1)}); if(!ex.has(0x9000)) ex.set(0x9000,{type:7,b:chars('0232')}); ex.set(0x9101,{type:7,b:new Uint8Array([1,2,3,0])}); ex.set(0xa001,{type:3,b:u16(1)}); ex.set(0xa002,{type:4,b:u32(w)}); ex.set(0xa003,{type:4,b:u32(h)});
+  cam.set(0x112,{type:3,b:u16(1)}); cam.set(0x131,{type:2,b:chars('Photojam\0')}); if(!ex.has(0x9000)) ex.set(0x9000,{type:7,b:chars('0232')}); ex.set(0x9101,{type:7,b:new Uint8Array([1,2,3,0])}); ex.set(0xa001,{type:3,b:u16(1)}); ex.set(0xa002,{type:4,b:u32(w)}); ex.set(0xa003,{type:4,b:u32(h)});
   cam.set(0x8769,{type:4,b:u32(0)}); if(gps.size) cam.set(0x8825,{type:4,b:u32(0)});
   const even=n=>n+(n&1), room=d=>6+d.size*12+[...d.values()].reduce((n,e)=>n+(e.b.length>4?even(e.b.length):0),0), at1=8+room(cam), at2=at1+room(ex), all=at2+(gps.size?room(gps):0);
   if(all>65000) return tiff(got,w,h,256); // JPEG의 한 칸(64KB)에 들어가야 한다

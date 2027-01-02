@@ -33,6 +33,7 @@ self.PhotojamKeys=app=>{
   const page=d=>()=>size()==='fit'?lib.leap(d):$('grid').scrollBy({top:d*$('grid').clientHeight*.9});
   const find=()=>{ if($('find').hidden) $('findBtn').click(); $('findText').focus(); $('findText').select(); };
   const star=(n,next)=>{ const s=lib?.star(n,next); if(s===undefined) return false; if(!grid()) tip(s?'별 '+s+'개':'별점 없음'); };
+  const flag=(v,next)=>{ if(!grid()&&tab()==='crop') return false; const s=lib?.flag(v,next); if(s===undefined) return false; if(!grid()) tip(s>0?'고름':s<0?'버림':'표시 지움'); }; // 자르기에서 X는 가로와 세로 바꾸기다
   const info=()=>{ if(getComputedStyle($('info')).display!=='none') return $('infoClose').click(); body.classList.remove('infoOff'); if(lib.now()) body.classList.add('picked'); };
   // 버튼에 초점이 있어도 마우스로 눌러 남은 것이면 듣고, Tab으로 고른 단추면 그 단추를 누르게 둔다
   let tabbed=false; addEventListener('keydown',e=>{ if(e.key==='Tab') tabbed=true; },true); addEventListener('pointerdown',()=>{ tabbed=false; },true);
@@ -82,6 +83,9 @@ self.PhotojamKeys=app=>{
     ['별점',[
       [digits(0,5),'별점 매기기','g'], [digits(0,5),'별점 매기기','e',(e,i)=>star(i)], [digits(0,5,'Shift+'),'별점 매기고 다음 사진으로','ge',(e,i)=>star(i,true)], [['[',']'],'별 하나 빼기, 더하기','ge',(e,i)=>!grid()&&['mask','erase'].includes(tab())?false:star(i?'+':'-')],
     ]],
+    ['사진 고르기',[
+      [['P','X'],'고름, 버림 표시','ge',(e,i)=>flag(i?-1:1)], ['U','고름, 버림 표시 지우기','ge',()=>flag(0)], ['Ctrl+Z','마지막 표시 되돌리기','g'], [['Shift+P','Shift+X'],'표시하고 다음 사진으로','ge',(e,i)=>flag(i?-1:1,true)], ['S','연사 묶음 접기, 펴기','g',()=>lib.fold()],
+    ]],
     ['보기와 비교',[
       ['Z','100%와 화면 맞춤 오가기','e',()=>press('zoom')], ['Space','100%와 화면 맞춤 오가기','e',e=>tab()==='mask'?false:space(()=>press('zoom'))(e)], ['Ctrl+Alt+0','100%로 보기','e',()=>app.zoom(0)], [['Ctrl+=','Ctrl+-'],'확대, 축소','e',(e,i)=>app.zoom(i?-1:1),{again:1}],
       ['\\','누르는 동안 보정 전 보기','e'], ['Y','보정 전후 나란히','e'], ['Shift+Y','보정 전후 비교선','e'], ['Ctrl+0','히스토그램 숨기기','e',()=>{ body.classList.toggle('noHist'); show('offRight'); }],
@@ -116,7 +120,7 @@ self.PhotojamKeys=app=>{
   ];
   // 라이트룸에는 있지만 넣지 않은 것과 까닭. 설명서의 맨 아래에 나온다
   const MISSING=[
-    ['포토잼에 없는 기능',['P, X, U 깃발','6 ~ 9 색 라벨','C, N 비교 보기와 여러 장 비교','B, Ctrl+B 빠른 모음, Ctrl+N 모음','Ctrl+G, S 스택','Ctrl+K 키워드','Ctrl+\' 가상본, Ctrl+N 스냅샷','J 밝은 곳과 어두운 곳 경고','Ctrl+H HDR 병합','Ctrl+E 포토샵에서 편집','Ctrl+P 인쇄, Ctrl+Enter 슬라이드 쇼','Shift+R 참조 보기, Shift+H HDR','Ctrl+T, F12 카메라 연결 촬영','지도, 책, 슬라이드 쇼, 인쇄, 웹 화면']],
+    ['포토잼에 없는 기능',['6 ~ 9 색 라벨','C, N 비교 보기와 여러 장 비교','B, Ctrl+B 빠른 모음, Ctrl+N 모음','Ctrl+G 직접 묶는 스택','Ctrl+K 키워드','Ctrl+\' 가상본, Ctrl+N 스냅샷','J 밝은 곳과 어두운 곳 경고','Ctrl+H HDR 병합','Ctrl+E 포토샵에서 편집','Ctrl+P 인쇄, Ctrl+Enter 슬라이드 쇼','Shift+R 참조 보기, Shift+H HDR','Ctrl+T, F12 카메라 연결 촬영','지도, 책, 슬라이드 쇼, 인쇄, 웹 화면']],
     ['쓰던 글쇠를 지키려고 뺀 것',['Tab: 단추 사이를 옮기는 데 써요. 양쪽 칸은 F7과 F8로 숨기고, 사진만 보려면 F를 누르세요','E(보정 화면): 지우기예요. 크게 보기는 사진 목록에서 E를 누르세요','M: 마스크 탭이에요. 선형 그라디언트는 마스크 탭에서 골라요','Ctrl+S: 내보내기예요']],
   ];
 
