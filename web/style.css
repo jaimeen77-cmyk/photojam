@@ -393,10 +393,17 @@ kbd{padding:1px 6px;border:1px solid #58585c;border-bottom-width:2px;border-radi
 /* 글쇠로 숨기는 칸과 불 끄기 (keys.js) */
 #keyTip{position:fixed;z-index:70;left:50%;top:76px;transform:translateX(-50%);margin:0;padding:9px 16px;border-radius:8px;background:#111e;box-shadow:0 4px 16px #0008;max-width:calc(100vw - 32px);width:max-content;text-align:center;pointer-events:none}
 :is(.offTop,.solo)>:is(header,#update),:is(.offFilm,.solo) :is(#strip,#gridFilm),:is(.offLeft,.solo):not(.treeOn) :is(#rail,#lib,#applied),:is(.offRight,.solo) :is(aside,#split),:is(.offRight,.solo) #info:not([hidden]),:is(.offTools,.solo) #tools,.solo :is(#gridBar,#gridPick,#find,#gridRead),.noHist #hist{display:none!important}
-.dim1 :is(header,#rail,#lib,#applied,aside,#info,#strip,#tools,#gridBar){opacity:.2}.dim2 :is(header,#rail,#lib,#applied,aside,#info,#strip,#tools,#gridBar){opacity:0}.dim2,.dim2 :is(#stage,#gridView){background:#000}
+.dim1 :is(header,#rail,#lib,#applied,aside,#info,#strip,#tools,#zoomChip,#gridBar){opacity:.2}.dim2 :is(header,#rail,#lib,#applied,aside,#info,#strip,#tools,#zoomChip,#gridBar){opacity:0}.dim2,.dim2 :is(#stage,#gridView){background:#000}
 .noPins #maskLayer :is(g,path){display:none}
 /* 좁은 휴대폰에서는 버전을 이름 아래에 적어 ! 단추의 자리를 낸다 */
 @media(max-width:430px){h1{display:grid;gap:3px;font-size:23px}h1 small{margin-left:1px;font-size:10px}body>header #helpBtn{width:32px;padding:0;margin-left:-4px}.gridOn>header button{padding:0 9px}}
 #whenNow,#whenOpen{display:block;width:100%;height:auto;margin-top:10px;padding:12px 14px;text-align:left;white-space:normal}#whenBox small{display:block;margin-top:4px;color:var(--dim);line-height:1.45;font-weight:400}#whenBox .row{margin-top:14px}
 /* 작은 그림을 더 선명한 것으로 갈아 끼우는 사이에 누른 것도 사라지지 않게, 그림이 아니라 칸이 누름을 받는다 */
 :is(#grid,#gridFilm,#film) button img{pointer-events:none}
+/* 확대 비율 (zoom.js). 적용한 보정의 맨 위에 있고, 그 칸이 안 보일 때는 사진 왼쪽 아래의 "적용한 보정" 단추 위에 숫자만 나온다 */
+#applied .zoomBar{flex:none;display:flex;gap:4px;padding:4px 10px 8px;margin-bottom:4px;border-bottom:1px solid var(--line)}.zoomBar button{flex:1 1 0;min-height:34px;padding:0;font-size:13px;background:none;color:var(--dim)}.zoomBar button:hover{color:#fff}.zoomBar [aria-pressed=true]{background:var(--ctl);color:#fff}
+.zoomNow{flex:none;width:84px;height:34px;padding:0 4px 0 8px;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;cursor:pointer}.zoomNow:disabled{opacity:.6;cursor:default}
+#zoomChip{position:absolute;left:12px;bottom:66px}#zoomChip .zoomNow{border-color:#0000;background:#111c}[data-cmp=pair] #zoomChip{z-index:1}:is(.crop,.solo,.offTools) #zoomChip{display:none}
+@media(min-width:700px){.appliedOn:not(.offLeft) #zoomChip{display:none}}@media(max-width:699px){#applied .zoomBar{display:none}}
+@media(min-width:1100px){.lib:not(.gridOn,.offLeft,[data-side=""]) #zoomChip{display:none}}
+@media(pointer:coarse){.zoomBar button,.zoomNow{min-height:40px;height:40px}}
