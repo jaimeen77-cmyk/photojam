@@ -51,7 +51,8 @@ $('makeNo').onclick=()=>{ if(!busy()) return box.close(); stop(); $('makeMsg').t
 $('makeForm').onsubmit=e=>{ e.preventDefault(); if(!$('makeGo').disabled) go(); };
 const why=e=>e.nas||e.say?e.message:/memory|alloc|canvas|too-large/i.test(e.message)?'메모리가 부족해요. 크기를 줄이거나 사진 수를 줄여서 다시 해 주세요.':'';
 
-async function go(){ const k=now, l=[...list], me=++runs, live=()=>me===runs&&box.open; work=1; turn++; kept=null; $('makeMsg').textContent=''; const say=(t,q)=>{ if(!live()) return; $('makeDo').textContent=t; if(q!=null) $('makeBar').value=q; }; say('준비하는 중이에요',0); draw();
+// 막대를 놓자마자 만들기를 누르면 기다리던 미리보기가 뒤늦게 시작해 만드는 일을 멈추게 하므로, 그 미리보기는 취소한다
+async function go(){ const k=now, l=[...list], me=++runs, live=()=>me===runs&&box.open; work=1; turn++; clearTimeout(lookT); kept=null; $('makeMsg').textContent=''; const say=(t,q)=>{ if(!live()) return; $('makeDo').textContent=t; if(q!=null) $('makeBar').value=q; }; say('준비하는 중이에요',0); draw();
   navigator.wakeLock?.request('screen').then(w=>{ if(live()&&busy()) wake=w; else w.release(); },()=>{}); // 휴대폰 화면이 꺼지면 계산이 멈춘다
   let r=null; try{ r=await k.make(l,{progress:say,live,head,read,frame:(p,n,like)=>shots().frame(p,n,t=>say(p.name+': '+t),like)}); if(!live()) return;
     if(!r?.blob) throw new Error('blob'); say('원본이 있는 폴더에 저장하는 중이에요',1); const n=await save(r,l[0]); if(!live()) return note(n+' 파일을 저장했어요.'); finish(); note(n+' 파일을 '+folder(l[0])+' 폴더에 만들었어요.'+(r.note?' '+r.note:''),r); }

@@ -1,5 +1,5 @@
-// 고른 사진 여러 장을 한 장으로 합치기: 초점 합성과 파노라마. 계산은 combine-worker.js가 맡고, 여기서는 사진을 건네고 결과를 받는다. 사진은 기기 밖으로 나가지 않는다
-//   const c=PhotoCombine('stack'|'pano', 사진 수, async (번호, 긴 변, 나중에 받을 긴 변)=>캔버스나 ImageBitmap, {phone, step(글,0~1)});
+// 고른 사진 여러 장을 한 장으로 합치기: 초점 합성, HDR, 파노라마. 계산은 combine-worker.js가 맡고, 여기서는 사진을 건네고 결과를 받는다. 사진은 기기 밖으로 나가지 않는다
+//   const c=PhotoCombine('stack'|'hdr'|'pano', 사진 수, async (번호, 긴 변, 나중에 받을 긴 변)=>캔버스나 ImageBitmap, {phone, step(글,0~1)});
 //   await c.preview(설정) → {view:ImageData, note}, await c.make(설정) → {done:Blob, w, h, note}, c.stop()
 self.PhotoCombine=(kind,n,frame,{phone=false,step}={})=>{
   const w=new Worker('combine-worker.js'), mem=navigator.deviceMemory||(phone?4:8); let wait=null, dead=null, line=Promise.resolve();
@@ -11,7 +11,7 @@ self.PhotoCombine=(kind,n,frame,{phone=false,step}={})=>{
   const ready=run({start:{kind,n,phone,mem}}); ready.catch(end); // 시작하지 못했으면 다음에 부르는 것도 같은 까닭으로 끝난다
   return { preview:o=>ready.then(()=>run({preview:o})), make:o=>ready.then(()=>run({make:o})), stop:()=>end(new DOMException('취소','AbortError')), get dead(){ return !!dead; } };
 };
-// 만들기 화면(make.js)에 두 가지를 넣는다. 미리보기에서 맞춰 본 것은 만들 때도 그대로 쓴다
+// 만들기 화면(make.js)에 세 가지를 넣는다. 미리보기에서 맞춰 본 것은 만들 때도 그대로 쓴다
 self.PhotoCombineKinds=(make,{phone=false}={})=>{
   const {choice,range}=PhotojamMake, wait=ms=>new Promise(r=>setTimeout(r,ms)); let now=null, idle=0; // now: {id, c, live, say, frame, line}. 지금 고른 사진들로 하고 있는 계산
   const drop=()=>{ clearTimeout(idle); now?.c.stop(); now=null; };
@@ -37,7 +37,10 @@ self.PhotoCombineKinds=(make,{phone=false}={})=>{
   const pane=(x,y,w,h,view,body)=>'<svg x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" viewBox="'+view+'">'+body+'</svg><rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="none" stroke="#fff" stroke-width="2"/>';
   const PANO={ svg:SVG(84,[0,1,2].map(i=>pane(2+i*47,8+i%2*8,68,60,i*93+' 0 113 100',back)).join('')+arrow(178,42)+pane(212,8,226,68,'0 0 300 90',back)), text:'옆 사진과 조금씩 겹치게 돌아가며 찍은 사진을 넓은 한 장으로 이어요.' };
   const STACK={ svg:SVG(104,pane(2,2,120,100,'-10 0 120 100',blur(far)+flower)+pane(134,2,120,100,'-10 0 120 100',far+blur(flower))+arrow(270,52)+pane(302,2,120,100,'-10 0 120 100',far+flower)), text:'같은 자리에서 앞에 맞춘 사진과 뒤에 맞춘 사진을 모두 또렷한 한 장으로 합쳐요.' };
-  const S=read('photojam-stack',{soft:25}), N=read('photojam-pano',{edge:'cut',shape:'auto'});
+  // 같은 풍경을 어둡게, 밝게 덮어 노출이 다른 사진처럼 보인다
+  const shade=(c,o,y,h)=>'<rect x="0" y="'+y+'" width="300" height="'+h+'" fill="'+c+'" opacity="'+o+'"/>', HDR={ svg:SVG(84,pane(33,8,105,68,'92 0 155 100',back+shade('#0a1018',.35,0,58)+shade('#0a1018',.85,58,42))+pane(148,8,105,68,'92 0 155 100',back+shade('#fff',.88,0,66))+arrow(269,42)+pane(301,8,105,68,'92 0 155 100',back)), text:'하늘에 맞춰 어둡게 찍은 사진과 그늘에 맞춰 밝게 찍은 사진을 둘 다 잘 보이는 한 장으로 합쳐요.' };
+  const S=read('photojam-stack',{soft:25}), R=read('photojam-hdr',{power:100,ghost:'fix'}), N=read('photojam-pano',{edge:'cut',shape:'auto'});
   add('stack','초점 합성',phone?30:100,'같은 자리에서 초점만 옮겨 가며 찍은 사진을 앞에서 뒤까지 또렷한 한 장으로 합쳐요. 삼각대로 찍은 사진이 가장 잘 돼요.',STACK,S,(h,set)=>range(h,'경계 부드럽게',{min:0,max:100,value:S.soft,zero:25},set('soft')));
+  add('hdr','HDR',9,'같은 자리에서 밝기만 다르게 찍은 사진(노출 브라케팅)을 합쳐 하늘과 그늘을 모두 살려요. 손으로 들고 찍은 사진도 서로 맞춰요.',HDR,R,(h,set)=>{ range(h,'세기',{min:0,max:100,value:R.power,zero:100},set('power')); choice(h,'움직인 것',[['fix','한 장의 모습만 남기기'],['keep','그대로 합치기']],R.ghost,set('ghost')); });
   add('pano','파노라마',phone?15:40,'옆 사진과 30%쯤 겹치게 돌아가며 찍은 사진을 넓게 이어요. 순서와 방향은 알아서 찾아요.',PANO,N,(h,set)=>{ choice(h,'가장자리',[['cut','반듯하게 잘라내기'],['keep','그대로 두기 (빈 곳은 흰색)']],N.edge,set('edge')); choice(h,'모양',[['auto','자동'],['flat','평평하게 (곧은 선이 그대로)'],['round','둥글게 (넓은 풍경)']],N.shape,set('shape')); });
 };
