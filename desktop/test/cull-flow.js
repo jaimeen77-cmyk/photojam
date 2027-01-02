@@ -55,10 +55,12 @@ async function pc(page, app, tmp, shot) {
   const gone = path.join(dir, 'P1.jpg'); await page.click('#cullTrash'); await page.waitForSelector('dialog[open]'); await shot('사진 고르기 지우기'); await page.keyboard.press('Escape'); await page.waitForFunction(() => !document.querySelector('dialog[open]')); assert.ok(fs.existsSync(gone), '묻기만 하고 지우지 않는다');
   await page.click('#cullBtn'); await page.click('button[aria-label="연사 폴더를 목록에서 빼기"]'); await page.click('#libDrop');
 }
-// 휴대폰. real: 시험용 휴대폰 안의 자리. 작업 폴더 DCIM이 이미 있는 목록에서 시작한다
+// 휴대폰. real: 시험용 휴대폰 안의 자리. 고르는 폴더는 DCIM이다
 async function phone(page, real, shot) {
   fs.mkdirSync(real('primary/DCIM/연사')); for (const [n, b] of Object.entries(await pics(page))) fs.writeFileSync(real('primary/DCIM/연사/' + n), b);
-  if (!await page.isVisible('#grid')) await page.click('#libBtn'); await page.click('#gridAgain'); await page.click('#rail [data-r=folder]'); await page.locator('#tree .nm', { has: page.locator('span', { hasText: /^연사$/ }) }).click(); await page.waitForFunction(() => document.getElementById('gridTitle').textContent === '연사' && document.getElementById('gridInfo').textContent.startsWith('10장'));
+  if (!await page.isVisible('#grid')) await page.click('#libBtn'); await page.waitForTimeout(400); // 작업 폴더가 없으면 목록 대신 폴더창이 열린다
+  if (await page.isVisible('#grid')) await page.click('#gridAgain'); else { if (!await page.isVisible('#addPc')) await page.click('#treeBtn'); await page.click('#addPc'); await page.waitForSelector('#grid', { state: 'visible' }); }
+  await page.click('#rail [data-r=folder]'); await page.locator('#tree .nm', { has: page.locator('span', { hasText: /^연사$/ }) }).click(); await page.waitForFunction(() => document.getElementById('gridTitle').textContent === '연사' && document.getElementById('gridInfo').textContent.startsWith('10장'));
   await core(page, true, shot); if (await page.isVisible('#infoClose')) await page.click('#infoClose'); await page.click('#cullBtn');
 }
 module.exports = { pics, core, pc, phone };
