@@ -1,7 +1,7 @@
 {
   "name": "photojam-desktop",
   "productName": "포토잼",
-  "version": "0.7.8",
+  "version": "0.7.10",
   "private": true,
   "description": "photojam",
   "author": "photojam",
@@ -9,7 +9,7 @@
   "scripts": {
     "start": "sh ../scripts/build.sh desktop && electron .",
     "dist": "sh ../scripts/build.sh desktop && electron-builder --win --x64 --publish never",
-    "test": "node test/synology.test.js && node test/local.test.js && node test/profile.test.js && node test/lens.test.js && node test/info.test.js && node test/movie.test.js && node test/combine.test.js && node test/shift.test.js && node test/background.js && node test/smoke.js && node test/outside-flow.js"
+    "test": "node test/synology.test.js && node test/relay.test.js && node test/local.test.js && node test/profile.test.js && node test/lens.test.js && node test/info.test.js && node test/movie.test.js && node test/combine.test.js && node test/shift.test.js && node test/background.js && node test/smoke.js && node test/outside-flow.js"
   },
   "build": {
     "appId": "kr.photojam.app",

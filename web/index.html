@@ -322,6 +322,8 @@
     <form id="setNasOn" hidden><p id="setNasWho"></p>
       <label for="setNasDir">경로</label><div class="line"><input id="setNasDir" placeholder="/photo" autocomplete="off" spellcheck="false"><button id="setNasAdd">추가</button><button id="setNasFind" type="button">찾아보기</button></div>
       <p id="setNasDirs" class="hint"></p></form>
+    <div id="setRelayRow"><h4 id="setRelayName">보정값과 별점 이어 쓰기</h4><div id="setRelay" class="seg" role="group" aria-labelledby="setRelayName"><button type="button" data-v="on">켜기</button><button type="button" data-v="off">끄기</button></div>
+      <p class="hint">시놀로지 사진의 보정값과 별점을 사진 폴더 안의 숨은 폴더(.photojam)에 저장해서, 같은 계정으로 연결한 PC, 휴대폰, 웹에서 이어서 써요. 원본 사진은 바꾸지 않아요.</p><p id="relaySay" class="hint" role="status"></p></div>
     <p id="setNasSay" role="status"></p><button id="setNasOut" type="button" hidden>연결 해제</button></section>
   <section><h3>캐시</h3>
     <div class="s"><label for="setDisk">최대 크기 (GB)</label><input id="setDiskN" type="number" aria-label="캐시 최대 크기 값 (GB)" min="1" max="50" step="1" inputmode="numeric"><input id="setDisk" type="range" min="1" max="50" step="1"></div>
@@ -417,6 +419,7 @@
 </dialog>
 <script src="nas-web.js"></script>
 <script src="settings.js"></script>
+<script src="relay.js"></script>
 <script src="engine.js"></script>
 <script src="auto.js"></script>
 <script src="upright.js"></script>
