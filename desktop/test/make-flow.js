@@ -52,8 +52,9 @@ async function pc(page, app, tmp, shot) {
   const light = await page.evaluate(async b => { const d = new ImageDecoder({ type: 'image/gif', data: new Uint8Array(b) }), l = []; for (const i of [0, 1]) { const { image } = await d.decode({ frameIndex: i }), c = new OffscreenCanvas(48, 36), g = c.getContext('2d'); g.drawImage(image, 0, 0, 48, 36); l.push(g.getImageData(0, 0, 48, 36).data.reduce((a, v) => a + v, 0) / 6912); } return l; }, [...fs.readFileSync(r.gif)]); assert.ok(light[0] > light[1] + 40, '보정한 모습으로 만든다: ' + light);
   // 폴더에 쓰지 못하면 저장 폴더에 넣을 수 있다
   const out = path.join(tmp, '만든 것'); fs.mkdirSync(out); await app.evaluate(({ dialog }, d) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [d] }); }, out);
-  await page.waitForTimeout(500); for (const [i, n] of names.entries()) await tile(page, n).click({ modifiers: i ? ['Control'] : [] }); await page.click('#pickMake'); await page.click('#makeKinds [data-k=gif]'); await app.evaluate(({ ipcMain }) => { ipcMain.removeHandler('local-save'); ipcMain.handle('local-save', () => { throw new Error('EACCES'); }); });
+  await page.waitForTimeout(500); for (const [i, n] of names.entries()) await tile(page, n).click({ modifiers: i ? ['Control'] : [] }); await page.click('#pickMake'); await page.click('#makeKinds [data-k=gif]'); await app.evaluate(({ ipcMain }) => { global.realSave = ipcMain._invokeHandlers.get('local-save'); ipcMain.removeHandler('local-save'); ipcMain.handle('local-save', () => { throw new Error('EACCES'); }); });
   await page.click('#makeGo'); await page.waitForSelector('#makeElse:visible', { timeout: 60000 }); await shot('fail'); await page.click('#makeElse'); await text(page, 'makeDoneText', '내보내기 폴더');
+  await app.evaluate(({ ipcMain }) => { ipcMain.removeHandler('local-save'); ipcMain.handle('local-save', global.realSave); }); // 뒤의 시험은 다시 저장할 수 있다
   console.log('PC에서 만들기 확인 완료');
 }
 // 휴대폰 화면: 지금 폴더의 사진 두 장으로. 화면 배치와 저장을 본다
