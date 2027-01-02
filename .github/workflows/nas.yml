@@ -3,7 +3,7 @@ name: 시놀로지 웹 버전
 on:
   push:
     branches: ['**']
-    paths: ['web/**', 'src/**', 'models/**', 'assets/**', 'scripts/build.sh', 'scripts/build-spk.sh', 'desktop/test/web.js', 'desktop/test/spk-nginx.sh', 'package.json', 'package-lock.json', '.github/workflows/nas.yml']
+    paths: ['web/**', 'src/**', 'models/**', 'assets/**', 'scripts/build.sh', 'scripts/build-spk.sh', 'desktop/test/web.js', 'desktop/test/relay-flow.js', 'desktop/test/spk-nginx.sh', 'package.json', 'package-lock.json', '.github/workflows/nas.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -37,6 +37,7 @@ jobs:
         run: |
           CHROME=$(which google-chrome) node desktop/test/web.js folders
           CHROME=$(which google-chrome) node desktop/test/web.js folders plain
+          CHROME=$(which google-chrome) node desktop/test/relay-flow.js
       - uses: actions/upload-artifact@v7
         with:
           path: dist-spk/photojam-nas-*.spk

@@ -147,15 +147,15 @@ class Nas {
   async files(dir, offset, limit) {
     if (!dir) return { folders: (await this.call('SYNO.FileStation.List', 2, 'list_share', { offset: 0, limit: 0 })).shares.map(s => ({ id: s.path, name: s.name })), items: [], next: null };
     const list = (filetype, o, n, sort) => this.call('SYNO.FileStation.List', 2, 'list', { folder_path: dir, filetype, offset: o, limit: n, additional: ['size', 'time'], ...sort });
-    const folders = offset ? [] : (await list('dir', 0, 0, { sort_by: 'name', sort_direction: 'asc' })).files.filter(f => !/^[@#]/.test(f.name)).map(f => ({ id: f.path, name: f.name }));
+    const folders = offset ? [] : (await list('dir', 0, 0, { sort_by: 'name', sort_direction: 'asc' })).files.filter(f => !HIDE.test(f.name)).map(f => ({ id: f.path, name: f.name }));
     const l = limit ? (await list('file', offset, limit, { sort_by: 'mtime', sort_direction: 'desc' })).files : [];
     return { folders, next: limit && l.length === limit ? offset + limit : null,
       items: l.filter(f => PHOTO.test(f.name)).map(f => ({ name: f.name, size: f.additional?.size, time: f.additional?.time?.mtime, ref: { path: f.path, sm: true } })) };
   }
-  // 작업 폴더 화면용: 폴더 하나의 하위 폴더와 사진을 한 번에 모두 읽는다
+  // 작업 폴더 화면용: 폴더 하나의 하위 폴더와 사진을 한 번에 모두 읽는다. side: 이어 쓰기 기록이 있는지
   async scan(dir) {
     const l = (await this.call('SYNO.FileStation.List', 2, 'list', { folder_path: String(dir), filetype: 'all', offset: 0, limit: 0, sort_by: 'name', sort_direction: 'asc', additional: ['size', 'time'] })).files || [];
-    return { folders: l.filter(f => f.isdir && !/^[@#]/.test(f.name)).map(f => ({ id: f.path, name: f.name })),
+    return { side: l.some(f => f.isdir && f.name === SIDE), folders: l.filter(f => f.isdir && !HIDE.test(f.name)).map(f => ({ id: f.path, name: f.name })),
       items: l.filter(f => !f.isdir && (PHOTO.test(f.name) || movie(f.name))).map(f => ({ name: f.name, size: f.additional?.size, time: f.additional?.time?.mtime, ref: { path: f.path, sm: true } })) };
   }
   async thumb(ref, big) { // big: true면 얼굴을 찾을 만큼 큰 그림(긴 변 1280쯤), 'mid'면 중간 그림
@@ -193,10 +193,10 @@ class Nas {
     }
     throw new NasError('exists');
   }
-  upload(dir, name, data, time) { // time: 파일 날짜(밀리초)
+  upload(dir, name, data, time, over) { // time: 파일 날짜(밀리초), over: 같은 이름이 있으면 바꾼다. 앱이 스스로 만든 기록에만 쓴다
     return this.retry(async () => {
       const { route, path } = this.form('SYNO.FileStation.Upload', 2, 'upload', {}), b = '----photojam' + [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, '0')).join('');
-      const fields = { ...Object.fromEntries(new URLSearchParams(route)), _sid: this.sid, ...(this.token && { SynoToken: this.token }), path: dir, create_parents: 'false', ...(time > 0 && { mtime: String(Math.floor(time)) }) };
+      const fields = { ...Object.fromEntries(new URLSearchParams(route)), _sid: this.sid, ...(this.token && { SynoToken: this.token }), path: dir, create_parents: 'false', ...(over && { overwrite: 'true' }), ...(time > 0 && { mtime: String(Math.floor(time)) }) };
       const head = Object.entries(fields).map(([k, v]) => `--${b}\r\nContent-Disposition: form-data; name="${k}"\r\n\r\n${v}\r\n`).join('')
         + `--${b}\r\nContent-Disposition: form-data; name="file"; filename="${name.replace(/["\r\n]/g, '_')}"\r\nContent-Type: application/octet-stream\r\n\r\n`;
       return Nas.json(await this.send('POST', path + '?' + route, { headers: { 'Content-Type': 'multipart/form-data; boundary=' + b }, body: [utf8(head), data, utf8(`\r\n--${b}--\r\n`)], idle: 180000 }));
@@ -210,6 +210,20 @@ class Nas {
     try { await this.upload(dir, name, data, time); } catch (e) { throw e.api && e.code === 1805 ? new NasError(414) : e; }
     if ((await this.stat(to))?.size !== (data.size ?? data.length)) throw new NasError('save-failed');
     return name;
+  }
+
+  /* 이어 쓰기 기록(relay.js). 사진이 있는 폴더 안의 숨은 폴더에만 읽고 쓴다. 이름 앞에 계정의 표시를 붙여, 공유 폴더에서 다른 계정의 보정과 섞이지 않게 한다 */
+  noteName(name = '') { if (!/^([a-z0-9]{12}(-[a-z0-9]+)?)?$/.test(name)) throw new NasError('bad-name'); let h = 5381n; for (const b of utf8(this.auth.account.toLowerCase())) h = (h * 33n ^ BigInt(b)) & 0xffffffffffffffffn; return h.toString(36) + '-' + name; }
+  async notes(dir) {
+    const mine = this.noteName(); let l; try { l = (await this.call('SYNO.FileStation.List', 2, 'list', { folder_path: dir + '/' + SIDE, filetype: 'file', offset: 0, limit: 0, additional: ['size', 'time'] })).files || []; } catch (e) { if (e.api && e.code === 408) return []; throw e; }
+    return l.filter(f => f.name.startsWith(mine) && f.name.endsWith('.json')).map(f => ({ name: f.name.slice(mine.length, -5), size: f.additional?.size, time: f.additional?.time?.mtime })).filter(f => /^[a-z0-9]{12}(-[a-z0-9]+)?$/.test(f.name));
+  }
+  async noteRead(dir, name) { const d = await this.download({ path: `${dir}/${SIDE}/${this.noteName(name)}.json` }); return typeof Blob !== 'undefined' && d instanceof Blob ? d.text() : new TextDecoder().decode(d); }
+  async noteWrite(dir, name, text) {
+    const at = dir + '/' + SIDE, file = this.noteName(name) + '.json', data = utf8(text);
+    if (!(await this.stat(at))?.dir) try { await this.call('SYNO.FileStation.CreateFolder', 2, 'create', { folder_path: [dir], name: [SIDE] }); } catch (e) { if (!(await this.stat(at))?.dir) throw e; } // 다른 기기가 먼저 만들었을 수 있다
+    await this.upload(at, file, data, 0, true); const f = (await this.call('SYNO.FileStation.List', 2, 'getinfo', { path: [at + '/' + file], additional: ['size', 'time'] })).files?.[0];
+    if (f?.additional?.size !== data.length) throw new NasError('save-failed'); return { size: data.length, time: f.additional.time?.mtime };
   }
 
   /* 정리: 이동, 이름 변경, 삭제. 원본을 건드리므로 공식 File Station API로만 하고, 고른 사진과 같은 파일인지 확인한 뒤에 한다 */
@@ -357,6 +371,7 @@ class Nas {
 }
 const space = ref => { if (ref.ns !== 'SYNO.Foto' && ref.ns !== 'SYNO.FotoTeam') throw new NasError('denied'); return ref.ns; };
 const ROOT = { 'SYNO.Foto': '/home/Photos', 'SYNO.FotoTeam': '/photo' }, parent = p => String(p).slice(0, String(p).lastIndexOf('/'));
+const SIDE = '.photojam', HIDE = /^[@#]|^\.photojam$/; // 이어 쓰기 기록을 두는 폴더, 목록에 보여 주지 않는 폴더
 const MINE = /^포토잼 공유 \d{4}-\d\d-\d\d \d\d:\d\d$/, left = () => { throw new NasError('share-left'); };
 const goodName = n => !!n.trim() && !/[<>:"/\\|?*\u0000-\u001f]|^[.\s]|[.\s]$/.test(n) && utf8(n).length <= 255;
 // 1200, 1000번대는 안에 든 번호가 진짜 이유다. 1003은 같은 이름이 있다는 뜻이다
@@ -418,6 +433,9 @@ function nasService(env) {
     bin: async items => (await get()).bin(items),
     bring: async (name, data, dir, time) => (await get()).bring(dir, name, data, time),
     recycle: async items => (await get()).recycle(items),
+    notes: async dir => (await get()).notes(String(dir)),
+    noteRead: async (dir, name) => (await get()).noteRead(String(dir), String(name)),
+    noteWrite: async (dir, name, text) => (await get()).noteWrite(String(dir), String(name), String(text)),
     target(target, dir) { set({ target: ['nas', 'src'].includes(target) ? target : 'pc', ...(dir && { dir: String(dir) }) }); return info(); },
     // 마지막으로 사진을 불러온 곳. 저장하는 폴더(dir)와 따로 기억한다
     place(space, trail) { set({ place: { space: String(space), trail: trail.map(f => ({ id: f.id, name: String(f.name) })) } }); return info(); },

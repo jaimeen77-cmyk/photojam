@@ -103,8 +103,8 @@ function facts(p,m={}){ return [['촬영 날짜',m.day&&daytime(m.day)],['카메
 
 if(typeof module==='object'&&module.exports){ module.exports={readInfo,facts,kind,local}; return; }
 
-/* 읽어 둔 정보와 별점. read(사진, 자리, 양): 파일의 일부, hold(): 참이면 잠시 쉰다, step(남은 수): 읽는 동안 가끔, done(): 다 읽었을 때 */
-root.PhotojamInfo=({read,hold,step,done})=>{
+/* 읽어 둔 정보와 별점. read(사진, 자리, 양): 파일의 일부, rated(사진, 별): 별점을 매겼을 때, hold(): 참이면 잠시 쉰다, step(남은 수): 읽는 동안 가끔, done(): 다 읽었을 때 */
+root.PhotojamInfo=({read,hold,step,done,rated=()=>{}})=>{
 const VERSION=1, LOST=['auth','signed-out','cert','network','timeout'], info=new Map(), stars=new Map(), bad=new Set(), doing=new Map();
 const db=new Promise(ok=>{ try{ const q=indexedDB.open('photojam-info'+(self.photojamNS||''),1); q.onupgradeneeded=()=>{ q.result.createObjectStore('info'); q.result.createObjectStore('stars'); }; q.onsuccess=()=>ok(q.result); q.onerror=()=>ok(null); }catch{ ok(null); } });
 const ready=db.then(d=>d&&new Promise(ok=>{ const t=d.transaction(['info','stars']), load=(s,m)=>{ const o=t.objectStore(s), k=o.getAllKeys(), v=o.getAll(); v.onsuccess=()=>k.result.forEach((x,i)=>{ if(!m.has(x)) m.set(x,v.result[i]); }); }; load('info',info); load('stars',stars); t.oncomplete=()=>ok(); t.onabort=t.onerror=()=>ok(); }));
@@ -125,7 +125,9 @@ return { ready, load, left,
   // 찍은 날짜와 시각. 사진에 없으면 파일의 날짜를 쓴다
   day(p){ const r=rec(p); if(r?.m.day) return r.m.day; return p.day??=local(p.time||0); },
   stars:p=>stars.get(p.key)??rec(p)?.m.stars??0,
-  rate(p,n){ stars.set(p.key,n); db.then(d=>d?.transaction('stars','readwrite').objectStore('stars').put(n,p.key)).catch(console.error); },
+  rate(p,n){ this.star(p.key,n); rated(p,n); },
+  // 이 기기에서 매긴 별점들. 다른 기기에서 온 별점은 star로 넣고, rated로 다시 알리지 않는다
+  given:stars, star(k,n){ stars.set(k,n); db.then(d=>d?.transaction('stars','readwrite').objectStore('stars').put(n,k)).catch(console.error); },
   // 사진을 옮기면 별점과 읽어 둔 정보가 따라간다. 새 자리에 남아 있던 옛 값은 지운다
   // left: 원본도 그대로 있으면 양쪽에 둔다
   move(a,b,left){ const had=[[stars,'stars'],[info,'info']].map(([m,s])=>{ const v=m.get(a); if(!left) m.delete(a); v===undefined?m.delete(b):m.set(b,v); return [s,v]; });
