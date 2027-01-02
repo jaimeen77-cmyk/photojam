@@ -19,6 +19,7 @@
 - 사진으로 열기 (윈도우): 탐색기에서 사진을 골라 열거나 "열기"로 열면, 왼쪽의 작업 폴더를 그대로 둔 채 그 사진의 폴더를 추가하고 켭니다. 그 폴더의 사진이 아래 사진 띠에 모두 보이며, 이미 있는 폴더면 새 파일까지 다시 읽습니다
 - 보정 복사: 옮길 항목을 골라 복사하고 다른 사진에 붙여넣습니다(Ctrl+Shift+C, Ctrl+Shift+V). 사진 목록이나 사진 띠에서 사진 하나를 우클릭해도 복사할 수 있고, 그 사진을 열지 않아도 됩니다
 - 보정 동기화: 사진 목록이나 보정 화면 아래의 사진 띠에서 여러 장을 골라 한 사진의 보정(또는 복사한 보정)을 한꺼번에 붙여넣습니다. 옮길 항목을 고를 수 있고, 붙여넣은 뒤 한 번에 되돌릴 수 있습니다. AI 마스크는 사진을 처음 열 때 그 사진에서 다시 찾습니다. 여러 장을 골라 우클릭해도 되고, 방금 복사한 보정이 있으면 창 없이 바로 붙여넣습니다. AI 노이즈 제거와 AI 선명(세기 포함)은 따로 고를 수 있습니다. 붙여넣을 보정에 AI 설정이 들어 있으면 지금 모든 사진을 한 번에 계산할지, 사진을 열 때마다 계산할지 묻습니다. 미리 계산한 결과는 디스크 캐시에 둡니다. 목록의 작은 그림은 대강의 모습이고, 사진을 열면 정확하게 바뀝니다
+- 사진 고르기: 사진 목록에서 "사진 고르기"를 누르면 비슷한 연사를 한 묶음으로 모으고, 흔들린 사진과 눈 감은 사진을 표시하고, 묶음마다 잘 나온 한 장을 추천합니다. "추천대로 나누기"나 P(고름), X(버림)로 나누고, 버린 사진만 모아 휴지통으로 보냅니다. [자세히](#사진-고르기)
 - 만들기: 사진 목록에서 두 장 이상 고르고 "만들기"를 누르면 GIF나 영상(MP4)을 만듭니다. 한 장당 시간, 크기나 화질, 화면 비율, 반복, 되돌아오기와 순서를 정할 수 있고, 보정한 사진은 보정한 모습으로 들어갑니다. 원본은 그대로 두고 첫 사진이 있는 폴더에 새 파일로 저장한 뒤 목록을 새로 고칩니다. 만든 GIF와 영상은 목록에서 바로 재생됩니다. 영상은 사진마다 천천히 확대하거나 훑고, 얼굴을 찾아 클로즈업하고, 화면과 방향이 다른 사진 둘은 나란히 놓기도 하며, 겹치기, 밀기, 덮기, 확대, 번쩍임을 섞어 넘어갑니다(`web/movie-scenes.js`). "다르게 섞기"로 바꿔 볼 수 있고, 잔잔하게 하거나 움직임을 끌 수도 있습니다. 계산은 모두 기기 안에서 하고, 영상에는 소리가 없습니다. 영상 압축은 `web/vendor/h264.wasm`(`scripts/h264-wasm.sh`로 만듦)이 맡습니다
 - 우클릭 메뉴: 사진 목록이나 보정 화면 아래의 사진 띠에서 오른쪽 단추를 누르면 보정 복사(한 장)나 보정 동기화(여러 장), 내보내기, 자동 보정, 초점 합성, GIF, 영상, 파노라마 만들기, 삭제(휴지통)를 바로 고릅니다. 만들기는 두 장 이상 골랐을 때 됩니다. 보정 화면에서 지금 연 사진을 지우면 다음 사진이 열립니다
 - 초점 합성과 파노라마: 같은 "만들기" 창에서 고릅니다. 초점 합성은 초점만 옮겨 가며 찍은 사진을 서로 맞춘 뒤 자리마다 또렷한 사진을 골라 합치고, 파노라마는 겹치게 찍은 사진의 순서와 방향, 화각을 찾아 밝기를 맞추고 이어 붙입니다. 맞지 않는 사진은 빼고 알려 줍니다. AI 모델 없이 기기 안에서 계산하고(`web/combine-worker.js`, `align.js`, `stack.js`, `pano.js`), 원본은 한 장씩만 열어 메모리를 아낍니다. 결과는 휴대폰에서 1,000만~2,000만 화소, PC에서 초점 합성은 6,000만, 파노라마는 8,000만 화소까지입니다(메모리가 8GB보다 적으면 더 작습니다)
@@ -77,9 +78,10 @@
 | `web/edit-panel.js` | 보정 탭: 접었다 펴는 항목, 색상환, 포인트 색상, 사진 위에서 고르는 도구 |
 | `web/sharpen.js` | AI 선명 효과와 슈퍼 해상도 |
 | `web/erase.js`, `web/fill-worker.js`, `web/denoise.js`, `web/retouch.js` | 지우개, AI 노이즈 제거, 두 기능의 화면 |
+| `web/cull.js`, `web/burst.js`, `web/cull-worker.js` | 사진 고르기: 화면과 고름·버림 표시, 계산(또렷함, 닮은 정도, 연사 묶기, 추천), 픽셀을 재는 작업자 |
 | `web/ai.js`, `web/ai-worker.js` | AI 모델을 돌리는 공용 작업자 (ONNX Runtime Web. WebGPU가 되면 그래픽 카드, 아니면 CPU) |
 | `web/ai-masks.js` | AI 마스크. 모델에 사진을 넣고 나온 결과를 마스크로 바꿈 |
-| `models/` | AI 모델. `denoise.onnx`는 NAFNet-SIDD-width32(MIT). `scripts/shrink-model.py`로 줄였습니다. `objects.onnx`(피사체와 인물)는 RF-DETR-Seg Medium, `sky.onnx`(하늘)는 DINOv2 ViT-S/14(둘 다 Apache-2.0)이고 `scripts/mask-models.py`로 만듭니다. `super.onnx`(AI 선명 효과와 슈퍼 해상도)는 Real-ESRGAN realesr-general-x4v3(BSD-3-Clause)이고 `scripts/super-model.py`로 만듭니다. `face.onnx`(얼굴), `landmarks.onnx`(이목구비), `skin.onnx`(피부)는 구글 MediaPipe 모델(Apache-2.0)이고 `scripts/face-models.py`로 만듭니다. `erase.onnx`(생성형 지우기)는 LaMa의 Big-LaMa(Apache-2.0)이고 `scripts/erase-model.py`로 만듭니다 |
+| `models/` | AI 모델. `denoise.onnx`는 NAFNet-SIDD-width32(MIT). `scripts/shrink-model.py`로 줄였습니다. `objects.onnx`(피사체와 인물)는 RF-DETR-Seg Medium, `sky.onnx`(하늘)는 DINOv2 ViT-S/14(둘 다 Apache-2.0)이고 `scripts/mask-models.py`로 만듭니다. `super.onnx`(AI 선명 효과와 슈퍼 해상도)는 Real-ESRGAN realesr-general-x4v3(BSD-3-Clause)이고 `scripts/super-model.py`로 만듭니다. `face.onnx`(얼굴), `landmarks.onnx`(이목구비), `skin.onnx`(피부), `blink.onnx`(눈 감음)는 구글 MediaPipe 모델(Apache-2.0)이고 `scripts/face-models.py`로 만듭니다. `erase.onnx`(생성형 지우기)는 LaMa의 Big-LaMa(Apache-2.0)이고 `scripts/erase-model.py`로 만듭니다 |
 | `web/nas.js`, `web/synology-core.js` | 시놀로지 화면과 통신 규칙 (두 앱 공용). 안드로이드의 실제 통신은 `web/nas-android.js`와 `NasPlugin.java`, `NasHttp.java` |
 | `web/decor.js`, `web/frame.js`, `web/cover.js`, `web/lettering.js` | 내보내기의 프레임과 잡지 표지. 창과 미리보기는 `decor.js`, 그리기는 `frame.js`와 `cover.js`, 글꼴(`web/fonts/`)과 글자 놓기는 `lettering.js`. 표지 스타일을 더하려면 `cover.js`의 `STYLES`에 넣습니다 |
 | `web/export.js` | 고른 사진 여러 장을 차례로 만들어 넣는 내보내기. 창은 `app.js`, 보정한 모습은 `shots.js` |
@@ -203,6 +205,12 @@ GitHub에 올리면 `.github/workflows/build.yml`이 두 앱을 만들고 확인
 - 이동, 이름 변경, 삭제는 공식 File Station API로만 합니다. Synology Photos에서 고른 사진은 `/photo`나 `/home/Photos` 아래의 파일 경로를 찾아 크기까지 같을 때만 건드립니다. 삭제는 두 번 확인합니다.
 - 공유 링크는 비밀번호와 만료일이 정말 걸렸는지 다시 읽어 보고, 아니면 링크를 없앱니다. Synology Photos의 사진은 앨범 하나(`포토잼 공유 날짜 시각`)로 묶어 공유하고, 폴더와 그 밖의 파일은 File Station 링크를 하나씩 만듭니다.
 - 저장은 공식 File Station API를 씁니다. Synology Photos API는 공식 문서가 없어 DSM 업데이트로 바뀔 수 있습니다.
+
+## 사진 고르기
+- 켜 둔 폴더의 사진을 화면에 보이는 자리부터 살펴봅니다. 보정하는 동안에는 쉬고, 이동통신으로 연결된 동안 시놀로지의 사진은 "살펴보기 시작"을 눌러야 받습니다. 잰 값과 고름·버림 표시는 기기마다 따로 둡니다(IndexedDB `photojam-cull`). 사진 파일은 바꾸지 않습니다.
+- 묶음: 같은 카메라로 이어 찍었고(15초 안) 닮은 사진입니다. 사이가 길수록 더 닮아야 합니다. 밝기를 바꿔 가며 찍은 묶음은 "노출 N장"으로 묶기만 하고 추천하지 않습니다. 같은 폴더에 이름이 같은 RAW와 JPG는 한 장으로 셉니다.
+- 흔들림: 가로, 세로, 두 대각선의 또렷함 가운데 가장 낮은 값으로 봅니다. 묶음 안에서는 같은 장면끼리 고운 무늬의 양도 견주어 더 잘 가립니다. 초점이 빗나간 사진도 여기에 들어갑니다. 눈 감음: MediaPipe의 표정 모델(`blink.onnx`)로 정면에 가까운 얼굴만 봅니다. 아래를 내려다보는 얼굴도 눈 감음으로 나올 수 있습니다.
+- 기준값은 공개 사진으로 재서 골랐습니다. 실제 카메라의 연사, 실제 휴대폰과 NAS에서는 아직 확인하지 않았습니다.
 
 ## 사람별로 사진 찾기
 

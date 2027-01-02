@@ -537,8 +537,12 @@ const maker=lib&&PhotojamMake({ read:readPhoto, head:p=>(p.ref.pc?folders:ns).pa
 if(maker){ PhotojamMakeMovie(maker,{phone}); PhotoCombineKinds(maker,{phone}); if(!phone) PhotojamShift(maker,{isRaw:PhotojamInfo.raw,decode:sensorRaw}); } // 픽셀시프트는 메모리를 많이 써서 PC에서만 된다
 // 사람별로 사진 찾기: 사진 목록이 보이는 동안 얼굴을 찾고, 검색 창에 "사람" 줄을 붙인다
 const facesBox=document.createElement('div'); facesBox.id='people';
-const faces=lib&&PhotojamFaces({box:facesBox,ready:()=>body.classList.contains('gridOn'),changed:()=>lib.filterChanged(),near:()=>lib.photos(),
+const faces=lib&&PhotojamFaces({box:facesBox,ready:()=>body.classList.contains('gridOn')&&!cull?.running,changed:()=>lib.filterChanged(),near:()=>lib.photos(),
   async look(p){ if(!p.ref.pc) return PhotojamFaces.picture(await ns.thumb(p.ref,true),0); const t=await folders.thumb(p.ref.path,true); if(!t) throw new Error('no thumb'); return t instanceof Blob?PhotojamFaces.picture(t,0):PhotojamFaces.picture(t.data,t.turn); }});
+// 사진 고르기: 연사 묶기, 흔들림과 눈 감음 찾기, 추천, 고름과 버림. 이 기기의 사진은 원본에서 재서 더 정확하다
+const cull=lib&&PhotojamCull({ready:()=>body.classList.contains('gridOn'),photos:()=>lib.photos(),near:()=>lib.near(),changed:top=>lib.cullChanged(top),trash:l=>lib.trash(l),facts:async p=>(await lib.facts(p)).m,
+  async look(p){ if(!p.ref.pc) return PhotojamFaces.picture(await ns.thumb(p.ref,true),0); const t=await folders.thumb(p.ref.path,true); if(!t) throw new Error('no thumb'); return t instanceof Blob?PhotojamFaces.picture(t,0,2560,4e6):PhotojamFaces.picture(t.data,t.turn,2560,4e6); }});
+if(cull) lib.setCull(cull);
 if(faces){ lib.addFilter({id:'people',name:'사람',el:facesBox,on:()=>faces.active,test:faces.test,text:faces.text,clear:faces.clear}); lib.onBook(faces.feed); lib.onDrop(faces.drop);
   document.addEventListener('photojam-photo',e=>{ const d=faces.who(e.detail); $('infoMore')?.replaceChildren(...(d?[d]:[])); }); }
 if(ns){ $('nasBtn').onclick=()=>ns.open().catch(e=>{ console.error(e); say(e.message,6000); });

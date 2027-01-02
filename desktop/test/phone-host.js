@@ -31,7 +31,7 @@ async function phoneHost(tmp, WWW, more = {}) {
     scan: o => ({ list: fs.readdirSync(real(o.path), { withFileTypes: true }).map(e => { const s = fs.statSync(path.join(real(o.path), e.name)); return { path: o.path + '/' + e.name, name: e.name, dir: e.isDirectory(), size: s.size, time: s.mtimeMs / 1000 }; }) }),
     media: o => ({ uri: o.path.endsWith('등록 안 됨.jpg') ? '' : 'content://media/' + o.path }), exists: o => ({ yes: fs.existsSync(real(o.path)) }), erase: o => { fs.unlinkSync(real(o.path)); return {}; },
     trash: o => { if (!disk.allow) return { ok: false }; for (const u of o.uris) { const f = real(u.slice(16)), t = f + '.trashed'; o.on ? fs.renameSync(f, t) : fs.renameSync(t, f); } return { ok: true }; },
-    thumb: () => ({ data: fs.readFileSync(photo).toString('base64') }),
+    thumb: o => ({ data: fs.readFileSync(/\.jpe?g$/i.test(o.path) ? real(o.path) : photo).toString('base64') }),
     part: o => { const b = fs.readFileSync(real(o.path)); return { data: b.subarray(o.at, o.at + o.n).toString('base64') }; },
     open: o => { const f = 'open' + ++n; fs.copyFileSync(real(o.path), path.join(cache, f)); return { file: f }; },
     save: o => { const p = o.path + '/' + o.name; fs.copyFileSync(path.join(cache, o.file), real(p), fs.constants.COPYFILE_EXCL); return { path: p }; },

@@ -137,6 +137,6 @@ return {
   back(){ if(!dlg?.open) return false; dlg.close(); return true; }, wipe, state:()=>({on,running,left:todo.length,bad,people:shown().map(p=>({id:p.id,name:p.name,n:p.photos.size}))}),
 };
 };
-// 얼굴을 찾을 그림. data: JPEG 등, turn: 카메라가 적어 둔 방향(RAW에서 꺼낸 그림만, 아니면 0)
-PhotojamFaces.picture=async(data,turn)=>{ const f=data instanceof Blob?data:new Blob([data]), b=await createImageBitmap(f,{...(f.size>6e5&&{resizeWidth:1280,resizeQuality:'medium'}),imageOrientation:turn?'none':'from-image'}), q={3:2,6:1,8:3}[turn]||0; if(!q) return b;
+// 얼굴을 찾을 그림. data: JPEG 등, turn: 카메라가 적어 둔 방향(RAW에서 꺼낸 그림만, 아니면 0), big: 이보다 큰 파일(바이트)은 너비 w로 줄여 읽는다
+PhotojamFaces.picture=async(data,turn,w=1280,big=6e5)=>{ const f=data instanceof Blob?data:new Blob([data]), b=await createImageBitmap(f,{...(f.size>big&&{resizeWidth:w,resizeQuality:'medium'}),imageOrientation:turn?'none':'from-image'}), q={3:2,6:1,8:3}[turn]||0; if(!q) return b;
   const c=new OffscreenCanvas(q%2?b.height:b.width,q%2?b.width:b.height), x=c.getContext('2d'); x.translate(c.width/2,c.height/2); x.rotate(q*Math.PI/2); x.drawImage(b,-b.width/2,-b.height/2); b.close(); return c; };

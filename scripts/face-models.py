@@ -1,4 +1,4 @@
-"""인물수정에 쓰는 모델 네 개를 models/에 만든다. 넷 다 구글 MediaPipe의 모델이고, 모델 카드에 Apache-2.0이라고 적혀 있다.
+"""인물수정과 사진 고르기에 쓰는 모델 다섯 개를 models/에 만든다. 모두 구글 MediaPipe의 모델이고, 모델 카드에 Apache-2.0이라고 적혀 있다.
 
   python3 -m venv venv && venv/bin/pip install tensorflow-cpu tf2onnx onnx onnxruntime numpy
   venv/bin/python scripts/face-models.py 임시폴더
@@ -7,8 +7,9 @@
   landmarks  Face Mesh V2. 얼굴의 점 478개            x: 1×256×256×3(0~1) → points: 1×1×1×1434(256 기준 x, y, z), score: 1×1×1×1(0~1)
   skin       Selfie Multiclass. 칸마다 배경, 머리카락, 몸 피부, 얼굴 피부, 옷, 그 밖  x: 1×256×256×3(0~1) → y: 1×256×256×6(합이 1)
   pose       BlazePose GHUM Lite. 몸의 점 33개와 보조 점   x: 1×256×256×3(0~1) → points: 1×195(39개의 x, y, z, 보이는 정도, 있는 정도), score: 1×1(0~1)
+  blink      Blendshape V2. 표정 52가지의 세기. 9와 10이 왼쪽, 오른쪽 눈을 감은 정도   x: 1×146×2(얼굴의 점 146개의 픽셀 자리) → y: 52(0~1)
 모델 카드: https://storage.googleapis.com/mediapipe-assets/ 아래의
-  Model Card BlazePose GHUM 3D.pdf, MediaPipe BlazeFace Model Card (Short Range).pdf, Model Card MediaPipe Face Mesh V2.pdf, Model Card Multiclass Segmentation.pdf
+  Model Card BlazePose GHUM 3D.pdf, MediaPipe BlazeFace Model Card (Short Range).pdf, Model Card MediaPipe Face Mesh V2.pdf, Model Card Multiclass Segmentation.pdf, Model Card Blendshape V2.pdf
 """
 import os, subprocess, sys, urllib.request, zipfile
 import onnx
@@ -45,6 +46,7 @@ for name, src, names in [
     ('face', os.path.join(TMP, 'face_detector.tflite'), {'input': 'x', 'regressors': 'box', 'classificators': 'score'}),
     ('landmarks', os.path.join(TMP, 'face_landmarks_detector.tflite'), {'input_12': 'x', 'Identity': 'points', 'Identity_1': 'score'}),
     ('pose', os.path.join(TMP, 'pose_landmarks_detector.tflite'), {'input_1': 'x', 'Identity': 'points', 'Identity_1': 'score'}),
+    ('blink', os.path.join(TMP, 'face_blendshapes.tflite'), {'serving_default_input_points:0': 'x', 'StatefulPartitionedCall:0': 'y'}),
     ('skin', skin, {'input_29': 'x', 'Identity': 'y'})]:
     big = os.path.join(TMP, name + '.onnx')
     subprocess.run([sys.executable, '-m', 'tf2onnx.convert', '--tflite', src, '--output', big, '--opset', '17'], check=True)
