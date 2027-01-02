@@ -108,7 +108,7 @@ const SORT={new:(a,b)=>day(b,a)||byName(b,a),old:(a,b)=>day(a,b)||byName(a,b),na
 function refresh(){ clearTimeout(laterT); laterT=0; const at=looking?where(looking):-1; body.classList.toggle('works',works().length>0);
   const use=used().map(w=>book(w.onPc,w.dir)).filter(b=>b?.x), seen=new Set(), see=new Map(); let bad=0, wait=used().some(w=>book(w.onPc,w.dir)?.busy&&!book(w.onPc,w.dir).x?.done);
   all=[]; for(const b of use){ bad+=b.x.bad; for(const p of b.x.photos){ const k=keyOf(b.onPc,p.dir); let v=see.get(k); if(v===undefined) see.set(k,v=shown(b.onPc,p.dir)); if(v&&!seen.has(p.key)){ seen.add(p.key); all.push(p); } } }
-  const sift=search.active(), some=sift||!!cull?.filtering; cull?.plan(stills(all)); list=(sift?all.filter(search.test):all.slice()).filter(p=>!cull||cull.test(p)).sort(SORT[$('gridSort').value]); if(cull) list=cull.arrange(list);
+  cull?.plan(stills(all)); const sift=search.active(), some=sift||!!cull?.filtering; list=(sift?all.filter(search.test):all.slice()).filter(p=>!cull||cull.test(p)).sort(SORT[$('gridSort').value]); if(cull) list=cull.arrange(list);
   const on=[...marks].filter(([k,v])=>v&&works().some(w=>under(k,keyOf(w.onPc,w.dir))||under(keyOf(w.onPc,w.dir),k))), one=on.length===1&&on[0][0], path=one&&one.replace(/^pc:/,''), onPc=!!one&&one.startsWith('pc:');
   $('gridTitle').textContent=one?use.map(b=>b.x.dirs.get(path)).find(Boolean)?.name||nameOf(onPc,path):on.length?'폴더 '+on.length+'개':'켜 둔 폴더가 없어요'; $('gridTitle').title=on.map(([k])=>k.replace(/^pc:/,'')).join('\n');
   $('gridInfo').textContent=(!on.length?(works().length?'왼쪽 폴더 목록에서 볼 폴더를 켜 주세요':''):some?'찾은 사진 '+list.length.toLocaleString()+'장 (전체 '+all.length.toLocaleString()+'장)':(wait&&!list.length?'':list.length.toLocaleString()+'장'+(cull?.hidden?' (묶음을 접어 '+cull.hidden.toLocaleString()+'장은 숨겼어요)':''))+(wait?' 폴더를 읽는 중이에요':!list.length?' 이 폴더에는 사진이 없어요':''))+(bad?' (열 수 없는 폴더 '+bad+'개)':'');
@@ -228,7 +228,7 @@ let openT=0;
 let chase=null; for(const e of ['wheel','pointerdown']) $('film').addEventListener(e,()=>{ chase=null; },{passive:true}); // 밖에서 연 사진. 폴더를 읽는 동안 사진 띠가 이 사진을 따라간다. 띠를 직접 움직이면 그만둔다
 /* 여러 장 고르기. picks: 고른 사진들, sel: 그 가운데 정보를 보여 주는 사진, from: 범위 선택을 시작한 사진 */
 const picked=()=>list.filter(p=>picks.has(p.key));
-function count(){ arrange.draw(); const n=picks.size; $('gridPick').hidden=n<2&&!many; $('pickInfo').textContent=n+'장 선택함'; const l=n&&!$('gridPick').hidden?picked():[]; $('pickMake').disabled=stills(l).length<2; $('pickSave').disabled=!sendable(l).length; $('infoSave').hidden=!sendable(n?picked():[chosen()].filter(Boolean)).length; const s=l.reduce((m,p)=>Math.min(m,info.stars(p)),l.length?5:0); for(const b of $('pickStars').children) b.classList.toggle('on',b.dataset.v<=s); $('infoMany').hidden=n<2; $('infoMany').textContent=n<2?'':n+'장 선택함. 별점, 내보내기, 이동, 삭제는 모두에 적용돼요.'; }
+function count(){ arrange.draw(); const f=chosen()&&cull?.flag(chosen()); for(const b of $('infoFlag').children) if(+b.dataset.flag) b.setAttribute('aria-pressed',f===+b.dataset.flag); const n=picks.size; $('gridPick').hidden=n<2&&!many; $('pickInfo').textContent=n+'장 선택함'; const l=n&&!$('gridPick').hidden?picked():[]; $('pickMake').disabled=stills(l).length<2; $('pickSave').disabled=!sendable(l).length; $('infoSave').hidden=!sendable(n?picked():[chosen()].filter(Boolean)).length; const s=l.reduce((m,p)=>Math.min(m,info.stars(p)),l.length?5:0); for(const b of $('pickStars').children) b.classList.toggle('on',b.dataset.v<=s); $('infoMany').hidden=n<2; $('infoMany').textContent=n<2?'':n+'장 선택함. 별점, 내보내기, 이동, 삭제는 모두에 적용돼요.'; }
 // 아무것도 고르지 않은 처음 상태로 돌린다. 테두리와 상세 정보도 남기지 않는다
 function none(){ many=false; picks.clear(); sel=from=last=null; if(narrow.matches||touch.matches) unselect(); panel.show(null); grid.draw(); count(); return true; }
 // 묶음을 접어서 안 보이게 됐으면 그 묶음에서 보이는 사진을 고른다
@@ -295,11 +295,14 @@ addEventListener('keydown',e=>{ if(!body.classList.contains('gridOn')||document.
   else if(e.key==='Enter'&&p&&(e.target===body||['grid','gridFilm'].some(id=>$(id).contains(e.target)))){ e.preventDefault(); start(p); } else if(/^[0-5]$/.test(e.key)&&p&&own) rate(p,+e.key); });
 
 /* 사진 고르기. 고른 사진들(보정 화면에서는 연 사진)에 고름(1), 버림(-1)을 표시하거나 지운다(0). next: 다음 사진으로 간다. 함께 찍은 RAW와 JPG는 한 장으로 친다 */
-function flag(v,next){ const g=body.classList.contains('gridOn'), p=chosen(); if(!p||!cull) return; const l=g&&picks.size>1?picked():[p], i=where(p.key); if(!cull.set(l,v)) return; const one=l.length===1, skip=(j,d)=>{ while(list[j]&&cull.same(list[j],p)) j+=d; return j; };
+function flag(v,next,stay){ const g=body.classList.contains('gridOn'), p=chosen(); if(!p||!cull) return; const l=g&&picks.size>1?picked():[p], i=where(p.key); if(!cull.set(l,v)) return; const one=l.length===1, skip=(j,d)=>{ while(list[j]&&cull.same(list[j],p)) j+=d; return j; };
   if(cull.on) refresh(); else for(const x of [grid,film,low]) x.draw();
   if(!g){ if(next&&i>=0) step(skip(i+1,1)-i); return v; } if(!one) return v;
-  const now=where(p.key), q=list[now<0?Math.min(i,list.length-1):skip(now+1,1)]; if(now>=0&&!(next||cull.on&&v)) return v; last=null; if(q){ select(q); grid.reveal(where(q.key)); } else if(now<0) none(); return v; }
-for(const b of document.querySelectorAll('[data-flag]')) b.onclick=()=>flag(+b.dataset.flag);
+  const now=where(p.key), q=list[now<0?Math.min(i,list.length-1):skip(now+1,1)]; if(now>=0&&(stay||!(next||cull.on&&v))) return v; last=null; if($('grid').contains(document.activeElement)) document.activeElement.blur(); // 눌렀던 칸에 초점 테두리가 남으면 그 사진이 골라진 것처럼 보인다
+  if(q){ select(q); grid.reveal(where(q.key)); } else if(now<0) none(); return v; }
+// 마지막 표시를 되돌리고 그 사진으로 간다
+function unflag(){ const k=cull?.undo(); if(!k) return false; refresh(); const l=list.filter(p=>k.includes(p.key)); if(l[0]&&!many&&picks.size<2&&body.classList.contains('picked')&&(l.length===1||l.every(p=>cull.same(p,l[0])))){ last=null; select(l[0]); grid.reveal(where(l[0].key)); } return true; }
+for(const b of document.querySelectorAll('[data-flag]')) b.onclick=()=>flag(+b.dataset.flag,false,true); // 단추로 표시하면 그 사진에 머문다
 const fold=(p=chosen())=>!!p&&!!cull?.fold(p)&&(refresh(),true); // 묶음을 접거나 편다
 
 /* 화면 바꾸기: 사진 목록과 보정 화면 */
@@ -346,7 +349,7 @@ function outside(o){ const {item,root:r,at}=o, p={...item,key:keyOf(true,item.re
   const x=book(true,r)?.x; if(x?.dirs.has(at)) put(x,{...item},at); read(true,r,true); refresh(); feed(); return p; }
 return { info:linked, addNas, outside, facts:async p=>{ const m=await info.load(p); return {m,day:m.day||info.day(p)}; }, rail, dragOver:arrange.over, dragLeave:arrange.leave, drop:arrange.drop, show, step, opened, next(n){ const i=where(); return i<0?[]:Array.from({length:n},(_,k)=>list[i+way*(k+1)]).filter(p=>p&&!PhotojamSynology.plays(p.name)); }, closeTree:()=>closeTree()||(body.classList.contains('gridOn')?(many||picks.size>1)&&none():ticking&&(strip(false),true)), picked, // closeTree, back: 휴대폰의 뒤로 가기
   // 목록 위에 열린 상세 정보나 검색 칸을 하나 닫는다. 검색 조건은 그대로 둔다
-  back(){ if(!body.classList.contains('gridOn')) return false; if(body.classList.contains('picked')&&!body.classList.contains('infoOff')&&getComputedStyle($('info')).display!=='none'){ unselect(); return true; } if($('find').hidden) return false; $('findBtn').click(); return true; },
+  back(){ if(!body.classList.contains('gridOn')) return false; if(body.classList.contains('picked')&&!body.classList.contains('infoOff')&&getComputedStyle($('info')).display!=='none'){ unselect(); return true; } if(cull?.filtering){ cull.clear(); again(); return true; } if($('find').hidden) return false; $('findBtn').click(); return true; },
   onTarget:f=>{ target=f; },
   // 글쇠(keys.js)가 하는 일. now: 고른(보정 화면에서는 연) 사진과 작은 그림, star: 별점(수나 '+', '-')을 매기고 매긴 별을 돌려주기, leap: 앞뒤나 처음, 끝의 사진 고르기
   now(){ const p=chosen(); return p&&{p,img:link(p.key)}; }, see(){ const i=where(sel); if(i>=0) grid.reveal(i,true); }, only:onlyOne, unpick(){ const p=chosen(); if(p&&picks.size>1) add(p); },
@@ -355,7 +358,7 @@ return { info:linked, addNas, outside, facts:async p=>{ const m=await info.load(
   targets,
   trash,
   // 사진 고르기. near: 지금 보이는 자리부터의 사진들
-  setCull(c){ cull=c; refresh(); }, flag, fold, near:()=>{ const i=Math.max(0,grid.top()); return [...list.slice(i),...list.slice(0,i)]; }, cullChanged(top){ top?again():refresh(); },
+  setCull(c){ cull=c; refresh(); }, flag, unflag, fold, near:()=>{ const i=Math.max(0,grid.top()); return [...list.slice(i),...list.slice(0,i)]; }, cullChanged(top){ top?again():refresh(); },
   // 우클릭 메뉴에서 사진들(l)에 할 일. stills: 그중 보정할 수 있는 것, make(종류), trash()이고, 지금 할 수 없으면 null이다
   acts(l){ const s=stills(l); return {stills:s,make:s.length>1?k=>app.make(s,p=>info.day(p),k):null,trash:arrange.able('trash',l)?()=>trash(l):null}; },
   // 다른 파일이 검색 조건을 더하는 곳 (photo-search.js의 FACETS 참고). f: {id,name,el,on(),test(사진),text(),clear()}
@@ -369,6 +372,6 @@ return { info:linked, addNas, outside, facts:async p=>{ const m=await info.load(
   // 보정한 사진은 목록에서도 보정한 모습으로 보인다
   edited(k,on,quiet){ on?edited.add(k):edited.delete(k); if(quiet) return; const p=list.find(p=>p.key===k); if(!p) return; const u=link(k); urls.delete(k); if(need(p)>=0){ wait.set(k,p); pump(); } if(u) setTimeout(()=>URL.revokeObjectURL(u),3000); grid.draw(); film.draw(); },
   // 새로 만든 파일을 바로 목록에 넣어 고르고, 폴더를 다시 읽는다
-  made(p,dir){ const l=booksOf(p.ref.pc).filter(b=>b.x.dirs.has(dir)); for(const b of l) put(b.x,{...p},dir); refresh(); const q=all.find(x=>x.ref.path===p.ref.path&&!x.ref.pc===!p.ref.pc); if(q&&where(q.key)>=0&&body.classList.contains('gridOn')){ many=false; picks.clear(); last=null; select(q); grid.reveal(where(q.key)); } for(const b of l) read(b.onPc,b.root,true); },
-  added(p,dir){ for(const b of books.values()) if(b.onPc===!!p.ref.pc&&b.x?.dirs.has(dir)) put(b.x,{...p},dir); refresh(); feed(); body.classList.toggle('filmOn',where()>=0); } };
+  made(p,dir){ cull?.made(keyOf(!!p.ref.pc,p.ref.path)); const l=booksOf(p.ref.pc).filter(b=>b.x.dirs.has(dir)); for(const b of l) put(b.x,{...p},dir); refresh(); const q=all.find(x=>x.ref.path===p.ref.path&&!x.ref.pc===!p.ref.pc); if(q&&where(q.key)>=0&&body.classList.contains('gridOn')){ many=false; picks.clear(); last=null; select(q); grid.reveal(where(q.key)); } for(const b of l) read(b.onPc,b.root,true); },
+  added(p,dir){ cull?.made(keyOf(!!p.ref.pc,p.ref.path)); for(const b of books.values()) if(b.onPc===!!p.ref.pc&&b.x?.dirs.has(dir)) put(b.x,{...p},dir); refresh(); feed(); body.classList.toggle('filmOn',where()>=0); } };
 };

@@ -84,7 +84,7 @@ self.PhotojamKeys=app=>{
       [digits(0,5),'별점 매기기','g'], [digits(0,5),'별점 매기기','e',(e,i)=>star(i)], [digits(0,5,'Shift+'),'별점 매기고 다음 사진으로','ge',(e,i)=>star(i,true)], [['[',']'],'별 하나 빼기, 더하기','ge',(e,i)=>!grid()&&['mask','erase'].includes(tab())?false:star(i?'+':'-')],
     ]],
     ['사진 고르기',[
-      [['P','X'],'고름, 버림 표시','ge',(e,i)=>flag(i?-1:1)], ['U','고름, 버림 표시 지우기','ge',()=>flag(0)], [['Shift+P','Shift+X'],'표시하고 다음 사진으로','ge',(e,i)=>flag(i?-1:1,true)], ['S','연사 묶음 접기, 펴기','g',()=>lib.fold()],
+      [['P','X'],'고름, 버림 표시','ge',(e,i)=>flag(i?-1:1)], ['U','고름, 버림 표시 지우기','ge',()=>flag(0)], ['Ctrl+Z','마지막 표시 되돌리기','g'], [['Shift+P','Shift+X'],'표시하고 다음 사진으로','ge',(e,i)=>flag(i?-1:1,true)], ['S','연사 묶음 접기, 펴기','g',()=>lib.fold()],
     ]],
     ['보기와 비교',[
       ['Z','100%와 화면 맞춤 오가기','e',()=>press('zoom')], ['Space','100%와 화면 맞춤 오가기','e',e=>tab()==='mask'?false:space(()=>press('zoom'))(e)], ['Ctrl+Alt+0','100%로 보기','e',()=>app.zoom(0)], [['Ctrl+=','Ctrl+-'],'확대, 축소','e',(e,i)=>app.zoom(i?-1:1),{again:1}],
