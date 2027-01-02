@@ -21,6 +21,13 @@ async function engine(page) {
     E.setImage(c); out.up = Object.fromEntries(['level', 'vertical', 'auto', 'full'].map(m => [m, PhotoUpright.find(E, Z(), m)]));
     const q = out.up.full, lean = P => { const f = E.frame(P), a = E.fromSrc(P, ...g.slice(0, 2), F), b = E.fromSrc(P, ...g.slice(2), F); return Math.abs(Math.atan2((a[0] - b[0]) * f.w, (a[1] - b[1]) * f.h) * 57.3) % 180; }, g = [.8, .1, .72, .9];
     const one = PhotoUpright.guided(E, Z(), [g]); out.guided = Math.min(lean(Z(one)), 180 - lean(Z(one)));
+    // 비스듬히 찍은 건물은 가로선이 멀어지며 기울어 보여도 세로선을 보고 수평을 맞춘다
+    out.side = [0, 5].map(angle => { E.setImage(plan); const B = Z({ ph: 45, angle }), s = E.outSize(B), c = document.createElement('canvas'); c.width = s.w; c.height = s.h; c.getContext('2d').putImageData(new ImageData(E.read(B, s.w, s.h), s.w, s.h), 0, 0); E.setImage(c);
+      return ['level', 'auto', 'full'].map(m => PhotoUpright.find(E, Z(), m)); });
+    // 물체에 끊긴 수평선은 찾고, 곧게 뻗은 길 하나로는 크게 기울이지 않는다
+    const sea = (x, t, gap) => { x.fillStyle = '#cfe0ee'; x.fillRect(0, 0, W, H); x.save(); x.translate(W / 2, H * .6); x.rotate(t * Math.PI / 180); x.fillStyle = '#2b4a5e'; x.fillRect(-W, 0, W * 2, H); x.restore(); if (gap) { x.fillStyle = '#7a5a40'; x.beginPath(); x.ellipse(W * .45, H * .6, 120, 90, 0, 0, 7); x.fill(); } };
+    E.setImage(make(x => sea(x, 3, true))); out.sea = PhotoUpright.find(E, Z(), 'level');
+    E.setImage(make(x => { x.fillStyle = '#6a8a4a'; x.fillRect(0, 0, W, H); x.fillStyle = '#444'; x.beginPath(); x.moveTo(420, 60); x.lineTo(470, 60); x.lineTo(760, H); x.lineTo(160, H); x.fill(); })); out.road = ['level', 'auto', 'vertical', 'full'].map(m => PhotoUpright.find(E, Z(), m));
     // 숲처럼 선이 제멋대로면 맞추지 않는다
     let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647; E.setImage(make(x => { x.fillStyle = '#354'; x.fillRect(0, 0, W, H); for (let i = 0; i < 260; i++) { x.strokeStyle = `rgb(${rnd() * 200},${rnd() * 220},60)`; x.lineWidth = 2 + rnd() * 4; x.beginPath(); const a = rnd() * W, b = rnd() * H, t = rnd() * 7; x.moveTo(a, b); x.lineTo(a + Math.cos(t) * 90, b + Math.sin(t) * 90); x.stroke(); } }));
     out.wild = PhotoUpright.find(E, Z(), 'level');
@@ -40,6 +47,7 @@ async function engine(page) {
   });
   assert.equal(r.same, 0, '새 보정값이 없던 때의 기록도 똑같이 보인다'); assert.ok(r.shader < 2 && r.back < 1e-6 && r.inside, `좌표 ${r.shader} ${r.back} ${r.inside}`);
   const { level, vertical, auto, full } = r.up; for (const u of [level, vertical, auto, full]) assert.ok(u && Math.abs(u.angle + 4) < .8, JSON.stringify(r.up)); assert.ok(!level.pv && Math.abs(vertical.pv + 30) < 4 && Math.abs(full.pv + 30) < 4 && auto.pv < -15 && auto.pv > full.pv, JSON.stringify(r.up));
+  r.side.forEach((l, i) => l.forEach(u => assert.ok(u && Math.abs(u.angle + [0, 5][i]) < .8, '비스듬한 건물 ' + JSON.stringify(r.side)))); assert.ok(r.sea && Math.abs(r.sea.angle + 3) < .4, '수평선 ' + JSON.stringify(r.sea)); assert.deepEqual(r.road, [null, null, null, null], '길');
   assert.ok(r.guided < .3, '안내선 ' + r.guided); assert.equal(r.wild, null, '기준이 될 선이 없으면 그대로 둔다');
   assert.ok(r.ca[1] < r.ca[0] * .5, '색수차 ' + r.ca); assert.ok(r.noise[1] < r.noise[0] * .5 && r.noise[3] > r.noise[2] * .85, '노이즈 ' + r.noise);
   assert.ok(r.glow[1] > r.glow[0] + 25 && r.glow[2] < 45, '글로우 ' + r.glow); assert.ok(r.tiles < .02, '조각 ' + r.tiles);
