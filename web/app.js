@@ -42,8 +42,10 @@ const say=(t,ms)=>{ $('msg').textContent=t; clearTimeout(say.t); if(ms) say.t=se
 
 // 이 브라우저에만 마지막 작업을 기억한다
 const db=new Promise(r=>{ try{ const q=indexedDB.open('photojam'+photojamNS,1); q.onupgradeneeded=()=>q.result.createObjectStore('s'); q.onsuccess=()=>r(q.result); q.onerror=()=>r(null); }catch{ r(null); } });
-const put=async(k,v)=>{ try{ (await db)?.transaction('s','readwrite').objectStore('s').put(v,k); }catch{} };
-const del=async k=>{ try{ (await db)?.transaction('s','readwrite').objectStore('s').delete(k); }catch{} };
+const keepIn=async(k,v)=>{ try{ (await db)?.transaction('s','readwrite').objectStore('s').put(v,k); }catch{} };
+const drop=async k=>{ try{ (await db)?.transaction('s','readwrite').objectStore('s').delete(k); }catch{} };
+// 보정값이 바뀌면 이어 쓰기(relay.js)에도 알린다. soft: 사람이 고친 것이 아니라 열면서 정리된 값. 알리지 않을 때는 keepIn과 drop을 쓴다
+let relay=null; const put=(k,v,soft)=>{ if(k.startsWith('edit:')) relay?.touch(k.slice(5),'edit',v,v.size,soft); return keepIn(k,v); }, del=k=>{ if(k.startsWith('edit:')) relay?.touch(k.slice(5),'edit',null); return drop(k); };
 const keys=async()=>{ const d=await db; if(!d) return []; return new Promise(r=>{ try{ const q=d.transaction('s').objectStore('s').getAllKeys(); q.onsuccess=()=>r(q.result); q.onerror=()=>r([]); }catch{ r([]); } }); };
 const get=async k=>{ const d=await db; if(!d) return; return new Promise(r=>{ try{ const q=d.transaction('s').objectStore('s').get(k); q.onsuccess=()=>r(q.result); q.onerror=()=>r(); }catch{ r(); } }); };
 
@@ -149,12 +151,12 @@ addEventListener('pagehide',keepHist); document.addEventListener('visibilitychan
 function pastHist(h,was){ const s={...ZERO(),...h.start}, l=h.list.map(p=>({...ZERO(),...p})).map(p=>alike(p,s)?base():p); if(alike(l[h.at],P)){ l[h.at]=clone(P); return [l,h.at]; }
   const out=l.slice(0,h.at+1), w=was&&{...ZERO(),...was}; if(w&&!alike(out.at(-1),w)) out.push(w); out.push(clone(P)); return [out,out.length-1]; }
 const kept=()=>clean()&&(!src?.find||src.auto)?null:P; // null: 처음 그대로. 다시 켰을 때 그때의 처음 모습으로 연다
-function remember(){ put('params',kept()); clearTimeout(histSaveT); histSaveT=setTimeout(keepHist,1000); if(!src){ if(own) clean()?del('edit:'+own):put('edit:'+own,{p:clone(P),size:file.size}); return; } const s=src; clearTimeout(stampT); stampT=0;
+function remember(soft){ put('params',kept()); clearTimeout(histSaveT); histSaveT=setTimeout(keepHist,1000); if(!src){ if(own) clean()?del('edit:'+own):put('edit:'+own,{p:clone(P),size:file.size}); return; } const s=src; clearTimeout(stampT); stampT=0;
   if(clean()&&(!s.find||s.auto)){ s.img=null; del('edit:'+s.key); lib?.edited(s.key,false); return; }
-  put('edit:'+s.key,{p:clone(P),size:s.size,img:s.img,...(s.find&&{find:s.find})}); stampT=setTimeout(stamp,700); }
+  put('edit:'+s.key,{p:clone(P),size:s.size,img:s.img,...(s.find&&{find:s.find})},soft===true); stampT=setTimeout(stamp,700); }
 function stamp(){ if(!stampT) return; clearTimeout(stampT); stampT=0; const s=src, p=clone(P), o=E.outSize(p), f=Math.min(1,1080/Math.max(o.w,o.h)), w=Math.max(1,Math.round(o.w*f)), h=Math.max(1,Math.round(o.h*f));
   const c=document.createElement('canvas'); c.width=w; c.height=h; c.getContext('2d').putImageData(new ImageData(E.read(p,w,h),w,h),0,0);
-  const me=s.turn=(s.turn||0)+1; c.toBlob(b=>{ if(!b||me!==s.turn||(src===s&&clean()&&(!s.find||s.auto))) return; s.img=b; put('edit:'+s.key,{p,size:s.size,img:b,...(s.find&&{find:s.find})}); lib?.edited(s.key,true); },'image/jpeg',.85); }
+  const me=s.turn=(s.turn||0)+1; c.toBlob(b=>{ if(!b||me!==s.turn||(src===s&&clean()&&(!s.find||s.auto))) return; s.img=b; put('edit:'+s.key,{p,size:s.size,img:b,...(s.find&&{find:s.find})},true); lib?.edited(s.key,true); },'image/jpeg',.85); }
 
 /* 조절 막대 만들기 */
 for(const [sec,list] of Object.entries(DEF)){
@@ -224,8 +226,8 @@ let loose={}; // "열기"로 연 사진은 src가 없어서 여기에 둔다
 async function finish(was){ const s=src||loose, shot=seq; if(was&&!at){ hist=[{...ZERO(),...was},clone(P)]; at=1; sync(); } if(!s.find){ if(!src) return; if(s.rough||await low(s.img)){ if(src!==s) return; s.rough=false; stampT=setTimeout(stamp,700); } return; }
   if(applying) return; applying=true;
   try{ const r=await refit(s.find); if(!r||shot!==seq) return; s.find=null; s.rough=false; if(s.auto){ s.auto=false; const was=base(), out=r.out.map(m=>({...m,pre:true})), {id,name}=first, add=p=>{ const q={...p,masks:[...PhotojamMasks.copy(out),...p.masks].slice(0,16)}; if(out.length&&(!p.pre||p.pre.key===id)) q.pre={key:id,name,amt:100,from:{},to:{},...p.pre,masks:Object.fromEntries(out.map(m=>[m.id,m.amt]))}; q.log=applied.order(p.log,q); return q; };
-      hist=hist.map((h,i)=>i===at||alike(h,was)?add(h):h); P=clone(hist[at]); first={...first,p:add(was),find:null}; if(!clean()) remember(); }
-    else { P.masks=[...r.out,...P.masks].slice(0,16); P.log=applied.order(P.log,P); hist[at]=clone(P); remember(); } if(src) put('src',s); sync(); say(r.lost.length?'이 사진에서 찾지 못해 마스크를 뺐어요: '+r.lost.join(', ')+'.':'',7000); }
+      hist=hist.map((h,i)=>i===at||alike(h,was)?add(h):h); P=clone(hist[at]); first={...first,p:add(was),find:null}; if(!clean()) remember(true); }
+    else { P.masks=[...r.out,...P.masks].slice(0,16); P.log=applied.order(P.log,P); hist[at]=clone(P); remember(true); } if(src) put('src',s); sync(); say(r.lost.length?'이 사진에서 찾지 못해 마스크를 뺐어요: '+r.lost.join(', ')+'.':'',7000); }
   catch(e){ console.error(e); if(shot===seq) say('붙여넣은 AI 마스크를 만들지 못했어요. 사진을 다시 열면 한 번 더 해 볼게요.',7000); } finally{ applying=false; } }
 /* RAW 기본 프리셋 (settings.js): 아직 보정하지 않은 RAW는 고른 프리셋을 적용한 상태로 시작한다 */
 const starts=p=>PhotojamSettings.anyRaw&&RAW.test(p.name);
@@ -500,7 +502,7 @@ const folders=pc?{...pc.local,name:'PC'}:cap?PhotojamFoldersAndroid(cap,nasApi.s
 const readPhoto=async p=>{ const f=await(p.ref.pc?folders.open(p.ref.path):ns.read(p)); return new File([f.data],f.name); };
 // 0.7.3까지는 탐색기나 "열기"로 연 사진의 보정을 내용으로 만든 이름으로 기억했다. 처음 한 번 폴더의 사진으로 옮겨 이어서 하게 한다
 async function inherit(f,key){ if(await get('edit:'+key)||await get('hist:'+key)) return f; const k=await ownKey(f); if(await get('edit:'+k)) await carry(k,key); return f; }
-async function carry(a,b,left){ for(const [t,fine] of [['edit:'],['hist:'],['fix:'],['fix:',1],['poster:']]){ const x=t+aiKey(a,fine), y=t+aiKey(b,fine), v=await get(x); await(v?put(y,v):del(y)); if(!left) await del(x); }
+async function carry(a,b,left){ for(const [t,fine] of [['edit:'],['hist:'],['fix:'],['fix:',1],['poster:']]){ const x=t+aiKey(a,fine), y=t+aiKey(b,fine), v=await get(x); await(v?put(y,v):del(y)); if(!left) await drop(x); }
   if(!left) for(const t of ['ai:','ais:','face:','spot:']) for(const fine of [0,1]){ const x=t+aiKey(a,fine); await aiSaves.get(x)?.catch(()=>{}); await disk.move(x,t+aiKey(b,fine)); } } // AI 결과는 커서 옮길 때만 이름을 바꾼다
 let getting=0; // 고른 사진의 크기. 미리 받는 사진의 진행률과 섞이지 않게 한다
 async function openNas(p,img=''){
@@ -508,16 +510,31 @@ async function openNas(p,img=''){
   if(loaded&&src?.key===key&&src.size===p.size){ picking=false; waiting(null); say(''); lib.show(false); planAhead(); redo(); return; }
   going++; picking=true; ahead.stop(); getting=p.size; const soon=kept?null:ahead.file(at), load=()=>readPhoto(p);
   if(cropping) go('edit'); lib.show(false); lib.opened(key); waiting(img); say(kept?'':local?p.name+' 여는 중이에요':'시놀로지에서 '+p.name+' 받는 중이에요');
-  try{ const got=kept||(soon?soon.catch(load):load()), [f,e]=p.out?[await inherit(await got,key),await get('edit:'+key)]:await Promise.all([got,get('edit:'+key)]); if(!mine()) return; const old=e?.size===p.size?e:null;
-    await openFile(f,true,old?.p,{key,at,path:p.ref.path||'',pc:local,size:p.size,img:old?.img||null,find:old?.find||null,rough:!!old?.rough,fresh:old?.fresh||false},null,old?.was); if(me===fetching){ waiting(null); lib.opened(src?.key); } }
+  // 다른 기기에서 고친 것이 있는지 그 폴더의 기록을 먼저 확인한다. 늦으면 기다리지 않고, 연 뒤에 도착하면 그때 바꾼다
+  const fresh=relay?Promise.race([relay.look(key,p.size),new Promise(ok=>setTimeout(ok,1500))]):null; let n=0;
+  try{ const got=kept||(soon?soon.catch(load):load()), stored=async()=>{ await fresh; n=came.get(key)||0; return get('edit:'+key); }, [f,e]=p.out?[await inherit(await got,key),await get('edit:'+key)]:await Promise.all([got,stored()]); if(!mine()) return; const old=e?.size===p.size?e:null;
+    await openFile(f,true,old?.p,{key,at,path:p.ref.path||'',pc:local,size:p.size,img:old?.img||null,find:old?.find||null,rough:!!old?.rough,fresh:old?.fresh||false},null,old?.was); if((came.get(key)||0)!==n) arrived(key); if(me===fetching){ waiting(null); lib.opened(src?.key); } }
   catch(e){ if(!e.nas) console.error(e); if(mine()){ waiting(null); lib.opened(src?.key); say(e.say?e.message:local?'파일을 읽지 못했어요. 옮겼거나 지워졌으면 새로고침을 눌러 주세요.':'시놀로지에서 사진을 받지 못했어요. '+(e.nas?e.message:''),8000); } }
   finally{ if(me===fetching){ picking=false; redo(); } } }
 const ns=nasApi?PhotojamNas(nasApi,p=>{ lib.closeTree(); openNas(p); }):null; // 휴대폰에서 폴더창이 연 사진을 가리지 않게 접는다
-const lib=ns?PhotojamLibrary(ns,folders,{open:openNas,peek:img=>waiting(img),menu:(e,t)=>menuAt(e,t),folderMenu:(e,name,items)=>menu.open(e,name,items),sync:(l,grid)=>syncer.open(l,grid).catch(console.error),work:on=>applied?.open(on),ready:p=>ahead.ready(p),make:(l,day,kind)=>{ ahead.stop(); maker.open(l,day,kind).catch(console.error); },save:()=>$('save').click(), play:p=>player.open(p),poster:p=>player.poster(p),picture:async k=>(await get('edit:'+k))?.img,
+const lib=ns?PhotojamLibrary(ns,folders,{open:openNas,peek:img=>waiting(img),menu:(e,t)=>menuAt(e,t),folderMenu:(e,name,items)=>menu.open(e,name,items),sync:(l,grid)=>syncer.open(l,grid).catch(console.error),work:on=>applied?.open(on),ready:p=>ahead.ready(p),make:(l,day,kind)=>{ ahead.stop(); maker.open(l,day,kind).catch(console.error); },save:()=>$('save').click(), play:p=>player.open(p),poster:p=>player.poster(p),picture:async(k,p)=>{ const e=await get('edit:'+k); return e?.img||(e?.rough&&p?syncer.sketch(p):null); }, read:(dir,r)=>relay?.folder(dir,r.items,r.side), rated:(p,n)=>relay?.touch(p.key,'star',n,p.size),
   // 옮긴 사진의 보정값과 지우개로 채운 그림을 새 자리로 옮긴다
-  async moved(a,b,path,onPc,left){ keepHist(); if(src?.key===a&&!left){ src.key=b; src.path=path; src.pc=onPc; put('src',src); showTarget(); } await carry(a,b,left); },
+  async moved(a,b,path,onPc,left,size){ keepHist(); if(src?.key===a&&!left){ src.key=b; src.path=path; src.pc=onPc; put('src',src); showTarget(); } await carry(a,b,left); if(!left) relay?.left(a); const n=lib.given.get(b); if(n!==undefined) relay?.touch(b,'star',n,size); },
   phone:phone||!!cap,
   map:(...a)=>pc?pc.map(...a).catch(e=>{ console.error(e); say('지도를 열지 못했어요.',5000); }):open(PhotojamMapUrl(...a),'_blank')}):null;
+/* 시놀로지 사진의 보정값과 별점을 다른 기기와 이어 쓰기 (relay.js) */
+const came=new Map(); // 다른 기기에서 보정이 온 횟수
+if(ns) relay=PhotojamRelay({store:{get,put:keepIn,keys},on:()=>PhotojamSettings.relay==='on',said:()=>setBox?.relay(),api:{list:ns.notes,read:ns.noteRead,write:ns.noteWrite},fields:{
+  edit:{...PhotojamRelay.edits(ZERO,LIMIT),async read(k,size){ const e=await get('edit:'+k); return e?.size===size?e:undefined; },
+    async write(k,e,size){ came.set(k,(came.get(k)||0)+1); const done=e?keepIn('edit:'+k,{...e,size,img:null,rough:true}):drop('edit:'+k); if(src?.key===k){ clearTimeout(stampT); stampT=0; src.turn=(src.turn||0)+1; arrived(k,e&&{...e,size}).catch(console.error); } await done; lib.edited(k,!!e); }}, // 보고 있는 사진은 기다리지 않고 바로 바꾼다. 그 틈에 고치면 옛 값이 새것으로 적힌다. 그리던 작은 그림은 옛 보정이라 버린다
+  star:{...PhotojamRelay.stars,read:async k=>lib.given.get(k),async write(k,n){ lib.starred(k,n||0); }}}});
+// 지금 보고 있는 사진을 다른 기기에서 고쳤다. 화면을 그 보정으로 바꾸되, 실행 취소로 돌아갈 수 있게 한 단계로 더한다
+async function arrived(key,e){ if(e===undefined||applying){ while(applying) await new Promise(r=>setTimeout(r,300)); e=await get('edit:'+key); } if(src?.key!==key||!loaded||picking) return; const r=e?.size===src.size?e.fresh?onto(first,e):{p:e.p,find:e.find||null}:null, q=r?{...ZERO(),...r.p}:base(); if(alike(q,P)&&!r?.find) return;
+  if(cropping) go('edit'); clearTimeout(stampT); stampT=0; Object.assign(src,{img:null,find:r?.find||null,auto:false,rough:!!r}); P=clone(q); P.log=applied.order(P.log,P); hist=[...hist.slice(Math.max(0,at-99),at+1),clone(P)]; at=hist.length-1; ratio=0;
+  put('params',kept()); clearTimeout(histSaveT); histSaveT=setTimeout(keepHist,1000); sync(); drawPresets(); say('다른 기기에서 한 보정을 이어서 불러왔어요',4000); finish(); }
+if(relay){ addEventListener('focus',()=>relay.again()); addEventListener('online',()=>relay.again()); addEventListener('pagehide',()=>relay.flush()); document.addEventListener('visibilitychange',()=>{ document.hidden?relay.flush():relay.again(); }); setInterval(()=>{ if(!document.hidden) relay.again(false); },60000);
+  // 앱을 쓰는 동안에는 보고 있는 사진을 10초, 목록의 폴더를 30초마다 본다. 손을 뗀 지 3분이 지나면 시놀로지의 디스크가 쉴 수 있게 멈춘다
+  let used=Date.now(), n=0; for(const t of ['pointerdown','pointermove','keydown','wheel']) addEventListener(t,()=>{ if(Date.now()-used>180000) relay.again(); used=Date.now(); },{passive:true,capture:true}); setInterval(()=>{ if(!document.hidden&&Date.now()-used<180000) relay.watch(src?.key,++n%3?0:12); },10000); } // 뒤의 것은 아직 못 올린 것만
 // 고른 사진으로 GIF, 영상 만들기 (make.js). 만든 파일은 첫 사진이 있는 폴더에 넣고 목록을 새로 고친다
 const folderOf=p=>p.ref.path.slice(0,p.ref.path.lastIndexOf('/'));
 const player=PhotojamPlayer({read:p=>readPhoto(p),store:{get,put}});
@@ -561,7 +578,7 @@ if(pc||ns){ let pcDir='', nasDir='', ready=false;
   // 원본이 있는 폴더들. 고른 사진이 여러 폴더에 있으면 저마다 제 폴더에 넣는다
   const homes=()=>many?many.some(p=>p.ref.pc&&folders?.readOnly)?[]:[...new Set(many.map(folderOf))]:srcDir()?[srcDir()]:[], own=()=>!!(many?many[0]?.ref.pc:src?.pc);
   const show=showTarget=()=>{ const h=homes(), t=goal==='src'&&!h.length?nasDir?'nas':'pc':goal, d=t==='src'?h.length>1?'사진마다 원본이 있는 폴더 ('+h.length+'곳)':h[0]:t==='nas'?nasDir||'폴더를 골라 주세요':pcDir; toNas=t==='nas'||t==='src'&&!own(); goalDir=d; $('srcOpt').hidden=$('srcOpt').disabled=!h.length; $('dir').textContent=t==='src'&&h.length===1&&!toNas&&folders.label?folders.label(d):d; $('dir').title=d; $('dirRow').hidden=!pc&&t==='pc'; $('dirPick').hidden=!pc&&!toNas||h.length>1&&t==='src'; $('target').value=t; };
-  const took=i=>{ $('nasBtn').hidden=!i.on; nasDir=i.dir; ready=i.ready; goal=i.target==='nas'&&!i.dir?'pc':i.target; show(); }, oops=e=>{ console.error(e); $('saveInfo').textContent=e.nas?e.message:'내보낼 곳을 바꾸지 못했어요.'; show(); };
+  const took=i=>{ relay?.account(i.account,i.ready).catch(console.error); $('nasBtn').hidden=!i.on; nasDir=i.dir; ready=i.ready; goal=i.target==='nas'&&!i.dir?'pc':i.target; show(); }, oops=e=>{ console.error(e); $('saveInfo').textContent=e.nas?e.message:'내보낼 곳을 바꾸지 못했어요.'; show(); };
   const pickNas=async()=>{ const d=await ns.pick($('target').value==='src'&&!own()?{dir:homes()[0]}:{}); if(d){ clear(); took(await ns.target('nas',d)); } else took(await ns.info()); }; // 고르지 않고 닫으면 그대로 둔다
   if(cap) $('here').textContent='휴대폰 갤러리'; if(nasWeb) $('here').textContent='이 기기로 내려받기'; show(); pc?.folder().then(d=>{ pcDir=d; show(); });
   $('dirPick').onclick=()=>toNas?pickNas().catch(oops):pc.chooseFolder().then(async d=>{ if(d!==pcDir){ clear(); pcDir=d; if(goal==='src') return took(await ns.target('pc')); } show(); }).catch(oops);
@@ -681,8 +698,9 @@ addEventListener('keyup',e=>{ if(e.key==='\\'||e.key==='₩') hold(false); });
   if(nasWeb&&!await ns.enter()) return; // 시놀로지에 로그인해야 열린다
   try{ E=new PhotoEngine($('view')); }catch(e){ console.error(e); say('이 브라우저는 사진 보정에 필요한 그래픽 기능(WebGL 2)을 지원하지 않아요.'); return; }
   $('view').addEventListener('webglcontextlost',e=>{ e.preventDefault(); say('그래픽 메모리가 부족해 화면이 멈췄어요. 새로고침하면 이어서 할 수 있어요.'); });
-  new ResizeObserver(paint).observe(st); startRetouch(); setBox=PhotojamSettingsBox({disk,presets,changed:()=>restart().catch(console.error),cameras:()=>lib?.cameras()||[],gl:()=>E.gl,pc,nas:ns}); hist=[clone(P)]; tab(); sync();
-  for(const k of await keys()) if(String(k).startsWith('edit:')) lib?.edited(k.slice(5),true,true);
+  new ResizeObserver(paint).observe(st); startRetouch(); setBox=PhotojamSettingsBox({disk,presets,changed:()=>restart().catch(console.error),cameras:()=>lib?.cameras()||[],gl:()=>E.gl,pc,nas:ns,relay}); hist=[clone(P)]; tab(); sync();
+  { const l=(await keys()).map(String).filter(k=>k.startsWith('edit:')).map(k=>k.slice(5)); for(const k of l) lib?.edited(k,true,true);
+    if(relay){ await lib.ready; await relay.start([...l,...lib.given.keys()]); const i=await ns.info().catch(()=>null); if(i) await relay.account(i.account,i.ready); } }
   const start=await pc?.startFile().catch(()=>null); if(start){ if(start.item) await lib?.start(true); await openPC(start); if(loaded||start.item) return; }
   const f=await get('file'), p=await get('params'), n=await get('name'), s=await get('src'); if(seq) return;
   const home=!!lib&&await lib.start(); if(seq) return; // 작업 폴더가 있으면 사진 목록에서 시작한다

@@ -40,7 +40,7 @@ const remember=()=>(pcOn?pc.at(root,here):ns.work(root,here)).catch(console.erro
 
 /* 촬영 정보, 검색, 상세 정보. 휴대폰에서 시놀로지의 사진은 검색 창을 연 뒤에만 한꺼번에 읽는다(데이터를 아끼려고) */
 const info=PhotojamInfo({ read:(p,at,n)=>p.ref.pc?pc.part(p.ref.path,at,n):ns.part(p.ref.path,at,n), hold:()=>body.classList.contains('wait'),
-  step:n=>{ reading(n); if(search.active()||!$('find').hidden) later(1500); }, done:()=>{ reading(0); refresh(); } });
+  rated:(p,n)=>app.rated?.(p,n), step:n=>{ reading(n); if(search.active()||!$('find').hidden) later(1500); }, done:()=>{ reading(0); refresh(); } });
 const search=PhotojamSearch({info,changed:()=>again()});
 const panel=PhotojamPanel({info,picture:p=>link(p.key),rate,open:p=>start(p),map:app.map});
 let last=null; // 바로 앞에 누른 사진과 자리
@@ -64,7 +64,7 @@ async function scan(b){
     if(!live()||stop) return busy||ok();
     while(busy<4&&todo.length){ const i=Math.max(0,todo.findIndex(d=>shown(onPc,d))), dir=todo.splice(i,1)[0]; busy++; // 켜 둔 폴더부터 읽는다
       (onPc?pc.scan(dir):ns.scan(dir)).then(r=>{ if(!live()) return;
-        const d=x.dirs.get(dir); for(const f of r.folders){ const k={path:f.id,name:f.name,kids:[],n:0}; x.dirs.set(f.id,k); d.kids.push(k); todo.push(f.id); } for(const p of r.items) put(x,p,dir); later(); },
+        const d=x.dirs.get(dir); for(const f of r.folders){ const k={path:f.id,name:f.name,kids:[],n:0}; x.dirs.set(f.id,k); d.kids.push(k); todo.push(f.id); } for(const p of r.items) put(x,p,dir); if(!onPc) app.read?.(dir,r); later(); },
         e=>{ if(!e.nas&&!onPc) console.error(e); if(dir===root||[...LOST,'network','timeout'].includes(e.nas?.code)) stop??=e; else x.bad++; }).finally(()=>{ busy--; next(); }); }
     if(!busy) ok(); }; next(); });
   if(!live()) return; b.busy=false;
@@ -82,7 +82,7 @@ function came(p,dir){ for(const b of booksOf(p.ref.pc)) if(b.x.dirs.has(dir)) pu
 // onPc: 옮긴 곳이 이 기기인지, left: 원본도 그대로 있는지(시놀로지와 이 기기 사이에서 복사만 된 경우). 남았으면 보정값과 별점은 양쪽에 둔다
 async function moved(p,dir,onPc,left){ const a=p.key, path=dir+'/'+p.name, k=keyOf(onPc,path), u=urls.get(a), had=edited.has(a), ref=onPc===!!p.ref.pc?{...p.ref,path}:{path,...(onPc?{pc:true}:{sm:true})};
   if(!left) gone(p); info.move(a,k,left); edited.delete(k); if(had){ edited.add(k); if(!left) edited.delete(a); } if(u!==undefined&&!left){ urls.delete(a); urls.set(k,u); } if(cur===a&&!left) cur=k;
-  const kept=app.moved(a,k,path,onPc,left); came({name:p.name,size:p.size,time:p.time,ref},dir); await kept; }
+  const kept=app.moved(a,k,path,onPc,left,p.size); came({name:p.name,size:p.size,time:p.time,ref},dir); await kept; }
 // 목록에 없던 폴더로 옮겼거나 읽는 도중이었으면 다시 읽는다
 function done(onPc,dir){ for(const b of booksOf(onPc)) if(b.busy||dir&&inside(dir,b.root)&&!b.x.dirs.has(dir)) read(onPc,b.root,true); else for(const f of onBook) f(b.key+'/',stills(b.x.photos),b.x.bad>0); refresh(); feed(); }
 const arrange=PhotojamArrange({ns,pc,grab(p){ last=null; if(!picks.has(p.key)) many?add(p):select(p); },
@@ -171,7 +171,7 @@ const paintThumb=(b,u)=>{ const s=b.querySelector('span'); if(!u){ s.next=null; 
 const need=p=>Math.max(grid.need(p),film.need(p),low.need(p)); // 지금 보이는 칸에 필요한 크기. 보이지 않으면 -1
 function want(b,p,n){ const x=urls.get(p.key); if(x){ urls.delete(p.key); urls.set(p.key,x); paintThumb(b,x.u); if(x.n>=n) return; } wait.set(p.key,p); queueMicrotask(pump); } // 칸이 다 놓인 뒤에 받는다
 function pump(){ while(loading<5&&wait.size){ const [k,p]=wait.has(looking)?[looking,wait.get(looking)]:[...wait].pop(); wait.delete(k); const n=need(p); if(n<0) continue; loading++;
-    (async()=>{ const mine=edited.has(k)&&await app.picture(k); let b=null; try{ b=mine||await thumbOf(p,n); }catch(e){ if(['network','timeout',...LOST].includes(e.nas?.code)) return; }
+    (async()=>{ const mine=edited.has(k)&&await app.picture(k,p); let b=null; try{ b=mine||await thumbOf(p,n); }catch(e){ if(['network','timeout',...LOST].includes(e.nas?.code)) return; }
       const old=urls.get(k), at=mine?Infinity:n; if(old&&!mine&&old.n>=n) return; if(old&&!b){ old.n=at; return; } if(old?.u) URL.revokeObjectURL(old.u);
       const u=b?URL.createObjectURL(b):''; urls.delete(k); urls.set(k,{u,n:at,size:b?.size||0}); for(const x of [grid,film,low]) x.thumb(k,u); if(k===sel) panel.draw();
       let sum=0; for(const x of urls.values()) sum+=x.size; for(const [q,x] of urls){ if(q===k||urls.size<=KEEP&&sum<=ROOM) break; urls.delete(q); sum-=x.size; if(x.u) URL.revokeObjectURL(x.u); } })().finally(()=>{ loading--; pump(); }); } }
@@ -335,6 +335,8 @@ return { info:linked, addNas, outside, facts:async p=>{ const m=await info.load(
   // 목록 위에 열린 상세 정보나 검색 칸을 하나 닫는다. 검색 조건은 그대로 둔다
   back(){ if(!body.classList.contains('gridOn')) return false; if(body.classList.contains('picked')&&!body.classList.contains('infoOff')&&getComputedStyle($('info')).display!=='none'){ unselect(); return true; } if($('find').hidden) return false; $('findBtn').click(); return true; },
   onTarget:f=>{ target=f; },
+  // 매긴 별점들(사진 → 별)과, 다른 기기에서 온 별점 넣기
+  ready:info.ready, given:info.given, starred(k,n){ info.star(k,n); later(); },
   // 글쇠(keys.js)가 하는 일. now: 고른(보정 화면에서는 연) 사진과 작은 그림, star: 별점(수나 '+', '-')을 매기고 매긴 별을 돌려주기, leap: 앞뒤나 처음, 끝의 사진 고르기
   now(){ const p=chosen(); return p&&{p,img:link(p.key)}; }, see(){ const i=where(sel); if(i>=0) grid.reveal(i,true); }, only:onlyOne, unpick(){ const p=chosen(); if(p&&picks.size>1) add(p); },
   star(n,next){ const p=chosen(), g=body.classList.contains('gridOn'); if(!p) return; const s=Math.max(0,Math.min(5,n==='+'?info.stars(p)+1:n==='-'?info.stars(p)-1:n)), i=where(p.key); g?rate(p,s):rateAll([p],s); if(next) g?i===where(p.key)&&this.leap(1):step(1); return s; },

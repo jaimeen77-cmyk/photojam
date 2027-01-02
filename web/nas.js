@@ -53,7 +53,7 @@ if(nas.web){ $('nasAddrRow').hidden=true; $('nasAddr').required=false; $('nasHer
 
 /* 설정 창의 시놀로지 칸: 연결 전에는 연결 정보, 연결한 뒤에는 작업 폴더의 경로 */
 async function settings(text=''){
-  info=await ask(nas.info()); const on=info.ready; $('setNas').hidden=false; $('setNasForm').hidden=on; $('setNasOn').hidden=!on; $('setNasOut').hidden=!info.on; $('setNasHint').hidden=info.on; $('setNasDir').value='';
+  info=await ask(nas.info()); const on=info.ready; $('setNas').hidden=false; $('setNasForm').hidden=on; $('setNasOn').hidden=$('setRelayRow').hidden=!on; $('setNasOut').hidden=!info.on; $('setNasHint').hidden=info.on; $('setNasDir').value='';
   if(on){ $('setNasWho').textContent=info.account+' 계정으로 '+info.address.replace(/^https?:\/\//,'')+'에 연결되어 있어요.'; $('setNasDirs').textContent=info.works.length?'지금 왼쪽에 보이는 폴더: '+info.works.map(w=>w.dir).join(', '):'아직 고른 폴더가 없어요. 경로를 넣으면 왼쪽에 나와요.'; }
   else { seat(true); blank(); }
   $('setNasSay').textContent=text;
@@ -228,6 +228,7 @@ const api={
   info:()=>ask(nas.info()), target:(t,d)=>ask(nas.target(t,d)), read:p=>ask(nas.open(p.ref,p.name)), save:(n,d,to)=>ask(nas.save(n,d,to)),
   move:(p,d)=>ask(nas.move(p,d)), remove:p=>ask(nas.remove(p)), bin:l=>ask(nas.bin(l)), bring:(n,d,to,t)=>ask(nas.bring(n,d,to,t)), question, // web/arrange.js가 쓴다
   scan:d=>ask(nas.scan(d)), thumb:(r,big)=>ask(nas.thumb(r,big)), part:(p,at,n)=>ask(nas.part(p,at,n)), work:(d,a)=>ask(nas.work(d,a)), unwork:d=>ask(nas.unwork(d)),
+  notes:d=>ask(nas.notes(d)), noteRead:(d,n)=>ask(nas.noteRead(d,n)), noteWrite:(d,n,t)=>ask(nas.noteWrite(d,n,t)), // web/relay.js가 쓴다
   // 작업 폴더 목록의 우클릭 메뉴: 폴더 하나를 밖으로 공유하는 창과, 열려 있는 링크 목록
   async shareFolder(path,name){ info=await ask(nas.info()); share([{name,folder:true,ref:{path}}],'‘'+name+'’ 폴더를',' 받는 사람은 이 폴더와 그 안의 폴더에 든 사진과 파일을 모두 보고 내려받을 수 있어요.'); },
   async shares(){ info=await ask(nas.info()); return shares(); },

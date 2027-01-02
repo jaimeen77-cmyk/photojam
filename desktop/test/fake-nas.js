@@ -6,7 +6,7 @@ const SITE = '/webman/3rdparty/photojam/', TYPES = { '.html': 'text/html', '.js'
 const CSP = "base-uri 'self'; default-src 'self' 'unsafe-eval' data: blob:; connect-src 'self' data: ws: wss: http: https:; font-src 'self' data:; form-action 'self'; frame-ancestors 'self'; img-src 'self' data: blob:; script-src 'self' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'";
 // own: {경로: 내용}을 주면 그 사진들만 들어 있고 작은 그림도 그 사진으로 준다(verify/app.js)
 function fakeNas({ tls, photo, raw, otp = '', site, own }) {
-  const s = { missing: [], account: 'jam', password: 'p&w "1+1"=한글', otp, device: 'dev-1', sid: '', n: 0, logins: 0, thumbs: [], log: [], tasks: new Map(), links: new Map(), bin: new Map(), albums: new Map(), files: new Map(), dirs: new Set(['/photo', '/photo/보정', '/photo/여행 2026', '/photo/#recycle', '/home']) };
+  const s = { missing: [], account: 'jam', password: 'p&w "1+1"=한글', otp, device: 'dev-1', sid: '', n: 0, clock: 1700000000, times: new Map(), logins: 0, thumbs: [], log: [], tasks: new Map(), links: new Map(), bin: new Map(), albums: new Map(), files: new Map(), dirs: new Set(['/photo', '/photo/보정', '/photo/여행 2026', '/photo/#recycle', '/home']) };
   s.files.set('/photo/보정/있던 사진_포토잼.jpg', Buffer.from('원래 있던 파일'));
   const api = {}; const add = (n, max, json = true) => { api[n] = { minVersion: 1, maxVersion: max, path: 'entry.cgi', ...(json && { requestFormat: 'JSON' }) }; };
   add('SYNO.API.Auth', 7); for (const t of ['SYNO.Foto', 'SYNO.FotoTeam']) for (const a of ['Browse.Folder', 'Browse.Item', 'Thumbnail', 'Download']) add(t + '.' + a, 2);
@@ -31,13 +31,13 @@ function fakeNas({ tls, photo, raw, otp = '', site, own }) {
     if (name === 'SYNO.API.Auth' && method === 'login') {
       s.logins++; if (p.account !== s.account || p.passwd !== s.password) return E(400);
       if (s.otp && p.device_id !== s.device) { if (!p.otp_code) return E(403); if (p.otp_code !== s.otp) return E(404); }
-      s.sid = 'sid-' + ++s.n; s.token = 'tok-' + s.n; return O({ sid: s.sid, synotoken: s.token, did: s.device });
+      s.sid = 'sid-' + ++s.n; s.token = 'tok-' + s.n; s.many?.set(s.sid, s.token); return O({ sid: s.sid, synotoken: s.token, did: s.device });
     }
-    if (!s.sid || p._sid !== s.sid) return E(119); if (p.SynoToken !== s.token) return E(119);
+    if (s.many ? !s.many.has(p._sid) || s.many.get(p._sid) !== p.SynoToken : !s.sid || p._sid !== s.sid || p.SynoToken !== s.token) return E(119); // many: new Map()을 주면 여러 기기가 함께 로그인해 있을 수 있다
     if (name === 'SYNO.API.Auth') { s.sid = ''; return { success: true }; }
     if (name === 'SYNO.FileStation.Upload') {
       if (!file) return E(1802); if (!s.dirs.has(p.path)) return E(408); const f = p.path + '/' + file.name;
-      if (s.files.has(f) && p.overwrite === undefined) return E(1805); s.files.set(f, s.cut ? file.data.subarray(1) : file.data); s.mtime = p.mtime; return O({ blSkip: false, file: file.name });
+      if (s.files.has(f) && p.overwrite === undefined) return E(1805); if (s.denied?.(f)) return E(407); s.times.set(f, ++s.clock); s.files.set(f, s.cut ? file.data.subarray(1) : file.data); s.mtime = p.mtime; return O({ blSkip: false, file: file.name });
     }
     const v = {}; for (const [k, x] of Object.entries(p)) if (!['_sid', 'SynoToken', 'api', 'method', 'version'].includes(k)) { try { v[k] = JSON.parse(x); } catch { return E(120); } }
     const team = name.startsWith('SYNO.FotoTeam');
@@ -63,11 +63,11 @@ function fakeNas({ tls, photo, raw, otp = '', site, own }) {
       case 'Thumb.get': s.thumbs.push(v.size); return !s.files.has(v.path) ? E(408) : own ? /\.jpe?g$/i.test(v.path) ? s.files.get(v.path) : E(120) : v.path.includes('/얼굴/') && v.size === 'large' ? s.files.get(v.path)  : s.sizes?.[v.size] || photo; // 얼굴 시험에서만 진짜 그림을 준다
       case 'List.list_share': return O({ offset: 0, total: 2, shares: [{ isdir: true, name: 'photo', path: '/photo' }, { isdir: true, name: 'home', path: '/home' }] });
       case 'List.list': {
-        if (!s.dirs.has(v.folder_path)) return E(408);
+        if (s.denied?.(v.folder_path)) return E(407); if (!s.dirs.has(v.folder_path)) return E(408);
         const kids = [...(v.filetype === 'file' ? [] : s.dirs), ...(v.filetype === 'dir' ? [] : s.files.keys())].filter(f => f.startsWith(v.folder_path + '/') && !f.slice(v.folder_path.length + 1).includes('/'));
-        const l = kids.map(f => ({ isdir: s.dirs.has(f), name: path.posix.basename(f), path: f, additional: { size: s.files.get(f)?.length, time: { mtime: 1700000000 } } }));
+        const l = kids.map(f => ({ isdir: s.dirs.has(f), name: path.posix.basename(f), path: f, additional: { size: s.files.get(f)?.length, time: { mtime: s.times.get(f) || 1700000000 } } }));
         return O({ offset: v.offset, total: l.length, files: v.limit ? l.slice(v.offset, v.offset + v.limit) : l.slice(v.offset) }); }
-      case 'List.getinfo': return Array.isArray(v.path) ? O({ files: v.path.map(f => s.bin.has(f) ? { isdir: false, name: path.posix.basename(f), path: f, additional: { size: s.bin.get(f).length } } : s.files.has(f) ? { isdir: false, name: path.posix.basename(f), path: f, additional: { size: s.files.get(f).length } } : s.dirs.has(f) ? { isdir: true, name: path.posix.basename(f), path: f, additional: { size: 0 } } : { code: 408, path: f }) }) : E(400);
+      case 'List.getinfo': return Array.isArray(v.path) ? O({ files: v.path.map(f => s.bin.has(f) ? { isdir: false, name: path.posix.basename(f), path: f, additional: { size: s.bin.get(f).length } } : s.files.has(f) ? { isdir: false, name: path.posix.basename(f), path: f, additional: { size: s.files.get(f).length, time: { mtime: s.times.get(f) || 1700000000 } } } : s.dirs.has(f) ? { isdir: true, name: path.posix.basename(f), path: f, additional: { size: 0 } } : { code: 408, path: f }) }) : E(400);
       case 'Rename.rename': { const f = v.path[0], to = path.posix.dirname(f) + '/' + v.name[0]; if (!s.files.has(f)) return { error: { code: 1200, errors: [{ code: 408, path: f }] }, success: false }; if (s.files.has(to)) return { error: { code: 1200, errors: [{ code: 414, path: to }] }, success: false };
         s.files.set(to, s.files.get(f)); s.files.delete(f); return O({ files: [{ isdir: false, name: v.name[0], path: to }] }); }
       case 'CopyMove.start': { if (!Array.isArray(v.path) || v.remove_src !== true) return E(400); const f = v.path[0], to = v.dest_folder_path + '/' + path.posix.basename(f); if (!s.dirs.has(v.dest_folder_path)) return E(1002);
@@ -75,7 +75,7 @@ function fakeNas({ tls, photo, raw, otp = '', site, own }) {
       case 'Delete.start': { if (!Array.isArray(v.path)) return E(400); const f = v.path[0]; if (s.bin.has(f)) return start(() => { s.bin.delete(f); }); if (!s.files.has(f)) return E(408); return start(() => { if (s.locked) return E(900); if (!s.binOff) s.bin.set(f.replace(/^\/[^/]+/, '$&/#recycle'), s.files.get(f)); s.files.delete(f); }); // binOff: 휴지통 폴더는 있지만 꺼져 있다
       }
       case 'CopyMove.status': case 'Delete.status': return status(v.taskid);
-      case 'CreateFolder.create': { const f = v.folder_path[0] + '/' + v.name[0]; if (s.dirs.has(f)) return E(1100); s.dirs.add(f); return O({ folders: [{ isdir: true, name: v.name[0], path: f }] }); }
+      case 'CreateFolder.create': { const f = v.folder_path[0] + '/' + v.name[0]; if (s.dirs.has(f) || s.denied?.(f)) return E(1100); s.dirs.add(f); return O({ folders: [{ isdir: true, name: v.name[0], path: f }] }); }
     }
     return E(103);
   }
