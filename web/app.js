@@ -249,7 +249,7 @@ const syncer=PhotojamSync({store:{get,put,del},parts:PARTS,picks:PICKS,zero:ZERO
 // 우클릭 메뉴(context.js): 사진 목록, 사진 띠, 보정 화면의 사진에서 똑같이 나온다. t: lib.targets()와 같은 모양, null이면 지금 연 사진
 // 사진 목록과 사진 띠에서는 만들기 창의 종류와 삭제도 바로 고른다. 만들기는 두 장부터 된다
 // 맨 위는 한 장이면 보정 복사, 여러 장이면 보정 동기화다. 방금 복사한 것이 있으면 창을 거치지 않고 그것을 붙여넣는다
-const MAKES=[['stack','초점 합성'],['gif','GIF 만들기'],['video','영상 만들기'],['pano','파노라마 만들기']];
+const MAKES=[['stack','초점 합성'],['hdr','HDR 만들기'],['gif','GIF 만들기'],['video','영상 만들기'],['pano','파노라마 만들기']];
 // 열지 않은 사진은 기억해 둔 보정에서 복사한다. p가 없으면 지금 연 사진
 async function copyFrom(p){ if(!p||loaded&&src?.key===p.key) return presets.copy({P,name,key:src?.key||''}); const e=await get('edit:'+p.key); if(e?.size!==p.size) return syncer.say('‘'+p.name+'’에는 복사할 보정이 없어요. 먼저 보정한 다음 복사해 주세요.');
   presets.copy({P:{...ZERO(),...e.p,masks:[...e.find||[],...e.p.masks||[]]},name:p.name,key:p.key}); }
