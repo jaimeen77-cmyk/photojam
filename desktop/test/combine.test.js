@@ -1,7 +1,7 @@
-// 초점 합성과 파노라마의 계산(web/align.js, stack.js, pano.js). 만든 무늬를 돌려 찍고 흐리게 해서, 구한 값이 넣은 값과 맞는지 본다
+// 초점 합성, HDR, 파노라마의 계산(web/align.js, stack.js, hdr.js, pano.js). 만든 무늬를 돌려 찍고 흐리게 해서, 구한 값이 넣은 값과 맞는지 본다
 const test = require('node:test'), assert = require('node:assert/strict'), path = require('node:path');
-globalThis.self = globalThis; for (const f of ['align', 'stack', 'pano']) require(path.join(__dirname, '../../web/' + f + '.js'));
-const A = PhotoAlign, S = PhotoStack, Q = PhotoPano;
+globalThis.self = globalThis; for (const f of ['align', 'stack', 'hdr', 'pano']) require(path.join(__dirname, '../../web/' + f + '.js'));
+const A = PhotoAlign, S = PhotoStack, Q = PhotoPano, D = PhotoHdr;
 
 // 크고 작은 얼룩이 섞인 무늬. 어느 자리든 색을 물을 수 있다
 const N = 256, noise = (() => { const r = A.random(5); return Float32Array.from({ length: N * N }, () => r()); })();
@@ -24,6 +24,38 @@ test('초점 합성: 자리마다 또렷한 사진을 고르고, 섞는 비율�
   const p = new S.Pick(w, h); [half(sharp, dull), half(dull, sharp)].forEach((s, i) => { const E = new Float32Array(w * h); S.sharp(s.d, w, h, 1, E, w); p.add(i, E, 3); }); p.tidy();
   let ok = 0, all = 0; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (Math.abs(x - w / 2) > 8) { all++; ok += p.at[y * w + x] === +(x > w / 2); } assert.ok(ok / all > .98, String(ok / all));
   const m = p.weight(0, 4), n = p.weight(1, 4); for (let i = 0; i < m.length; i += 97) assert.ok(Math.abs(m[i] + n[i] - 1) < 1e-3); assert.equal(p.weight(5, 4), null);
+});
+
+// 왼쪽은 그늘, 오른쪽은 하늘처럼 밝은 곳이 있는 풍경을 노출만 달리해 찍는다. 밝기는 빛의 세기(0~)
+const light = (x, y) => (.25 + tone(x, y) / 255) * (x > 0 ? 1.6 : .05), film = v => 255 * Math.min(1, v) ** (1 / 2.2), lit = (w, h, ev, x = 0, y = 0, who = null) => { const d = new Uint8ClampedArray(w * h * 4); for (let j = 0, o = 0; j < h; j++) for (let i = 0; i < w; i++, o += 4) { const a = i - (w - 1) / 2, b = j - (h - 1) / 2, v = (who !== null && Math.hypot(a - who, b - 60) < 16 ? .012 : light(a + x, b + y)) * 2 ** ev; d[o] = film(v); d[o + 1] = film(v * .9); d[o + 2] = film(v * .8); d[o + 3] = 255; } return { w, h, d }; }; // 노출이 달라도 색의 비율은 같다
+const cells = s => { const c = new Uint16Array(s.w * s.h * 3); for (let i = 0; i < s.w * s.h; i++) for (let q = 0; q < 3; q++) c[i * 3 + q] = s.d[i * 4 + q] * 256; return { c }; };
+const spot = (m, x, y, r = 6) => { let v = 0, n = 0; for (let b = y - r; b <= y + r; b++) for (let a = x - r; a <= x + r; a++) { v += m.out[0][b * m.w + a]; n++; } return v / n; };
+
+test('HDR: 밝기가 달라도 맞추고, 딴 사진은 뺀다', () => {
+  const w = 480, h = 320, l = [lit(w, h, 2, 5, -3), lit(w, h, -2, -4, 2), lit(w, h, 0), shot(w, h, (a, b) => tone(a * 1.4 + 900, b * 1.4 - 700))], p = D.line(l.slice(0, 3));
+  const of = i => i === p.ref ? { x: 0, y: 0 } : p.at[i], X = [5, -4, 0], Y = [-3, 2, 0]; assert.ok(p.spread > 40);
+  for (const i of [0, 1, 2]) { assert.ok(p.at[i], i + '번'); assert.ok(Math.abs(of(i).x + X[i] - X[p.ref]) < .35 && Math.abs(of(i).y + Y[i] - Y[p.ref]) < .35, i + ' 자리 ' + of(i).x + ',' + of(i).y); }
+  const q = D.line(l); assert.equal(q.at.filter(Boolean).length, 3); assert.equal(q.at[3], null);
+});
+
+test('HDR: 피라미드를 나눴다 합치면 그대로이고, 세기가 0이면 기준 사진이다', () => {
+  for (const [w, h] of [[61, 44], [64, 33]]) { const a = Float32Array.from({ length: w * h }, (_, i) => noise[i]), d = D.down(a, w, h), b = D.up(d, w, h), [, [W, H]] = D.sizes(w, h); assert.equal(d.length, W * H); assert.equal(b.length, a.length); const one = D.up(D.down(new Float32Array(w * h).fill(.7), w, h), w, h); assert.ok(one.every(v => Math.abs(v - .7) < 1e-5)); }
+  const w = 200, h = 140, l = [-2, 0, 2].map(e => lit(w, h, e)), m = new D.Mix(l.map(cells), 1, w, h).run({ power: 0 }); let e = 0; for (let i = 0; i < w * h; i++) e = Math.max(e, Math.abs(m.out[0][i] - l[1].d[i * 4])); assert.ok(e < .1, '차이 ' + e);
+});
+
+test('HDR: 그늘과 하늘의 무늬를 모두 살리고, 움직인 것은 기준 사진의 것만 남긴다', () => {
+  const w = 360, h = 240, l = [-2, 0, 2].map(e => lit(w, h, e)), m = new D.Mix(l.map(cells), 1, w, h).run({}), sd = (get, x0) => { let s = 0, t = 0, n = 0; for (let y = 30; y < h - 30; y++) for (let x = x0; x < x0 + 100; x++) { const v = get(y * w + x); s += v; t += v * v; n++; } return [s / n, Math.sqrt(t / n - (s / n) ** 2)]; };
+  const mid = x => sd(i => l[1].d[i * 4], x), out = x => sd(i => m.out[0][i], x); assert.ok(out(30)[0] > mid(30)[0] + 15, '그늘이 밝아진다 ' + mid(30) + ' / ' + out(30)); assert.ok(out(230)[1] > mid(230)[1] * 3, '하얗게 날아간 곳의 무늬가 살아난다 ' + mid(230) + ' / ' + out(230)); assert.ok(m.ghost.every(g => !g), '움직인 것이 없으면 찾지 않는다');
+  // 그늘에서 사람이 -140, -100, -60 자리로 걸어간다
+  const r = [-2, 0, 2].map((e, k) => lit(w, h, e, 0, 0, -140 + k * 40)), fix = new D.Mix(r.map(cells), 1, w, h).run({}), keep = new D.Mix(r.map(cells), 1, w, h).run({ ghost: 'keep' }), y = 60 + h / 2, at = [-140, -100, -60].map(x => x + w / 2);
+  for (const k of [0, 2]) { const d = Math.abs(spot(fix, at[k], y) - spot(m, at[k], y)), o = Math.abs(spot(keep, at[k], y) - spot(m, at[k], y)); assert.ok(d < 14, k + ' 흔적 ' + d); if (k === 2) assert.ok(o > 25, '그대로 합치면 흔적이 남는다 ' + o); }
+  assert.ok(spot(m, at[1], y) - spot(fix, at[1], y) > 20, '기준 사진의 사람은 남는다');
+});
+
+test('HDR: 한 장의 색을 크게 바꿔도 움직인 것으로 보지 않는다', () => {
+  const w = 360, h = 240, color = (a, b) => (b < -20 ? [.25, .3, .38] : a < -90 && b < 50 ? [.6, .14, .08] : a > 70 && b < 50 ? [.3, .1, .06] : b > 70 ? [.1, .15, .05] : [.5, .48, .45]).map(v => v * (.5 + tone(a, b) / 255)); // 하늘, 빨간 집, 지붕, 풀, 벽
+  const snap = (ev, tint, who) => { const d = new Uint8ClampedArray(w * h * 4); for (let y = 0, o = 0; y < h; y++) for (let x = 0; x < w; x++, o += 4) { const a = x - w / 2, b = y - h / 2; let c = Math.hypot(a - who, b) < 14 ? [.02, .6, .02] : color(a, b); if (tint) { const l = (c[0] + c[1] + c[2]) / 3; c = c.map((v, q) => Math.max(0, l + (v - l) * 1.5) * [1.1, .8, 1.1][q]); } for (let q = 0; q < 3; q++) d[o + q] = film(c[q] * 2 ** ev); d[o + 3] = 255; } return { w, h, d }; };
+  for (const edited of [false, true]) { const m = new D.Mix([snap(-1.5, false, -90), snap(0, edited, 0), snap(1.5, false, 90)].map(cells), 1, w, h).run({}); for (const [k, who] of [[0, -90], [2, 90]]) { const g = m.ghost[k]; assert.ok(g, k + '번에서 움직인 것을 찾는다'); let wrong = 0; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const a = x - w / 2, b = y - h / 2; if (Math.hypot(a - who, b) > 45 && Math.hypot(a, b) > 45 && g.m[y * w + x] > .5) wrong++; } assert.ok(wrong < w * h * .02, k + '번에서 잘못 본 곳 ' + wrong / w / h); for (const x of [who, 0]) assert.ok(g.m[h / 2 * w + w / 2 + x] > .9, k + '번에서 놓친 것 ' + x); } }
 });
 
 test('파노라마: 화각과 방향을 찾고, 밝기가 달라도 이음매 없이 잇고, 이어지지 않는 사진은 뺀다', () => {
