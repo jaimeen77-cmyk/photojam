@@ -50,7 +50,7 @@ async function place(t,g,read,m){ const {val}=t; await read.take?.(2,t,g);
 // 카메라 이름부터 촬영 값, 위치까지 m에 채운다
 async function exif(read,base,m){
   const x=await tiff(read,base), t=await x.dir(x.first), num=async k=>first(await x.val(t,k)), sub=async(k,fn)=>{ const at=await num(k); if(at) try{ await fn(x,await x.dir(at)); }catch(e){ skip(e); } };
-  await read.take?.(0,x,t); put(m,'make',await x.val(t,0x10f)); put(m,'cam',await x.val(t,0x110)); put(m,'turn',await num(0x112)); put(m,'stars',await num(0x4746));
+  await read.take?.(0,x,t); put(m,'make',await x.val(t,0x10f)); put(m,'cam',await x.val(t,0x110)); put(m,'turn',await num(0x112)); put(m,'soft',await x.val(t,0x131)); put(m,'stars',await num(0x4746));
   const xmp=t.get(0x2bc); if(xmp&&xmp.n<BLOCK) try{ stars(await read(base+xmp.at,xmp.n),m); }catch(e){ skip(e); }
   await sub(0x8769,(x,d)=>shot(x,d,read,base,m)); await sub(0x8825,(x,d)=>place(x,d,read,m));
   return {t,num};

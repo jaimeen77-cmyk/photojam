@@ -224,7 +224,7 @@ const low=async b=>{ const i=b&&await createImageBitmap(b).catch(()=>null); if(!
 // auto: 설정의 RAW 기본 프리셋에 든 마스크라는 표시. 찾은 것을 사진의 처음 모습에도 넣고, 보정한 것으로 치지 않는다
 let loose={}; // "열기"로 연 사진은 src가 없어서 여기에 둔다
 async function finish(was){ const s=src||loose, shot=seq; if(was&&!at){ hist=[{...ZERO(),...was},clone(P)]; at=1; sync(); } if(!s.find){ if(!src) return; if(s.rough||await low(s.img)){ if(src!==s) return; s.rough=false; stampT=setTimeout(stamp,700); } return; }
-  if(applying) return; applying=true;
+  while(applying){ await new Promise(r=>setTimeout(r,50)); if(shot!==seq||!s.find) return; } applying=true; // 앞 사진의 자리를 찾는 일이 덜 끝났으면 기다린다. 그냥 두면 이 사진에는 마스크가 들어가지 않는다
   try{ const r=await refit(s.find); if(!r||shot!==seq) return; s.find=null; s.rough=false; if(s.auto){ s.auto=false; const was=base(), out=r.out.map(m=>({...m,pre:true})), {id,name}=first, add=p=>{ const q={...p,masks:[...PhotojamMasks.copy(out),...p.masks].slice(0,16)}; if(out.length&&(!p.pre||p.pre.key===id)) q.pre={key:id,name,amt:100,from:{},to:{},...p.pre,masks:Object.fromEntries(out.map(m=>[m.id,m.amt]))}; q.log=applied.order(p.log,q); return q; };
       hist=hist.map((h,i)=>i===at||alike(h,was)?add(h):h); P=clone(hist[at]); first={...first,p:add(was),find:null}; if(!clean()) remember(true); }
     else { P.masks=[...r.out,...P.masks].slice(0,16); P.log=applied.order(P.log,P); hist[at]=clone(P); remember(true); } if(src) put('src',s); sync(); say(r.lost.length?'이 사진에서 찾지 못해 마스크를 뺐어요: '+r.lost.join(', ')+'.':'',7000); }
@@ -517,7 +517,7 @@ async function openNas(p,img=''){
   catch(e){ if(!e.nas) console.error(e); if(mine()){ waiting(null); lib.opened(src?.key); say(e.say?e.message:local?'파일을 읽지 못했어요. 옮겼거나 지워졌으면 새로고침을 눌러 주세요.':'시놀로지에서 사진을 받지 못했어요. '+(e.nas?e.message:''),8000); } }
   finally{ if(me===fetching){ picking=false; redo(); } } }
 const ns=nasApi?PhotojamNas(nasApi,p=>{ lib.closeTree(); openNas(p); }):null; // 휴대폰에서 폴더창이 연 사진을 가리지 않게 접는다
-const lib=ns?PhotojamLibrary(ns,folders,{open:openNas,peek:img=>waiting(img),menu:(e,t)=>menuAt(e,t),folderMenu:(e,name,items)=>menu.open(e,name,items),sync:(l,grid)=>syncer.open(l,grid).catch(console.error),work:on=>applied?.open(on),ready:p=>ahead.ready(p),make:(l,day,kind)=>{ ahead.stop(); maker.open(l,day,kind).catch(console.error); },save:()=>$('save').click(), play:p=>player.open(p),poster:p=>player.poster(p),picture:async(k,p)=>{ const e=await get('edit:'+k); return e?.img||(e?.rough&&p?syncer.sketch(p):null); }, read:(dir,r)=>relay?.folder(dir,r.items,r.side), rated:(p,n)=>relay?.touch(p.key,'star',n,p.size),
+const lib=ns?PhotojamLibrary(ns,folders,{open:openNas,peek:img=>waiting(img),menu:(e,t)=>menuAt(e,t),folderMenu:(e,name,items)=>menu.open(e,name,items),sync:(l,grid)=>syncer.open(l,grid).catch(console.error),work:on=>applied?.open(on),ready:p=>ahead.ready(p),make:(l,day,kind)=>{ ahead.stop(); maker.open(l,day,kind).catch(console.error); },save:()=>$('save').click(), play:p=>player.open(p),poster:p=>player.poster(p),picture:async(k,p)=>{ const e=await get('edit:'+k); return e?.img||(e?.rough&&p&&k[0]==='/'?syncer.sketch(p):null); }, read:(dir,r)=>relay?.folder(dir,r.items,r.side), rated:(p,n)=>relay?.touch(p.key,'star',n,p.size),
   // 옮긴 사진의 보정값과 지우개로 채운 그림을 새 자리로 옮긴다
   async moved(a,b,path,onPc,left,size){ keepHist(); if(src?.key===a&&!left){ src.key=b; src.path=path; src.pc=onPc; put('src',src); showTarget(); } await carry(a,b,left); if(!left) relay?.left(a); const n=lib.given.get(b); if(n!==undefined) relay?.touch(b,'star',n,size); },
   phone:phone||!!cap,
@@ -554,8 +554,12 @@ const maker=lib&&PhotojamMake({ read:readPhoto, head:p=>(p.ref.pc?folders:ns).pa
 if(maker){ PhotojamMakeMovie(maker,{phone}); PhotoCombineKinds(maker,{phone}); if(!phone) PhotojamShift(maker,{isRaw:PhotojamInfo.raw,decode:sensorRaw}); } // 픽셀시프트는 메모리를 많이 써서 PC에서만 된다
 // 사람별로 사진 찾기: 사진 목록이 보이는 동안 얼굴을 찾고, 검색 창에 "사람" 줄을 붙인다
 const facesBox=document.createElement('div'); facesBox.id='people';
-const faces=lib&&PhotojamFaces({box:facesBox,ready:()=>body.classList.contains('gridOn'),changed:()=>lib.filterChanged(),near:()=>lib.photos(),
+const faces=lib&&PhotojamFaces({box:facesBox,ready:()=>body.classList.contains('gridOn')&&!cull?.running,changed:()=>lib.filterChanged(),near:()=>lib.photos(),
   async look(p){ if(!p.ref.pc) return PhotojamFaces.picture(await ns.thumb(p.ref,true),0); const t=await folders.thumb(p.ref.path,true); if(!t) throw new Error('no thumb'); return t instanceof Blob?PhotojamFaces.picture(t,0):PhotojamFaces.picture(t.data,t.turn); }});
+// 사진 고르기: 연사 묶기, 흔들림과 눈 감음 찾기, 추천, 고름과 버림. 이 기기의 사진은 원본에서 재서 더 정확하다
+const cull=lib&&PhotojamCull({ready:()=>body.classList.contains('gridOn'),photos:()=>lib.photos(),near:()=>lib.near(),changed:top=>lib.cullChanged(top),trash:l=>lib.trash(l),back:()=>lib.unflag(),facts:async p=>(await lib.facts(p)).m,
+  async look(p){ if(!p.ref.pc) return PhotojamFaces.picture(await ns.thumb(p.ref,true),0); const t=await folders.thumb(p.ref.path,true); if(!t) throw new Error('no thumb'); return t instanceof Blob?PhotojamFaces.picture(t,0,2560,4e6):PhotojamFaces.picture(t.data,t.turn,2560,4e6); }});
+if(cull) lib.setCull(cull);
 if(faces){ lib.addFilter({id:'people',name:'사람',el:facesBox,on:()=>faces.active,test:faces.test,text:faces.text,clear:faces.clear}); lib.onBook(faces.feed); lib.onDrop(faces.drop);
   document.addEventListener('photojam-photo',e=>{ const d=faces.who(e.detail); $('infoMore')?.replaceChildren(...(d?[d]:[])); }); }
 if(ns){ $('nasBtn').onclick=()=>ns.open().catch(e=>{ console.error(e); say(e.message,6000); });
@@ -677,7 +681,7 @@ let tabbed=false; addEventListener('keydown',e=>{ if(e.key==='Tab') tabbed=true;
 // 위쪽 단추로 연 창을 닫으면 초점이 그 단추로 돌아와 화살표와 별점 글쇠를 가로챈다. Tab으로 고른 단추만 그대로 둔다
 document.addEventListener('close',()=>{ const f=document.activeElement; if(!tabbed&&f?.closest('body>header')) f.blur(); },true);
 addEventListener('keydown',e=>{ if(document.querySelector('dialog[open]')) return; const m=e.ctrlKey||e.metaKey, k=e.key.toLowerCase(), text=!!e.target.matches?.('textarea,input:not([type=range],[type=checkbox],[type=number])'), inGrid=body.classList.contains('gridOn');
-  if(m&&(k==='z'||k==='y')&&(text||inGrid)){ if(!text){ e.preventDefault(); keysOn.tip('실행 취소는 보정 화면에서 할 수 있어요'); } return; } // 목록에서는 보이지 않는 사진의 보정이 취소되지 않게 한다
+  if(m&&(k==='z'||k==='y')&&(text||inGrid)){ if(!text){ e.preventDefault(); if(k!=='z'||e.shiftKey||!lib?.unflag()) keysOn.tip(k==='z'&&!e.shiftKey?'되돌릴 고름, 버림 표시가 없어요. 보정은 보정 화면에서 되돌려요':'다시 실행은 보정 화면에서 할 수 있어요'); } return; } // 목록에서는 고름과 버림 표시만 되돌린다. 보이지 않는 사진의 보정은 취소하지 않는다
   if(m&&k===','){ e.preventDefault(); setBox?.open(); } else if(m&&k==='z'){ e.preventDefault(); e.shiftKey?step(1):undo(); } else if(m&&k==='y'){ e.preventDefault(); step(1); }
   else if(m&&e.shiftKey&&e.code==='KeyC'){ e.preventDefault(); if(!body.classList.contains('gridOn')) presets.copy(); } else if(m&&e.shiftKey&&e.code==='KeyV'){ e.preventDefault(); if(!body.classList.contains('gridOn')) presets.paste(); else if(lib) syncer.open(lib.picked().filter(p=>!PhotojamSynology.movie(p.name)),true).catch(console.error); }
   else if(m&&k==='o'){ e.preventDefault(); $('open').click(); } else if(m&&k==='s'){ e.preventDefault(); $('save').click(); }

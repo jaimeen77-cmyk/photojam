@@ -27,7 +27,7 @@ test('지도 주소에는 숫자만 들어간다', () => { assert.match(mapUrl('
 const JPG = Buffer.from('ffd8ffe000104a46494600010100000100010000ffc0000b080030004001011100ffda0002ffd9', 'hex');
 const moved = async (b, blob = new Blob([JPG], { type: 'image/jpeg' })) => { const m = await out.read(async (at, n) => new Uint8Array(b.subarray(at, at + n)), b.length); return m && Buffer.from(await (await out.put(blob, out.tiff(m, 64, 48))).arrayBuffer()); };
 test('촬영 정보를 새 JPEG로 옮긴다: 방향은 바로, 크기는 새 파일의 것', async () => {
-  for (const b of [jpeg(SHOT, { w: 8640, h: 5760 }), tiff(SHOT), tiff(SHOT, 200000)]) { const want = await read(b)[0], o = await moved(b), got = await read(o)[0]; assert.deepEqual(got, { ...want, w: 64, h: 48 }); assert.ok(o.subarray(0, 20).equals(JPG.subarray(0, 20)) && o.subarray(-19).equals(JPG.subarray(20)), '그림은 그대로다'); assert.equal(o.readUInt16LE(o.indexOf(Buffer.from([0x12, 1, 3, 0])) + 8), 1); }
+  for (const b of [jpeg(SHOT, { w: 8640, h: 5760 }), tiff(SHOT), tiff(SHOT, 200000)]) { const want = await read(b)[0], o = await moved(b), got = await read(o)[0]; assert.deepEqual(got, { ...want, soft: 'Photojam', w: 64, h: 48 }); assert.ok(o.subarray(0, 20).equals(JPG.subarray(0, 20)) && o.subarray(-19).equals(JPG.subarray(20)), '그림은 그대로다'); assert.equal(o.readUInt16LE(o.indexOf(Buffer.from([0x12, 1, 3, 0])) + 8), 1); }
 });
 test('루믹스의 렌즈 이름도 옮기고 제조사 칸은 옮기지 않는다', async () => { const o = await moved(jpeg({ make: 'Panasonic', cam: 'DMC-GX85', mm: [25, 1], maker: 'LUMIX G 25/F1.7' }, { w: 40, h: 30 })); assert.equal((await read(o)[0]).lens, 'LUMIX G 25/F1.7'); assert.ok(!o.includes('Panasonic\0\0\0')); });
 test('바이트 순서가 거꾸로인 파일(니콘, 캐논)도 옮긴다', async () => {
