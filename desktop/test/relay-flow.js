@@ -25,6 +25,9 @@ const exp = (p, v) => p.waitForFunction(v => document.getElementById('expN').val
     await slide(ph, '2'); await until(() => notes().length === 2 && notes().some(f => /"exp":2/.test(s.files.get(f))), '휴대폰에서 올리기'); await back(pc); await exp(pc, '2'); await text(pc, 'msg', '다른 기기에서 한 보정을 이어서 불러왔어요'); await shot(pc, 'relay-PC'); await pc.keyboard.press('Control+z'); await exp(pc, '1');
     // 되돌린 것도 나중에 한 일이라 휴대폰으로 간다
     await until(async () => { await back(ph); return await ph.inputValue('#expN') === '1'; }, 'PC에서 되돌린 것이 휴대폰으로');
+    // 두 기기에 같은 사진을 열어 둔 채로 서로 다른 값을 고친다. 아무것도 누르지 않아도 둘 다 이어받는다
+    const put = (p, k, v) => p.evaluate(([k, v]) => { const i = document.getElementById(k + 'N'); i.value = v; for (const t of ['input', 'change']) i.dispatchEvent(new Event(t, { bubbles: true })); }, [k, v]), both = p => until(() => p.evaluate(() => document.getElementById('conN').value === '43' && document.getElementById('satN').value === '54'), '두 기기의 보정 합치기');
+    await put(pc, 'con', '43'); await put(ph, 'sat', '54'); await Promise.all([both(pc), both(ph)]); await shot(ph, 'relay-합침'); await put(pc, 'con', '0'); await put(pc, 'sat', '0');
     // 다시 켠 뒤에도 그대로
     await pc.reload(); await pc.waitForSelector('html.in'); await text(pc, 'fileName', '바다.jpg'); await exp(pc, '1');
     // 설정

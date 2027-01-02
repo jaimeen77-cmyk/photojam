@@ -59,3 +59,16 @@ test('기록 폴더는 목록에 나오지 않고, 이름으로 밖에 나갈 �
   const n = await setup(t), a = await device(t, n); await a.scan(); a.edit(A, { exp: 1 }); await a.done(); const r = (await a.nas.scan(D)).ok; assert.ok(r.side); assert.ok(!r.folders.some(f => f.name === '.photojam')); assert.ok(!(await a.nas.folders(D)).ok.length);
   for (const x of ['../x', 'a', 'aaaaaaaaaaaa/..', 'aaaaaaaaaaaa-.']) assert.equal((await a.nas.noteWrite(D, x, '')).error?.code, 'bad-name', x); assert.ok([...n.state.files.keys()].every(f => !f.endsWith('x.json')));
 });
+test('두 기기가 같은 사진의 다른 값을 고치면 둘 다 남고, 같은 값은 나중 것이 남는다', async t => {
+  const n = await setup(t), ca = { t: 1000 }, cb = { t: 1000 }, a = await device(t, n, { clock: ca }), b = await device(t, n, { clock: cb }); await a.scan(); await b.scan(); const p = d => { const { exp, sat } = d.vals.edit.get(A)?.p || ZERO(); return [exp, sat]; };
+  a.edit(A, { exp: 1, sat: 5 }); await a.done(); await b.look(A); assert.deepEqual(p(b), [1, 5]);
+  // a가 노출을 되돌리고, 그것을 모르는 b가 채도를 고친다
+  ca.t = 2000; a.edit(A, { sat: 5 }); await a.done(); cb.t = 3000; b.edit(A, { exp: 1, sat: 30 }); await b.done(); await b.look(A); await a.scan(); await until(() => p(a)[1] === 30, '합치기'); assert.deepEqual(p(a), [0, 30]); await b.scan(); await until(() => p(b)[0] === 0, '합치기'); assert.deepEqual(p(b), [0, 30]);
+  const w = [a.writes.length, b.writes.length]; for (const d of [a, b, a, b]) { await d.look(A); await d.done(); } assert.deepEqual([a.writes.length, b.writes.length], w, '합친 뒤에는 조용하다');
+  // 먼저 고친 것이 늦게 도착해도 들어간다
+  ca.t = 4000; cb.t = 5000; n.state.denied = f => f.includes('.photojam'); a.edit(A, { exp: 2, sat: 30 }); await a.relay.flush(); await until(() => a.relay.state.trouble, '막힘'); n.state.denied = null; b.edit(A, { sat: 31 }); await b.done(); await a.look(A); await a.done(); await b.look(A); assert.deepEqual(p(a), [2, 31]); assert.deepEqual(p(b), [2, 31]);
+  // 큰 값(마스크)과 함께, 그리고 초기화
+  const masks = [{ id: 'm', d: 'A'.repeat(20000) }]; ca.t = 6000; cb.t = 7000; a.edit(A, { exp: 2, sat: 31, masks }); await a.done(); b.edit(A, { exp: 2, sat: 40 }); await b.done(); await b.look(A); await a.look(A); for (const d of [a, b]) { assert.deepEqual(p(d), [2, 40]); assert.deepEqual(d.vals.edit.get(A).p.masks, masks); }
+  ca.t = 8000; a.edit(A, null); await a.done(); await b.look(A); assert.ok(!b.vals.edit.has(A)); cb.t = 9000; b.edit(A, { exp: 0.5 }); await b.done(); await a.look(A); assert.deepEqual(p(a), [0.5, 0]);
+  const c = await device(t, n); await c.scan(); await until(() => c.vals.edit.has(A), '새 기기'); assert.deepEqual(p(c), [0.5, 0]);
+});

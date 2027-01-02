@@ -526,13 +526,15 @@ const lib=ns?PhotojamLibrary(ns,folders,{open:openNas,peek:img=>waiting(img),men
 const came=new Map(); // 다른 기기에서 보정이 온 횟수
 if(ns) relay=PhotojamRelay({store:{get,put:keepIn,keys},on:()=>PhotojamSettings.relay==='on',said:()=>setBox?.relay(),api:{list:ns.notes,read:ns.noteRead,write:ns.noteWrite},fields:{
   edit:{...PhotojamRelay.edits(ZERO,LIMIT),async read(k,size){ const e=await get('edit:'+k); return e?.size===size?e:undefined; },
-    async write(k,e,size){ came.set(k,(came.get(k)||0)+1); await(e?keepIn('edit:'+k,{...e,size,img:null,rough:true}):drop('edit:'+k)); lib.edited(k,!!e); if(src?.key===k){ clearTimeout(stampT); stampT=0; src.turn=(src.turn||0)+1; arrived(k).catch(console.error); } }}, // 그리던 작은 그림은 옛 보정이라 버린다
+    async write(k,e,size){ came.set(k,(came.get(k)||0)+1); const done=e?keepIn('edit:'+k,{...e,size,img:null,rough:true}):drop('edit:'+k); if(src?.key===k){ clearTimeout(stampT); stampT=0; src.turn=(src.turn||0)+1; arrived(k,e&&{...e,size}).catch(console.error); } await done; lib.edited(k,!!e); }}, // 보고 있는 사진은 기다리지 않고 바로 바꾼다. 그 틈에 고치면 옛 값이 새것으로 적힌다. 그리던 작은 그림은 옛 보정이라 버린다
   star:{...PhotojamRelay.stars,read:async k=>lib.given.get(k),async write(k,n){ lib.starred(k,n||0); }}}});
 // 지금 보고 있는 사진을 다른 기기에서 고쳤다. 화면을 그 보정으로 바꾸되, 실행 취소로 돌아갈 수 있게 한 단계로 더한다
-async function arrived(key){ while(applying) await new Promise(r=>setTimeout(r,300)); const e=await get('edit:'+key); if(src?.key!==key||!loaded||picking) return; const r=e?.size===src.size?e.fresh?onto(first,e):{p:e.p,find:e.find||null}:null, q=r?{...ZERO(),...r.p}:base(); if(alike(q,P)&&!r?.find) return;
+async function arrived(key,e){ if(e===undefined||applying){ while(applying) await new Promise(r=>setTimeout(r,300)); e=await get('edit:'+key); } if(src?.key!==key||!loaded||picking) return; const r=e?.size===src.size?e.fresh?onto(first,e):{p:e.p,find:e.find||null}:null, q=r?{...ZERO(),...r.p}:base(); if(alike(q,P)&&!r?.find) return;
   if(cropping) go('edit'); clearTimeout(stampT); stampT=0; Object.assign(src,{img:null,find:r?.find||null,auto:false,rough:!!r}); P=clone(q); P.log=applied.order(P.log,P); hist=[...hist.slice(Math.max(0,at-99),at+1),clone(P)]; at=hist.length-1; ratio=0;
   put('params',kept()); clearTimeout(histSaveT); histSaveT=setTimeout(keepHist,1000); sync(); drawPresets(); say('다른 기기에서 한 보정을 이어서 불러왔어요',4000); finish(); }
-if(relay){ addEventListener('focus',()=>relay.again()); addEventListener('online',()=>relay.again()); addEventListener('pagehide',()=>relay.flush()); document.addEventListener('visibilitychange',()=>{ document.hidden?relay.flush():relay.again(); }); setInterval(()=>{ if(!document.hidden) relay.again(false); },60000); } // 뒤의 것은 아직 못 올린 것만
+if(relay){ addEventListener('focus',()=>relay.again()); addEventListener('online',()=>relay.again()); addEventListener('pagehide',()=>relay.flush()); document.addEventListener('visibilitychange',()=>{ document.hidden?relay.flush():relay.again(); }); setInterval(()=>{ if(!document.hidden) relay.again(false); },60000);
+  // 앱을 쓰는 동안에는 보고 있는 사진을 10초, 목록의 폴더를 30초마다 본다. 손을 뗀 지 3분이 지나면 시놀로지의 디스크가 쉴 수 있게 멈춘다
+  let used=Date.now(), n=0; for(const t of ['pointerdown','pointermove','keydown','wheel']) addEventListener(t,()=>{ if(Date.now()-used>180000) relay.again(); used=Date.now(); },{passive:true,capture:true}); setInterval(()=>{ if(!document.hidden&&Date.now()-used<180000) relay.watch(src?.key,++n%3?0:12); },10000); } // 뒤의 것은 아직 못 올린 것만
 // 고른 사진으로 GIF, 영상 만들기 (make.js). 만든 파일은 첫 사진이 있는 폴더에 넣고 목록을 새로 고친다
 const folderOf=p=>p.ref.path.slice(0,p.ref.path.lastIndexOf('/'));
 const player=PhotojamPlayer({read:p=>readPhoto(p),store:{get,put}});
