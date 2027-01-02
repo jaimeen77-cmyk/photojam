@@ -28,19 +28,36 @@ const run=(name,x,n)=>photoAI.run(name,{x:{data:x,dims:[1,n,n,3]}});
 
 const LAYERS=['face','body','hair','cloth']; // 네모마다 찾은 자리 그림
 const ANCHORS=[]; for(const [g,n] of [[16,2],[8,6]]) for(let y=0;y<g;y++) for(let x=0;x<g;x++) for(let i=0;i<n;i++) ANCHORS.push([(x+.5)/g,(y+.5)/g]);
-// 네모 하나에서 얼굴을 찾는다. 모델은 네모의 1/6보다 작은 얼굴을 놓치므로, find가 사진을 나눠 여러 번 부른다
-async function detect(pyr,x,y,s,out){ const {box,score}=await run('face',crop(pyr,x,y,s,0,128,2,-1),128), b=box.data;
-  for(let i=0;i<896;i++){ const p=sig(score.data[i]); if(p<.55) continue; const j=i*16, at=(q,a)=>(b[j+q]/128+ANCHORS[i][a]-.5)*s+(a?y:x);
-    out.push({p,x:at(0,0),y:at(1,1),s:Math.max(b[j+2],b[j+3])/128*s,a:Math.atan2(at(7,1)-at(5,1),at(6,0)-at(4,0))}); } }
+// 네모 하나에서 얼굴을 찾는다. 모델은 네모의 1/6보다 작은 얼굴을 놓치므로, scan이 사진을 나눠 여러 번 부른다
+// t: 네모를 돌린 각도. 모델은 많이 기운 얼굴을 놓친다. e, o, m: 두 눈의 가운데, 코, 입. a, b: 얼굴의 기울기를 두 눈으로 잰 것과 눈에서 입으로 잰 것
+async function detect(pyr,x,y,s,out,t=0,least=.55){ const {box,score}=await run('face',crop(pyr,x,y,s,t,128,2,-1),128), b=box.data, c=Math.cos(t), n=Math.sin(t);
+  for(let i=0;i<896;i++){ const p=sig(score.data[i]); if(p<least) continue; const j=i*16, at=q=>{ const u=(b[j+q]/128+ANCHORS[i][0]-.5)*s, v=(b[j+q+1]/128+ANCHORS[i][1]-.5)*s; return [x+c*u-n*v,y+n*u+c*v]; }, [X,Y]=at(0), l=at(4), r=at(6), m=at(10), e=[(l[0]+r[0])/2,(l[1]+r[1])/2];
+    out.push({p,x:X,y:Y,s:Math.max(b[j+2],b[j+3])/128*s,a:Math.atan2(r[1]-l[1],r[0]-l[0]),b:Math.atan2(e[0]-m[0],m[1]-e[1]),t,e,o:at(8),m}); } }
+// 사진을 긴 변의 1/n인 네모로 나눠 찾는다. step: 네모를 옮기는 거리(네모의 크기가 1)
+async function scan(pyr,n,step,out,t,least){ const {w,h}=pyr[0], s=Math.max(w,h)/n, st=s*step, nx=Math.max(1,Math.ceil((w-s)/st-.01)+1), ny=Math.max(1,Math.ceil((h-s)/st-.01)+1);
+  for(let j=0;j<ny;j++) for(let i=0;i<nx;i++) await detect(pyr,nx>1?s/2+(w-s)*i/(nx-1):w/2,ny>1?s/2+(h-s)*j/(ny-1):h/2,s,out,t,least); }
+// 같은 얼굴을 여러 번 찾은 것 가운데 가장 확실한 것만 남긴다
+const best=found=>{ const pick=[]; for(const f of found.sort((a,b)=>b.p-a.p)) if(!pick.some(g=>same(f,g))) pick.push(f); return pick; };
 const same=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)<Math.max(a.s,b.s)*.45;
-// 점 478개를 두 번 찾는다. 두 번째는 첫 결과로 네모를 다시 맞춰서 더 정확하다
-async function landmarks(pyr,f,least=0){ let {x,y,s,a}=f; s*=1.5; let q=null;
-  for(let t=0;t<2;t++){ const {points,score}=await run('landmarks',crop(pyr,x,y,s,a,256),256); if(score.data[0]<least) return null;
+// 점 478개를 두 번 찾는다. 두 번째는 첫 결과로 네모를 다시 맞춰서 더 정확하다. least: 모델이 얼굴이라고 보는 정도(시그모이드 전이라 0이 반반이다)가 이보다 낮으면 null
+async function landmarks(pyr,f,least=0){ let {x,y,s,a}=f, sure=0; s*=1.5; let q=null;
+  for(let t=0;t<2;t++){ const {points,score}=await run('landmarks',crop(pyr,x,y,s,a,256),256); sure=score.data[0]; if(sure<least) return null;
     const c=Math.cos(a), n=Math.sin(a), d=points.data; q=new Float32Array(956); for(let i=0;i<478;i++){ const u=(d[i*3]/256-.5)*s, v=(d[i*3+1]/256-.5)*s; q[i*2]=x+c*u-n*v; q[i*2+1]=y+n*u+c*v; }
     a=Math.atan2(q[263*2+1]-q[33*2+1],q[263*2]-q[33*2]); const C=Math.cos(a), S=Math.sin(a); let lo=[1e9,1e9], hi=[-1e9,-1e9];
     for(let i=0;i<468;i++){ const u=[C*q[i*2]+S*q[i*2+1],-S*q[i*2]+C*q[i*2+1]]; for(const k of [0,1]){ lo[k]=Math.min(lo[k],u[k]); hi[k]=Math.max(hi[k],u[k]); } }
     const u=(lo[0]+hi[0])/2, v=(lo[1]+hi[1])/2; x=C*u-S*v; y=S*u+C*v; s=Math.max(hi[0]-lo[0],hi[1]-lo[1])*1.5; f={...f,x,y,a,s:s/1.5}; }
-  return {...f,q}; }
+  return {...f,q,sure}; }
+const SURE=.72; // 더 찾을 얼굴은 얼굴 자리 모델이 이만큼 확실하다고 본 것만. 낮추면 손이나 무늬를 얼굴로 잘못 고른다
+const OFF=.15; // settle이 봐주는 거리(얼굴 크기가 1). 바로 찾은 얼굴들은 모두 이 안에 든다
+// 찾은 자리의 피부 그림(얼굴 크기의 2.6배)에서 가운데가 얼굴 피부로 보이는 정도(0~1). 손, 발, 바퀴, 무늬를 얼굴로 잘못 고른 것을 거른다
+// 아주 작은 얼굴은 피부 모델도 놓치므로, 두 모델 가운데 하나가 아주 확실하다고 보면 이것을 묻지 않는다(사람 없는 사진 165장에서 정한 값)
+function skinny({n,face}){ let t=0,k=0; for(let j=0;j<n;j++) for(let i=0;i<n;i++) if(Math.hypot(i+.5-n/2,j+.5-n/2)<n*.15){ t+=face[j*n+i]; k++; } return t/k/255; }
+// 옆얼굴, 고개 숙인 얼굴, 가린 얼굴은 두 눈으로 잰 기울기가 틀려서 점이 엉뚱한 곳에 붙고, 점 모델도 얼굴이 아니라고 본다
+// 기울기와 크기를 바꿔 가며 맞춰 보고, 눈과 코와 입이 얼굴 자리 모델이 짚은 곳에 가장 가까운 것을 고른다. 다 어긋나면 null
+async function settle(pyr,f){ let top=null;
+  for(const [a,k] of [[f.a,1],[f.b,1],[f.t,1],[f.a,1.33],[f.b,1.33],[f.t,1.33]]){ const g=await landmarks(pyr,{...f,a,s:f.s*k},-1e9), d=[[[33,133,263,362],f.e],[[1],f.o],[[13,14],f.m]].reduce((t,[l,[x,y]])=>{ const c=sum(g.q,l); return t+Math.hypot(c[0]-x,c[1]-y); },0)/3/f.s, v=g.sure-d*40;
+    if(d<OFF&&!(top?.v>=v)) top={...g,v}; if(d<OFF&&g.sure>0) break; }
+  return top; }
 // 네모 하나의 피부: 칸마다 얼굴 피부, 몸 피부, 머리카락, 옷일 확률(0~255). fine이면 머리카락과 옷의 가장자리를 사진의 밝기에 맞춰 다듬는다
 async function skin(pyr,x,y,s,a,fine=true){ const n=256, x0=crop(pyr,x,y,s,a,n), hue=new Float32Array(n*n*2); for(let i=0;i<n*n;i++){ const t=x0[i*3]+x0[i*3+1]+x0[i*3+2]+.02; hue[i*2]=x0[i*3]/t; hue[i*2+1]=x0[i*3+1]/t; }
   const {y:{data:d}}=await run('skin',x0,n), face=new Uint8Array(n*n), body=new Uint8Array(n*n), hair=new Uint8Array(n*n), cloth=new Uint8Array(n*n);
@@ -103,12 +120,13 @@ self.PhotojamPerson={
   // 사진에서 사람을 찾는다. {faces:[점 478개(원본 0~1)], segs, map, body}. rot: 지금 사진을 돌린 횟수(눕혀 찍은 사진은 돌린 뒤에야 얼굴이 바로 선다)
   async find(E,zero,rot=0){
     const P={...zero,masks:[],person:null,crop:FULL,rot}, o=E.outSize(P), k=Math.min(1,1800/Math.max(o.w,o.h)), w=Math.max(1,Math.round(o.w*k)), h=Math.max(1,Math.round(o.h*k)), pyr=pyramid(E.read(P,w,h),w,h), L=Math.max(w,h);
-    const found=[]; for(const n of [1,2,4]){ const s=L/n, st=s*.5, nx=Math.max(1,Math.ceil((w-s)/st-.01)+1), ny=Math.max(1,Math.ceil((h-s)/st-.01)+1);
-      for(let j=0;j<ny;j++) for(let i=0;i<nx;i++) await detect(pyr,nx>1?s/2+(w-s)*i/(nx-1):w/2,ny>1?s/2+(h-s)*j/(ny-1):h/2,s,found); }
-    const pick=[]; for(const f of found.sort((a,b)=>b.p-a.p)) if(!pick.some(g=>same(f,g))) pick.push(f);
-    const faces=[]; for(const f of pick.slice(0,40)){ const g=await landmarks(pyr,f); if(g&&!faces.some(e=>same(e,g))) faces.push(g); }
-    faces.sort((a,b)=>b.s-a.s); faces.length=Math.min(faces.length,16);
-    const segs=[await skin(pyr,w/2,h/2,L,0)], near=[]; for(const [i,f] of faces.entries()) near.push(await skin(pyr,f.x,f.y,f.s*2.6,f.a,i<3));
+    const found=[], faces=[], missed=[], big=(a,b)=>b.s-a.s; for(const n of [1,2,4]) await scan(pyr,n,.5,found);
+    for(const f of best(found).slice(0,40)){ const g=await landmarks(pyr,f); if(!g) missed.push(f); else if(!faces.some(e=>same(e,g))) faces.push(g); }
+    // 바로 찾지 못한 얼굴: 옆얼굴 등, 작은 얼굴, 누운 얼굴. 손으로 맞춘 자리(fix)가 얼굴의 번호를 쓰므로, 더 찾은 얼굴은 늘 뒤에 둔다
+    await scan(pyr,6,.7,missed,0,SURE); for(const t of [1,-1,2]) for(const n of [1,2]) await scan(pyr,n,.5,missed,t*Math.PI/2,SURE);
+    const more=[]; for(const f of best(missed.filter(f=>f.p>=SURE)).slice(0,24)){ if([...faces,...more].some(e=>same(e,f))) continue; const g=await settle(pyr,f); if(!g||[...faces,...more].some(e=>same(e,g))) continue; g.seg=await skin(pyr,g.x,g.y,g.s*2.6,g.a,faces.length+more.length<3); if(!f.t&&(f.p>.9||g.sure>6)||skinny(g.seg)>.5) more.push(g); }
+    faces.sort(big).push(...more.sort(big)); faces.length=Math.min(faces.length,16);
+    const segs=[await skin(pyr,w/2,h/2,L,0)], near=[]; for(const [i,f] of faces.entries()) near.push(f.seg||await skin(pyr,f.x,f.y,f.s*2.6,f.a,i<3));
     // 몸: 얼굴마다 그 아래를 보고, 얼굴이 없으면 사람으로 보이는 곳을 두르는 네모에서 찾는다
     const bodies=[], tries=faces.slice(0,6).map(f=>[f.x-Math.sin(f.a)*f.s*2,f.y+Math.cos(f.a)*f.s*2,f.s*8,f.a,f]); if(!tries.length){ const {n,hair,body,cloth,hn}=segs[0], x=[1e9,-1e9], y=[1e9,-1e9]; for(let j=0;j<n;j++) for(let i=0;i<n;i++){ const p=(i+.5)/n, q=(j+.5)/n; if(Math.max(tap(hair,hn,p,q),tap(cloth,hn,p,q),body[j*n+i])>150){ x[0]=Math.min(x[0],p); x[1]=Math.max(x[1],p); y[0]=Math.min(y[0],q); y[1]=Math.max(y[1],q); } }
       if(x[1]-x[0]>.04) tries.push([w/2+((x[0]+x[1])/2-.5)*L,h/2+((y[0]+y[1])/2-.5)*L,Math.max(x[1]-x[0],y[1]-y[0])*L*1.25,0]); }
@@ -125,7 +143,7 @@ self.PhotojamPerson={
   run, crop,
   // 찾은 결과를 기억해 두었다가 그 사진을 다시 열거나 내보낼 때 쓴다. 찾는 방법을 바꾸면 이름표의 숫자를 올린다
   // 지우개로 더 지우거나 돌린 뒤에도 그대로 쓴다. 보정 화면도 다시 찾기를 누르기 전에는 처음 찾은 자리를 쓰기 때문이다. 얼굴이 하나도 없던 사진만, 돌렸으면 다시 찾는다
-  tag:(name,size,E)=>[name,size,E.w+'x'+E.h,'p1'].join('|'),
+  tag:(name,size,E)=>[name,size,E.w+'x'+E.h,'p2'].join('|'),
   async pack(r,sig){ const all=[], segs=r.segs.map(s=>{ const o={...s}; for(const k of LAYERS) if(s[k]){ all.push(s[k]); o[k]=s[k].length; } return o; });
     return {sig,r:{...r,segs},blob:await new Response(new Blob(all).stream().pipeThrough(new CompressionStream('gzip'))).blob()}; },
   async unpack(old,sig,rot=0){ if(old?.sig!==sig||!old.r.faces.length&&old.r.rot!==rot) return null;

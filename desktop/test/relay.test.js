@@ -57,7 +57,7 @@ test('기기의 기억을 잃어도 시놀로지의 기록을 지우지 않고, 
 });
 test('기록 폴더는 목록에 나오지 않고, 이름으로 밖에 나갈 수 없다', async t => {
   const n = await setup(t), a = await device(t, n); await a.scan(); a.edit(A, { exp: 1 }); await a.done(); const r = (await a.nas.scan(D)).ok; assert.ok(r.side); assert.ok(!r.folders.some(f => f.name === '.photojam')); assert.ok(!(await a.nas.folders(D)).ok.length);
-  for (const x of ['../x', 'a', 'aaaaaaaaaaaa/..', 'aaaaaaaaaaaa-.']) assert.equal((await a.nas.noteWrite(D, x, '')).error?.code, 'bad-name', x); assert.ok([...n.state.files.keys()].every(f => !f.endsWith('x.json')));
+  for (const x of ['../x', 'a', 'aaaaaaaaaaaa/..', 'aaaaaaaaaaaa-.']) assert.equal((await a.nas.noteWrite(D, x, '')).error?.code, 'bad-name', x); assert.ok([...n.state.files.keys()].every(f => !f.endsWith('/x.json')));
 });
 test('두 기기가 같은 사진의 다른 값을 고치면 둘 다 남고, 같은 값은 나중 것이 남는다', async t => {
   const n = await setup(t), ca = { t: 1000 }, cb = { t: 1000 }, a = await device(t, n, { clock: ca }), b = await device(t, n, { clock: cb }); await a.scan(); await b.scan(); const p = d => { const { exp, sat } = d.vals.edit.get(A)?.p || ZERO(); return [exp, sat]; };

@@ -49,6 +49,10 @@ async function engine(page) {
     E.touchSrc(); out.again = see({ bl: 100 }); out.gl = E.gl.getError();
     // 눕힌 사진은 돌린 뒤에 찾고, 자리는 원본에 맞는다
     const side = document.createElement('canvas'); side.width = H; side.height = W; const x = side.getContext('2d'); x.translate(0, W); x.rotate(-Math.PI / 2); x.drawImage(face, 0, 0); E.setImage(side); const g = await PhotojamPerson.find(E, Z, 1); out.side = g.faces[0] && [g.faces[0][14 * 2], g.faces[0][14 * 2 + 1]];
+    // 작은 얼굴. 그리고 점을 바로 맞추지 못한 얼굴(옆얼굴 등)은 다시 맞춰 보고, 손으로 맞춘 자리의 번호가 밀리지 않게 더 커도 뒤에 둔다
+    const scene = l => { const c = document.createElement('canvas'); c.width = 1800; c.height = 1200; const x = c.getContext('2d'); x.fillStyle = '#8fa3b5'; x.fillRect(0, 0, 1800, 1200); x.imageSmoothingQuality = 'high'; for (const [X, Y, k] of l) x.drawImage(face, X - 450 * k, Y - 320 * k, 900 * k, 700 * k); E.setImage(c); }, where = f => f.faces.map(p => Math.round(p[2] * 1800));
+    scene([[600, 600, .15]]); out.tiny = where(await PhotojamPerson.find(E, Z)); scene([[1300, 600, 1], [400, 500, .4]]); out.two = where(await PhotojamPerson.find(E, Z));
+    { const go = photoAI.run; let big = 0; photoAI.run = async (name, x, o) => { const mine = name === 'landmarks' && !big++, r = await go.call(photoAI, name, x, o); if (mine) r.score.data[0] = -5; return r; }; try { out.late = where(await PhotojamPerson.find(E, Z)); } finally { photoAI.run = go; } }
     const blank = document.createElement('canvas'); blank.width = blank.height = 300; blank.getContext('2d').fillRect(0, 0, 300, 300); E.setImage(blank); const n = await PhotojamPerson.find(E, Z); out.blank = [n.faces.length, n.body];
     E.gl.getExtension('WEBGL_lose_context')?.loseContext(); return out;
   }, [draw.toString(), SPOT, SIZE]);
@@ -71,6 +75,8 @@ async function engine(page) {
   assert.ok(diff(r.noBody['목'], n['목']) <= 2 && lum(r.noBody['이마']) > lum(n['이마']) + 1, '몸 피부 빼기'); assert.ok(diff(r.moved['눈밑'], n['눈밑']) <= 3, '자리를 옮기면 눈 밑도 옮겨진다');
   assert.ok(Math.max(...Object.keys(n).map(k => diff(r.again[k], r.px.bl[k]))) <= 2); assert.equal(r.gl, 0, 'WebGL 오류가 없다');
   assert.ok(r.side && Math.hypot(r.side[0] - 434 / 700, r.side[1] - .5) < .04, '눕힌 사진 ' + r.side); assert.deepEqual(r.blank, [0, false]);
+  const by = (l, want) => l.length === want.length && l.every((x, i) => Math.abs(x - want[i]) < 30); assert.ok(by(r.tiny, [600]), '작은 얼굴 ' + r.tiny); assert.ok(by(r.two, [1300, 400]), '큰 얼굴부터 ' + r.two);
+  assert.ok(by(r.late, [400, 1300]), '바로 맞추지 못한 얼굴도 찾는다 ' + r.late);
 }
 
 const open = (page, what) => page.evaluate(async src => { const c = src && (0, eval)('(' + src + ')')(), b = c ? await new Promise(k => c.toBlob(k, 'image/png')) : await (await fetch('sample.jpg')).blob();
